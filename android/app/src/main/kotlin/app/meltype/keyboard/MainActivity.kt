@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.meltype.keyboard
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
@@ -27,6 +28,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import app.meltype.keyboard.clipboard.ClipboardHistoryStore
+import app.meltype.keyboard.clipboard.ClipboardRetention
+import app.meltype.keyboard.clipboard.RecentScreenshotSource
 import app.meltype.keyboard.dictionary.TypedReading
 import app.meltype.keyboard.dictionary.CoreUserDictionary
 import app.meltype.keyboard.dictionary.UserWord
@@ -40,7 +44,7 @@ class MainActivity : Activity() {
     private val settings by lazy { Settings(this) }
     private val density by lazy { resources.displayMetrics.density }
     private fun dp(n: Int) = (n * density + .5f).toInt()
-    private enum class Page { HOME, LANGUAGES, GENERAL, CORRECTION, EMOJI, DICTIONARY, WORD_EDIT }
+    private enum class Page { HOME, LANGUAGES, GENERAL, CORRECTION, EMOJI, CLIPBOARD, DICTIONARY, WORD_EDIT }
     private var page = Page.HOME
     /** 単語の画面で直している語。null なら新しく登録する。 */
     private var editingWord: UserWord? = null
@@ -371,6 +375,7 @@ class MainActivity : Activity() {
             Page.GENERAL -> general(content)
             Page.CORRECTION -> correction(content)
             Page.EMOJI -> emoji(content)
+            Page.CLIPBOARD -> clipboard(content)
             Page.DICTIONARY -> dictionary(content)
             Page.WORD_EDIT -> wordEditor(content)
         }
@@ -417,6 +422,10 @@ class MainActivity : Activity() {
         card(content) {
             entry("ユーザー辞書", "読みから変換する単語の一覧と登録", "✎",
                 selected = selected == Page.DICTIONARY || selected == Page.WORD_EDIT) { navigate(Page.DICTIONARY) }
+            divider()
+            entry("クリップボード", "履歴の保存期間・スクリーンショット", "❐", selected = selected == Page.CLIPBOARD) {
+                navigate(Page.CLIPBOARD)
+            }
         }
         card(content) {
             entry("ライセンス", "オープンソースに関する情報", "ⓘ") {
@@ -468,6 +477,62 @@ class MainActivity : Activity() {
                 checked = settings.emojiEnabled,
                 onToggle = { settings.emojiEnabled = it })
         }
+    }
+
+    private fun clipboard(content: LinearLayout) {
+        title(content, "クリップボード")
+        card(content) {
+            val days = ClipboardRetention.days(this@MainActivity)
+            entry("履歴の保存期間", days.toString() + "日") {
+                choose("履歴の保存期間", ClipboardRetention.OPTIONS.indexOf(days),
+                    ClipboardRetention.OPTIONS.map { count ->
+                        (count.toString() + "日") to {
+                            ClipboardRetention.setDays(this@MainActivity, count)
+                            // 短くしたら、期限を過ぎた履歴と画像をすぐ消す。
+                            Thread { ClipboardHistoryStore(applicationContext).prune() }.start()
+                        }
+                    })
+            }
+            val source = RecentScreenshotSource(this@MainActivity)
+            divider()
+            if (source.hasFullImageAccess()) {
+                entry("最近のスクリーンショット", "候補バーから貼り付ける",
+                    checked = source.enabled(), onToggle = source::setEnabled)
+            } else {
+                entry("最近のスクリーンショット",
+                    "写真へのアクセスを許可すると、最近のスクリーンショットを候補に出す") {
+                    configureScreenshotSuggestions()
+                }
+            }
+        }
+        hint(content, "コピーした文字と画像を端末の中に残し、キーボードのクリップボードのボタンから貼り付ける。" +
+            "保存期間を短くすると、期限を過ぎた履歴と画像は削除される。")
+    }
+
+    /** 写真へのアクセスは、この行をタップしたときだけ求める。 */
+    private fun configureScreenshotSuggestions() {
+        val source = RecentScreenshotSource(this)
+        if (source.hasFullImageAccess()) {
+            source.setEnabled(true)
+            render()
+            return
+        }
+        val permissions = when {
+            Build.VERSION.SDK_INT >= 34 -> arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+            Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+            else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        requestPermissions(permissions, SCREENSHOT_ACCESS_REQUEST)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != SCREENSHOT_ACCESS_REQUEST) return
+        // 最初の結果だけで決めない。Android 14 では、選んだ写真だけを許可でき、そのときはこれからのスクリーンショットを読めない。
+        val source = RecentScreenshotSource(this)
+        source.setEnabled(source.hasFullImageAccess())
+        render()
     }
 
     private fun dictionary(content: LinearLayout) {
@@ -586,4 +651,7 @@ class MainActivity : Activity() {
         button(content, "キャンセル") { navigate(Page.DICTIONARY) }
     }
 
+    private companion object {
+        const val SCREENSHOT_ACCESS_REQUEST = 7214
+    }
 }
