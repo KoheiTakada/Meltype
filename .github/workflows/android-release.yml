@@ -243,8 +243,8 @@ jobs:
             else
               verified='Source verified in exact-SHA Android 15/17 QA before release.'
             fi
-            if [[ "$SOURCE_SHA" == '9a4e7836d1ffbd32e508ed0946307a974e54530a' ]]; then
-              printf 'Meltype Android 個人用 #2466\n\n- 入力中は最後の日本語文節の変換候補を予測候補と一緒に表示します。候補を選ぶとその文節まで確定し、後ろは未確定のまま残ります。\n- クリップボード履歴を使えます。プライベート入力欄は履歴の記録対象から除外します。\n- アプリ ID は `app.meltype.keyboard` です。従来の個人用 APK と同じ鍵で署名しています。\n- JVM テストと、同じソースの Android 15 デバッグ APK での動作確認を行いました。\n\nソースは `%s` です。\n' "$SOURCE_SHA" > android/build/distribution/RELEASE-NOTES.md
+            if [[ "$SOURCE_SHA" == 'bdd9ac26102e6b7cbe2d752d317d37ca1949417a' ]]; then
+              printf 'Meltype Android 個人用 #2466\n\n- 本家の最新 (c64ed589) に追従しました。\n- 入力中は最後の日本語文節の変換候補を予測候補と一緒に表示します。候補を選ぶとその文節まで確定し、後ろは未確定のまま残ります。\n- ほかのアプリでコピーしたものがクリップボード履歴に入らなくなっていたのを直しました。\n- プライベート入力欄は履歴の記録対象から除外します。\n- アプリ ID は `app.meltype.keyboard` です。従来の個人用 APK と同じ鍵で署名しています。\n- JVM テストと、同じソースの Android 15 デバッグ APK での動作確認を行いました。\n\nソースは `%s` です。\n' "$SOURCE_SHA" > android/build/distribution/RELEASE-NOTES.md
             else
               printf 'Meltype Android personal edition from %s\nSigned with the permanent Meltype key (matches v0.1.10/v0.1.11).\nPackage ID: app.meltype.keyboard\n%s\n' "$SOURCE_SHA" "$verified" > android/build/distribution/RELEASE-NOTES.md
             fi
