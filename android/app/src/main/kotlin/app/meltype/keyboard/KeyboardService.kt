@@ -41,7 +41,9 @@ import android.view.Gravity
 import app.meltype.keyboard.clipboard.ClipboardCleanupJob
 import app.meltype.keyboard.clipboard.ClipboardContentProvider
 import app.meltype.keyboard.clipboard.ClipboardEditorActivity
+import app.meltype.keyboard.clipboard.ClipboardFieldAccess
 import app.meltype.keyboard.clipboard.ClipboardHistoryStore
+import app.meltype.keyboard.clipboard.clipboardFieldAccess
 import app.meltype.keyboard.clipboard.ClipboardIconView
 import app.meltype.keyboard.clipboard.ClipboardLinkPreviewLoader
 import app.meltype.keyboard.clipboard.ClipboardPanelView
@@ -313,9 +315,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     private var clipboardPanel: ClipboardPanelView? = null
     private var clipboardButton: View? = null
     private class ClipboardField(info: EditorInfo) {
-        val allowed = info.inputType != InputType.TYPE_NULL && fieldPolicy(info.inputType, info.imeOptions).let {
-            !it.isPassword && FieldPolicy.PRIVATE !in it.traits
-        }
+        val allowed = clipboardFieldAccess(info.inputType, info.imeOptions) == ClipboardFieldAccess.ALLOWED
     }
     // onStartInput は onStartInputView より先に来る。履歴の通知はその間にも届くので、Core の表示用の欄とは別に追う。
     @Volatile private var clipboardField: ClipboardField? = null
@@ -613,7 +613,10 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     override fun onStartInput(info: EditorInfo, restarting: Boolean) {
-        changeClipboardField(ClipboardField(info))
+        // 入力欄の無い画面は、欄を開いていないもの (null) として扱い、そこでのコピーも記録する。
+        changeClipboardField(
+            if (clipboardFieldAccess(info.inputType, info.imeOptions) == ClipboardFieldAccess.NO_FIELD) null else ClipboardField(info)
+        )
         super.onStartInput(info, restarting)
     }
 
