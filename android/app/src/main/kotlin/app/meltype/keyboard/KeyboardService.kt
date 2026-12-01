@@ -965,16 +965,22 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     private var clipboardManager: ClipboardManager? = null
+    // 入力欄を開いていないとき (null) のコピーも記録する。ほかのアプリやブラウザでのコピーはたいていこの間に起きる。
+    // 記録しないのは、パスワード・プライベートの欄を開いている間と、コピー元が機密の印を付けたものだけ。
     private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
-        val field = clipboardField?.takeIf { it.allowed } ?: return@OnPrimaryClipChangedListener
+        val field = clipboardField
+        if (field?.allowed == false) return@OnPrimaryClipChangedListener
         val clip = try { clipboardManager?.primaryClip } catch (_: SecurityException) { null }
         if (clip != null && !clipboardStore.isSensitive(clip)) clipboardTask {
-            if (clipboardField === field && clipboardStore.capture(clip)) clipboardChanged(field)
+            // 欄を開いていない間のコピーは、記録する前に開いた欄がパスワード・プライベートでなければ記録する。
+            val now = clipboardField
+            if ((now === field || field == null && now?.allowed != false) && clipboardStore.capture(clip)) clipboardChanged(now)
         }
     }
 
-    /** 履歴を読み始めた欄を離れたら、結果を新しい欄の画面に反映しない。 */
-    private fun clipboardChanged(field: ClipboardField) {
+    /** 履歴を読み始めた欄を離れたら、結果を新しい欄の画面に反映しない。欄を開いていなければ、次に開いたときに反映する。 */
+    private fun clipboardChanged(field: ClipboardField?) {
+        if (field == null) return
         mainHandler.post {
             if (clipboardViewField() !== field) return@post
             refreshClipboardPanel()
