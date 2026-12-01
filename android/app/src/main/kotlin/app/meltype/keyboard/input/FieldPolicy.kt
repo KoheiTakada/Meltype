@@ -18,6 +18,9 @@ data class FieldPolicy(val traits: List<String>, val symbols: Boolean) {
      */
     val recordsEmoji: Boolean get() = !isPassword && PRIVATE !in traits
 
+    /** コピーをクリップボード履歴に記録するか。パスワードの欄と、覚えないように求める欄では記録しない。 */
+    val recordsClipboard: Boolean get() = !isPassword && PRIVATE !in traits
+
     /** 絵文字の画面に「最近使ったもの」を出すか。パスワードの欄では、覚えてある絵文字を見せない（spec 04・09）。 */
     val showsRecentEmoji: Boolean get() = !isPassword
 
