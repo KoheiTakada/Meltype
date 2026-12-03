@@ -42,8 +42,12 @@ import app.meltype.keyboard.clipboard.ClipboardCleanupJob
 import app.meltype.keyboard.clipboard.ClipboardContentProvider
 import app.meltype.keyboard.clipboard.ClipboardEditorActivity
 import app.meltype.keyboard.clipboard.ClipboardFieldAccess
+import app.meltype.keyboard.clipboard.ClipboardFieldState
+import app.meltype.keyboard.clipboard.ClipboardHistoryCache
 import app.meltype.keyboard.clipboard.ClipboardHistoryStore
+import app.meltype.keyboard.clipboard.ClipboardSourceTracker
 import app.meltype.keyboard.clipboard.clipboardFieldAccess
+import app.meltype.keyboard.clipboard.shouldCaptureClipboardCopy
 import app.meltype.keyboard.clipboard.ClipboardIconView
 import app.meltype.keyboard.clipboard.ClipboardLinkPreviewLoader
 import app.meltype.keyboard.clipboard.ClipboardPanelView
@@ -313,13 +317,11 @@ class KeyboardService : InputMethodService(), KeyListener {
     private var normalKeyboard: View? = null
     private var keyboardSurface: View? = null
     private var clipboardPanel: ClipboardPanelView? = null
+    private val clipboardCache = ClipboardHistoryCache()
     private var clipboardOpening = 0
     private var clipboardButton: View? = null
-    private class ClipboardField(info: EditorInfo) {
-        val allowed = clipboardFieldAccess(info.inputType, info.imeOptions) == ClipboardFieldAccess.ALLOWED
-    }
     // onStartInput は onStartInputView より先に来る。履歴の通知はその間にも届くので、Core の表示用の欄とは別に追う。
-    @Volatile private var clipboardField: ClipboardField? = null
+    @Volatile private var clipboardField: ClipboardFieldState? = null
     private var screenshotsAllowedFromMs = 0L
     private var lastClipboard: HistoryClip? = null
     private var lastClipboardThumbnail: Bitmap? = null
@@ -371,7 +373,10 @@ class KeyboardService : InputMethodService(), KeyListener {
         clipboardManager = getSystemService(ClipboardManager::class.java)
         clipboardManager?.addPrimaryClipChangedListener(clipboardListener)
         ClipboardCleanupJob.ensureScheduled(this)
-        clipboardTask { clipboardStore.prune() }
+        clipboardTask {
+            clipboardStore.prune()
+            clipboardCache.replace(clipboardStore.list())
+        }
         Settings(this).registerChangeListener(settingsListener)
         // 辞書を写すので時間がかかる。開き終わるまで、Core の変換は待つ。
         val mozc = mozc(this)
@@ -515,7 +520,7 @@ class KeyboardService : InputMethodService(), KeyListener {
                 normal.measure(widthMeasureSpec, heightMeasureSpec)
                 setMeasuredDimension(normal.measuredWidthAndState, normal.measuredHeightAndState)
                 if (clipboard.visibility == View.VISIBLE) {
-                    clipboard.alignToKeyboard(row.measuredHeight, keys.keySideInsetPx, keys.keyTopInsetPx)
+                    clipboard.alignToKeyboard(row.measuredHeight, keys.keySideInsetPx)
                     clipboard.measure(
                         MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
                         MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),
@@ -628,9 +633,9 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     override fun onStartInput(info: EditorInfo, restarting: Boolean) {
-        // 入力欄の無い画面は、欄を開いていないもの (null) として扱い、そこでのコピーも記録する。
+        // 入力欄の無い画面 (NO_FIELD) でも packageName を保持し、そこでのコピーにコピー元アプリを残す。
         changeClipboardField(
-            if (clipboardFieldAccess(info.inputType, info.imeOptions) == ClipboardFieldAccess.NO_FIELD) null else ClipboardField(info)
+            ClipboardFieldState(clipboardFieldAccess(info.inputType, info.imeOptions), info.packageName)
         )
         super.onStartInput(info, restarting)
     }
@@ -852,8 +857,8 @@ class KeyboardService : InputMethodService(), KeyListener {
             !coreInput.composing
     }
 
-    private fun changeClipboardField(next: ClipboardField?) {
-        if (clipboardField?.allowed == false) {
+    private fun changeClipboardField(next: ClipboardFieldState?) {
+        if (clipboardField?.isBlocked == true) {
             // MediaStore の登録時刻は秒単位。保護された欄を離れた秒までに撮られた画像を候補から外す。
             screenshotsAllowedFromMs = System.currentTimeMillis() / 1000 * 1000 + 1000
         }
@@ -870,8 +875,8 @@ class KeyboardService : InputMethodService(), KeyListener {
         closeClipboardPanel()
     }
 
-    private fun clipboardViewField(): ClipboardField? =
-        clipboardField?.takeIf { it.allowed && coreInField }
+    private fun clipboardViewField(): ClipboardFieldState? =
+        clipboardField?.takeIf { it.canDisplay && coreInField }
 
     /** コピーしてから 5 分以内で、まだ打っていない (または消して空にした) 入力欄なら、候補バーにコピーしたものを出す。 */
     private fun refreshClipboardPill() {
@@ -890,16 +895,20 @@ class KeyboardService : InputMethodService(), KeyListener {
         }
     }
 
+    private fun loadPillThumbnail(clip: HistoryClip?): Bitmap? =
+        if (clip?.kind == "image") {
+            clipboardStore.mediaFile(clip)?.absolutePath?.let {
+                BitmapFactory.decodeFile(it, BitmapFactory.Options().apply { inSampleSize = 8 })
+            }
+        } else null
+
     private fun updateLatestClipboard() {
         val field = clipboardViewField() ?: return
         clipboardTask {
             if (clipboardField !== field) return@clipboardTask
-            val newest = clipboardStore.list().firstOrNull()
-            val preview = if (newest?.kind == "image") {
-                clipboardStore.mediaFile(newest)?.absolutePath?.let {
-                    BitmapFactory.decodeFile(it, BitmapFactory.Options().apply { inSampleSize = 8 })
-                }
-            } else null
+            val items = clipboardCache.replace(clipboardStore.list())
+            val newest = items.firstOrNull()
+            val preview = loadPillThumbnail(newest)
             mainHandler.post {
                 if (clipboardViewField() !== field) return@post
                 lastClipboard = newest
@@ -948,8 +957,15 @@ class KeyboardService : InputMethodService(), KeyListener {
                 clipboardField !== field || !screenshots.enabled()) return@clipboardTask
             lastScreenshotId = image.id
             // 撮った画面も、コピーした画像と同じく履歴に写して、同じ貼り付けの道を使う。
-            if (clipboardStore.capture(ClipData.newUri(contentResolver, "Screenshot", image.uri), image.capturedAtMs)) {
-                clipboardChanged(field)
+            if (clipboardStore.capture(
+                    ClipData.newUri(contentResolver, "Screenshot", image.uri),
+                    image.capturedAtMs,
+                    sourcePackage = null,
+                    resolveContentProvider = false,
+                )
+            ) {
+                val items = clipboardCache.replace(clipboardStore.list())
+                clipboardChanged(field, items)
             }
         }
     }
@@ -986,22 +1002,49 @@ class KeyboardService : InputMethodService(), KeyListener {
     // 記録しないのは、パスワード・プライベートの欄を開いている間と、コピー元が機密の印を付けたものだけ。
     private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
         val field = clipboardField
-        if (field?.allowed == false) return@OnPrimaryClipChangedListener
+        if (field?.isBlocked == true) return@OnPrimaryClipChangedListener
         val clip = try { clipboardManager?.primaryClip } catch (_: SecurityException) { null }
         if (clip != null && !clipboardStore.isSensitive(clip)) clipboardTask {
             // 欄を開いていない間のコピーは、記録する前に開いた欄がパスワード・プライベートでなければ記録する。
             val now = clipboardField
-            if ((now === field || field == null && now?.allowed != false) && clipboardStore.capture(clip)) clipboardChanged(now)
+            if (!shouldCaptureClipboardCopy(field, now)) return@clipboardTask
+            val firstItem = if (clip.itemCount > 0) clip.getItemAt(0) else null
+            val firstUri = firstItem?.uri
+            val providerPackage = if (firstUri?.scheme == "content") {
+                firstUri.authority?.let { authority ->
+                    runCatching { packageManager.resolveContentProvider(authority, 0)?.packageName }.getOrNull()
+                }
+            } else null
+            val resolved = ClipboardSourceTracker.shared.resolve(
+                selfPackage = packageName,
+                field = field,
+                clipText = firstItem?.text?.toString(),
+                clipUri = firstUri?.toString(),
+                contentProviderPackage = providerPackage,
+            )
+            if (clipboardStore.capture(
+                    clip,
+                    sourcePackage = resolved.packageName,
+                    resolveContentProvider = !resolved.preserveExisting,
+                )
+            ) {
+                val items = clipboardCache.replace(clipboardStore.list())
+                clipboardChanged(now, items)
+            }
         }
     }
 
-    /** 履歴を読み始めた欄を離れたら、結果を新しい欄の画面に反映しない。欄を開いていなければ、次に開いたときに反映する。 */
-    private fun clipboardChanged(field: ClipboardField?) {
-        if (field == null) return
+    /** 履歴を読み始めた欄を離れたら、結果を新しい欄の画面に反映しない。欄を開いていなければ、キャッシュだけ更新して次に開いたときに反映する。 */
+    private fun clipboardChanged(field: ClipboardFieldState?, items: List<HistoryClip>) {
+        if (field == null || !field.canDisplay) return
+        val newest = items.firstOrNull()
+        val preview = loadPillThumbnail(newest)
         mainHandler.post {
             if (clipboardViewField() !== field) return@post
-            refreshClipboardPanel()
-            updateLatestClipboard()
+            lastClipboard = newest
+            lastClipboardThumbnail = preview
+            refreshClipboardPill()
+            clipboardPanel?.takeIf { it.visibility == View.VISIBLE }?.display(items)
         }
     }
 
@@ -1011,7 +1054,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         val opening = clipboardOpening
         clipboardTask {
             if (clipboardField !== field) return@clipboardTask
-            val clips = clipboardStore.list()
+            val clips = clipboardCache.replace(clipboardStore.list())
             mainHandler.post {
                 // 同じ欄で閉じてすぐ開き直した場合も、前に開いたときの結果は出さない。
                 if (clipboardViewField() === field && clipboardPanel === panel &&
@@ -1030,6 +1073,8 @@ class KeyboardService : InputMethodService(), KeyListener {
         keyboardView?.cancelTouch()
         closeEmojiPanel()
         clipboardOpening++
+        // 見える前にキャッシュを同期反映してブランクを防ぎ、並行して裏から最新状態を再検証する。
+        panel.display(clipboardCache.snapshot())
         normalKeyboard?.visibility = View.INVISIBLE
         panel.visibility = View.VISIBLE
         refreshClipboardPanel()
@@ -1038,7 +1083,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun closeClipboardPanel() {
         clipboardPanel?.takeIf { it.visibility == View.VISIBLE }?.apply {
             visibility = View.GONE
-            display(null)
+            resetScroll()
         }
         normalKeyboard?.visibility = View.VISIBLE
     }
@@ -1089,10 +1134,14 @@ class KeyboardService : InputMethodService(), KeyListener {
         when (action) {
             "copy" -> {
                 val data = if (clip.isMedia) {
-                    ClipData.newUri(contentResolver, clip.fileName ?: "Clipboard", ClipboardContentProvider.uri(this, clip.id))
+                    val uri = ClipboardContentProvider.uri(this, clip.id)
+                    ClipboardSourceTracker.shared.expectInternalCopy(clip.sourcePackage, uri = uri.toString())
+                    ClipData.newUri(contentResolver, clip.fileName ?: "Clipboard", uri)
                 } else if (clip.html != null) {
+                    ClipboardSourceTracker.shared.expectInternalCopy(clip.sourcePackage, text = clip.text)
                     ClipData.newHtmlText("Meltype", clip.text, clip.html)
                 } else {
+                    ClipboardSourceTracker.shared.expectInternalCopy(clip.sourcePackage, text = clip.text)
                     ClipData.newPlainText("Meltype", clip.text)
                 }
                 clipboardManager?.setPrimaryClip(data)
@@ -1103,19 +1152,24 @@ class KeyboardService : InputMethodService(), KeyListener {
                 if (clip.kind != "link" || normalized == clip.text) return
                 clipboardTask {
                     if (clipboardField !== field) return@clipboardTask
-                    if (!clipboardStore.edit(clip.id, normalized)) clipboardStore.saveText(normalized)
+                    if (!clipboardStore.edit(clip.id, normalized)) {
+                        clipboardStore.saveText(normalized, sourcePackage = clip.sourcePackage)
+                    }
+                    val items = clipboardCache.replace(clipboardStore.list())
                     mainHandler.post {
                         if (clipboardViewField() !== field) return@post
+                        ClipboardSourceTracker.shared.expectInternalCopy(clip.sourcePackage, text = normalized)
                         clipboardManager?.setPrimaryClip(ClipData.newPlainText("Meltype", normalized))
                         notice("パラメータを除去してコピーしました")
-                        refreshClipboardPanel()
+                        clipboardPanel?.takeIf { it.visibility == View.VISIBLE }?.display(items)
                     }
                 }
             }
             "delete" -> clipboardTask {
                 if (clipboardField !== field) return@clipboardTask
                 clipboardStore.delete(clip.id)
-                clipboardChanged(field)
+                val items = clipboardCache.replace(clipboardStore.list())
+                clipboardChanged(field, items)
             }
             "edit" -> {
                 startActivity(Intent(this, ClipboardEditorActivity::class.java)

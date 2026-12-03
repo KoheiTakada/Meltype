@@ -100,9 +100,8 @@ class KeyboardView(context: Context) : View(context) {
     internal fun candidateBarHeightPx(keyboardWidthPx: Int): Int =
         (KeyboardHeights.forViewport(viewportWidthDp(keyboardWidthPx), displayHeightDp()).barDp * density).toInt()
 
-    // 履歴も、計測済みのキーと同じ位置から一覧を描く。
+    // 履歴も、計測済みのキーと同じ左右位置から一覧を描く。
     internal val keySideInsetPx: Int get() = keyLeftPx(0f).roundToInt()
-    internal val keyTopInsetPx: Int get() = keyTopPx(0f).roundToInt()
 
     /** Update layout and hit geometry from the same measured viewport. */
     private fun reflow(widthPx: Int) {

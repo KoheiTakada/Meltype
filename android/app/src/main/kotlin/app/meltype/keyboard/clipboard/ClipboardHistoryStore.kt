@@ -23,8 +23,18 @@ data class HistoryClip(
     val fileName: String?,
     val storedName: String?,
     val createdAt: Long,
+    val sourcePackage: String? = null,
 ) {
     val isMedia: Boolean get() = kind == "image" || kind == "file"
+}
+
+/** DB スキーマの版上げで実行する SQL 文を順に返す。 */
+internal fun clipboardSchemaMigrationStatements(oldVersion: Int, newVersion: Int): List<String> {
+    val statements = ArrayList<String>()
+    if (oldVersion < 2 && newVersion >= 2) {
+        statements += "ALTER TABLE clips ADD COLUMN source_package TEXT"
+    }
+    return statements
 }
 
 /**
@@ -33,7 +43,7 @@ data class HistoryClip(
  * Call from a background thread except for individual reads on editor screens.
  */
 class ClipboardHistoryStore(private val app: Context) :
-    SQLiteOpenHelper(app, "clipboard_history.db", null, 1) {
+    SQLiteOpenHelper(app, "clipboard_history.db", null, SCHEMA_VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -41,20 +51,27 @@ class ClipboardHistoryStore(private val app: Context) :
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, " +
                 "text TEXT NOT NULL, html TEXT, mime TEXT NOT NULL, " +
                 "file_name TEXT, stored_name TEXT, created_at INTEGER NOT NULL, " +
-                "fingerprint TEXT NOT NULL UNIQUE)"
+                "fingerprint TEXT NOT NULL UNIQUE, source_package TEXT)"
         )
         db.execSQL("CREATE INDEX clips_by_time ON clips(created_at DESC)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        throw IllegalStateException("Clipboard schema migration required")
+        for (sql in clipboardSchemaMigrationStatements(oldVersion, newVersion)) {
+            db.execSQL(sql)
+        }
     }
 
     /** The marker is set by password managers and other privacy-aware apps. */
     fun isSensitive(clip: ClipData): Boolean =
         clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true
 
-    fun capture(clip: ClipData, observedAtMs: Long? = null): Boolean {
+    fun capture(
+        clip: ClipData,
+        observedAtMs: Long? = null,
+        sourcePackage: String? = null,
+        resolveContentProvider: Boolean = true,
+    ): Boolean {
         if (isSensitive(clip)) return false
         // Android's clipboard timestamp is the moment of copying, NOT the moment
         // the IME observes the clipboard again after opening or changing fields.
@@ -66,8 +83,14 @@ class ClipboardHistoryStore(private val app: Context) :
         for (index in 0 until minOf(clip.itemCount, 8)) {
             val item = clip.getItemAt(index)
             val uri = item.uri
+            val resolvedSource = sourcePackage?.takeIf { it.isNotBlank() }
+                ?: if (resolveContentProvider) contentProviderPackage(uri) else null
             if (uri?.scheme == "https" || uri?.scheme == "http") {
-                saveText(uri.toString())
+                val url = uri.toString().take(MAX_TEXT)
+                insert(
+                    "link", url, null, "text/plain", null, null,
+                    "link:" + sha256(url.toByteArray()), copiedAt, resolvedSource,
+                )
                 saved = true
                 continue
             }
@@ -82,7 +105,7 @@ class ClipboardHistoryStore(private val app: Context) :
                 val stored = copyToPrivateFile(uri)
                 if (stored != null) {
                     val hash = sha256(stored.readBytes())
-                    insert(kind, name, null, type, name, stored.name, kind + ":" + hash, copiedAt)
+                    insert(kind, name, null, type, name, stored.name, kind + ":" + hash, copiedAt, resolvedSource)
                     saved = true
                     continue
                 }
@@ -97,28 +120,38 @@ class ClipboardHistoryStore(private val app: Context) :
             }
             val content = plain.take(MAX_TEXT)
             val fingerprint = kind + ":" + sha256((if (html == null) content else content + "\u0000" + html.take(MAX_TEXT)).toByteArray())
-            insert(kind, plain.take(MAX_TEXT), html?.take(MAX_TEXT), "text/plain", null, null, fingerprint, copiedAt)
+            insert(kind, plain.take(MAX_TEXT), html?.take(MAX_TEXT), "text/plain", null, null, fingerprint, copiedAt, resolvedSource)
             saved = true
         }
         if (saved) prune()
         return saved
     }
 
-    fun saveText(value: String): Long? {
+    fun saveText(value: String, sourcePackage: String? = null): Long? {
         if (value.isBlank()) return null
         val kind = if (URLUtil.isNetworkUrl(value.trim())) "link" else "text"
         val id = insert(
             kind, value.take(MAX_TEXT), null, "text/plain", null, null,
             kind + ":" + sha256(value.take(MAX_TEXT).toByteArray()),
+            sourcePackage = sourcePackage?.takeIf { it.isNotBlank() },
         )
         prune()
         return id
+    }
+
+    private fun contentProviderPackage(uri: Uri?): String? {
+        if (uri?.scheme != "content") return null
+        val authority = uri.authority?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching { app.packageManager.resolveContentProvider(authority, 0)?.packageName }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() && it != app.packageName }
     }
 
     private fun insert(
         kind: String, text: String, html: String?, mime: String,
         fileName: String?, storedName: String?, fingerprint: String,
         copiedAt: Long = System.currentTimeMillis(),
+        sourcePackage: String? = null,
     ): Long {
         val db = writableDatabase
         db.beginTransaction()
@@ -133,6 +166,7 @@ class ClipboardHistoryStore(private val app: Context) :
                     if (storedName != null && oldName != storedName) ownedFile(storedName)?.delete()
                     val updated = android.content.ContentValues().apply {
                         put("created_at", copiedAt)
+                        if (sourcePackage != null) put("source_package", sourcePackage)
                     }
                     db.update("clips", updated, "id = ?", arrayOf(id.toString()))
                     db.setTransactionSuccessful()
@@ -148,6 +182,7 @@ class ClipboardHistoryStore(private val app: Context) :
                 put("stored_name", storedName)
                 put("created_at", copiedAt)
                 put("fingerprint", fingerprint)
+                put("source_package", sourcePackage)
             }
             val id = db.insertOrThrow("clips", null, values)
             db.setTransactionSuccessful()
@@ -157,18 +192,19 @@ class ClipboardHistoryStore(private val app: Context) :
         }
     }
 
-    fun list(): List<HistoryClip> {
-        prune()
+    /** 書き込みロックを避けるため物理削除は行わず、期限内の行だけを読む。 */
+    fun list(nowMs: Long = System.currentTimeMillis()): List<HistoryClip> {
+        val cutoff = (nowMs - ClipboardRetention.millis(app)).toString()
         val result = ArrayList<HistoryClip>()
         readableDatabase.rawQuery(
-            "SELECT id, kind, text, html, mime, file_name, stored_name, created_at " +
-                "FROM clips ORDER BY created_at DESC, id DESC",
-            null,
+            "SELECT id, kind, text, html, mime, file_name, stored_name, created_at, source_package " +
+                "FROM clips WHERE created_at >= ? ORDER BY created_at DESC, id DESC",
+            arrayOf(cutoff),
         ).use { c ->
             while (c.moveToNext()) {
                 result += HistoryClip(
                     c.getLong(0), c.getString(1), c.getString(2), c.getString(3),
-                    c.getString(4), c.getString(5), c.getString(6), c.getLong(7),
+                    c.getString(4), c.getString(5), c.getString(6), c.getLong(7), c.getString(8),
                 )
             }
         }
@@ -177,13 +213,13 @@ class ClipboardHistoryStore(private val app: Context) :
 
     fun get(id: Long): HistoryClip? =
         readableDatabase.rawQuery(
-            "SELECT id, kind, text, html, mime, file_name, stored_name, created_at " +
+            "SELECT id, kind, text, html, mime, file_name, stored_name, created_at, source_package " +
                 "FROM clips WHERE id = ? AND created_at >= ?",
             arrayOf(id.toString(), (System.currentTimeMillis() - ClipboardRetention.millis(app)).toString()),
         ).use { c ->
             if (!c.moveToFirst()) null else HistoryClip(
                 c.getLong(0), c.getString(1), c.getString(2), c.getString(3),
-                c.getString(4), c.getString(5), c.getString(6), c.getLong(7),
+                c.getString(4), c.getString(5), c.getString(6), c.getLong(7), c.getString(8),
             )
         }
 
@@ -254,6 +290,7 @@ class ClipboardHistoryStore(private val app: Context) :
     }
 
     companion object {
+        const val SCHEMA_VERSION = 2
         const val RETENTION_MS = 30L * 24 * 60 * 60 * 1000
         const val MAX_TEXT = 200_000
         const val MAX_MEDIA_BYTES = 16L * 1024 * 1024

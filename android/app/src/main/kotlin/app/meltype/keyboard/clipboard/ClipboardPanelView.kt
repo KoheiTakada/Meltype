@@ -3,12 +3,13 @@
 package app.meltype.keyboard.clipboard
 
 import android.content.Context
-import android.graphics.BitmapFactory
+import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -20,6 +21,13 @@ import java.io.File
 import java.net.URI
 
 private const val FILTER_GAP_DP = 7
+private const val SOURCE_ICON_DP = 18
+private const val SOURCE_ICON_CORNER_DP = 4f
+internal const val CLIPBOARD_LIST_TOP_MARGIN_DP = 5
+
+/** フィルターチップ直下と先頭カードの間の余白を px で返す（縦横どちらも詰まりすぎない 5dp）。 */
+internal fun clipboardListTopMarginPx(density: Float): Int =
+    (CLIPBOARD_LIST_TOP_MARGIN_DP * density + 0.5f).toInt()
 
 /**
  * The clipboard is another keyboard mode: no pop-up menus, no extra screen
@@ -45,13 +53,6 @@ class ClipboardPanelView(
     private val tools = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(label("履歴", 16f, colors.text).apply {
-            typeface = android.graphics.Typeface.create("sans-serif-medium",
-                android.graphics.Typeface.NORMAL)
-            isSingleLine = true
-        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-            marginEnd = dp(FILTER_GAP_DP)
-        })
         addView(filterScroll, LayoutParams(0, dp(29), 1f))
     }
     private val toolbar = LinearLayout(context).apply {
@@ -79,9 +80,10 @@ class ClipboardPanelView(
         val thumbnail: ImageView,
         var requested: Boolean = false,
     )
+    private data class TimeLabel(val view: TextView, val createdAt: Long)
     private val previews = ArrayList<PreviewTarget>()
-    // null はまだ取得していない状態。結果が空だと分かるまでは、一覧の枠だけを出す。
-    private var clips: List<HistoryClip>? = null
+    private val timeLabels = ArrayList<TimeLabel>()
+    private val displayState = ClipboardPanelDisplayState()
     private var filter = "all"
 
     init {
@@ -91,25 +93,42 @@ class ClipboardPanelView(
         renderTabs()
     }
 
-    /** 計測済みの候補バーに見出しを収め、一覧の上端と左右をキー面に揃える。 */
-    internal fun alignToKeyboard(toolbarHeight: Int, sideInset: Int, topInset: Int) {
+    /** 計測済みの候補バーにフィルターと閉じるボタンを収め、一覧の左右をキー面に揃える。 */
+    internal fun alignToKeyboard(toolbarHeight: Int, sideInset: Int) {
         val toolbarLayout = toolbar.layoutParams as LayoutParams
         if (toolbarLayout.height != toolbarHeight) {
             toolbarLayout.height = toolbarHeight
             toolbar.layoutParams = toolbarLayout
         }
         if (tools.paddingLeft != sideInset) tools.setPadding(sideInset, 0, 0, 0)
+        val topMargin = clipboardListTopMarginPx(density)
         val listLayout = scroll.layoutParams as LayoutParams
-        if (listLayout.leftMargin != sideInset || listLayout.topMargin != topInset) {
-            listLayout.setMargins(sideInset, topInset, sideInset, 0)
+        if (listLayout.leftMargin != sideInset || listLayout.topMargin != topMargin) {
+            listLayout.setMargins(sideInset, topMargin, sideInset, 0)
             scroll.layoutParams = listLayout
         }
     }
 
     fun display(items: List<HistoryClip>?) {
-        clips = items
-        renderList()
-        if (items == null) scroll.scrollTo(0, 0)
+        when (displayState.transition(items)) {
+            ClipboardPanelUpdate.NO_CHANGE -> return
+            ClipboardPanelUpdate.REFRESH_TIME_ONLY -> {
+                refreshRelativeTimes()
+                post { requestVisiblePreviews() }
+            }
+            ClipboardPanelUpdate.SHOW_LOADING, ClipboardPanelUpdate.REBUILD -> renderList()
+        }
+    }
+
+    /** 閉じたとき View と一覧は保ったまま、次回先頭から見えるよう位置だけ戻す。 */
+    fun resetScroll() {
+        scroll.scrollTo(0, 0)
+    }
+
+    private fun refreshRelativeTimes() {
+        for (entry in timeLabels) {
+            entry.view.text = relativeTime(entry.createdAt)
+        }
     }
 
     private fun renderTabs() {
@@ -140,7 +159,16 @@ class ClipboardPanelView(
     private fun renderList() {
         list.removeAllViews()
         previews.clear()
-        val shown = clips?.filter { filter == "all" || it.kind == filter } ?: return
+        timeLabels.clear()
+        val current = displayState.clips
+        if (current == null) {
+            // サービス起動直後など初回ロード未完了の間だけ控えめな待機表示を出す。
+            list.addView(label("読み込み中…", 13f, colors.subText).apply {
+                gravity = Gravity.CENTER
+            }, LayoutParams(LayoutParams.MATCH_PARENT, dp(110)))
+            return
+        }
+        val shown = current.filter { filter == "all" || it.kind == filter }
         if (shown.isEmpty()) {
             list.addView(label("まだ履歴がありません", 13f, colors.subText).apply {
                 gravity = Gravity.CENTER
@@ -168,12 +196,14 @@ class ClipboardPanelView(
                     true
                 }
             }
+            val timeView = label(relativeTime(item.createdAt), 11f, colors.subText)
+            timeLabels += TimeLabel(timeView, item.createdAt)
             val metadata = LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(ClipboardIconView(context, item.kind, tint),
                     LayoutParams(dp(24), dp(24)))
-                addView(label(relativeTime(item.createdAt), 11f, colors.subText),
+                addView(timeView,
                     LayoutParams(LayoutParams.WRAP_CONTENT, dp(24)).apply {
                         marginStart = dp(5)
                     })
@@ -189,7 +219,40 @@ class ClipboardPanelView(
 
             val actions = LinearLayout(context).apply {
                 orientation = HORIZONTAL
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                val sourcePackage = item.sourcePackage
+                if (sourcePackage != null) {
+                    val iconSize = dp(SOURCE_ICON_DP)
+                    val cornerPx = dpF(SOURCE_ICON_CORNER_DP)
+                    val sourceIcon = ImageView(context).apply {
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        outlineProvider = object : ViewOutlineProvider() {
+                            override fun getOutline(view: View, outline: Outline) {
+                                outline.setRoundRect(0, 0, view.width, view.height, cornerPx)
+                            }
+                        }
+                        clipToOutline = true
+                        tag = sourcePackage
+                    }
+                    val cached = ClipboardAppIconLoader.get(sourcePackage)
+                    if (cached != null) {
+                        sourceIcon.setImageBitmap(cached)
+                        sourceIcon.visibility = View.VISIBLE
+                    } else {
+                        sourceIcon.visibility = View.GONE
+                        ClipboardAppIconLoader.load(context.applicationContext, sourcePackage, iconSize) { bitmap ->
+                            if (bitmap != null && sourceIcon.tag == sourcePackage && card.parent != null) {
+                                sourceIcon.setImageBitmap(bitmap)
+                                sourceIcon.visibility = View.VISIBLE
+                            }
+                        }
+                    }
+                    addView(sourceIcon, LayoutParams(iconSize, iconSize).apply {
+                        marginEnd = dp(8)
+                    })
+                }
+                addView(View(context), LayoutParams(0, 0, 1f))
                 val buttons = ArrayList<Pair<String, String>>()
                 buttons += "copy" to "コピー"
                 if (!item.isMedia) buttons += "edit" to "編集"
@@ -252,7 +315,8 @@ class ClipboardPanelView(
     }
 
     private fun drawImage(card: LinearLayout, clip: HistoryClip) {
-        val file = clip.storedName?.let {
+        val storedName = clip.storedName
+        val file = storedName?.let {
             File(File(context.noBackupFilesDir, "clipboard-media"), it)
         }
         val preview = ImageView(context).apply {
@@ -260,15 +324,19 @@ class ClipboardPanelView(
             adjustViewBounds = false
             background = shape(0xFFF3F5F7.toInt(), 10f)
             contentDescription = "クリップボードの画像"
+            tag = storedName
         }
-        if (file?.isFile == true) {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.path, bounds)
-            var sample = 1
-            while (bounds.outWidth / sample > 800 || bounds.outHeight / sample > 400) sample *= 2
-            BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply {
-                inSampleSize = sample
-            })?.let(preview::setImageBitmap)
+        if (storedName != null && file != null) {
+            val cached = ClipboardImageLoader.get(storedName)
+            if (cached != null) {
+                preview.setImageBitmap(cached)
+            } else {
+                ClipboardImageLoader.load(storedName, file) { bitmap ->
+                    if (bitmap != null && preview.tag == storedName && card.parent != null) {
+                        preview.setImageBitmap(bitmap)
+                    }
+                }
+            }
         }
         card.addView(preview, LayoutParams(LayoutParams.MATCH_PARENT, dp(112)).apply {
             topMargin = dp(4)

@@ -17,12 +17,15 @@ import app.meltype.keyboard.view.Palette
 
 /** クリップボードの履歴の文字を書き換える。キーボードの履歴の「編集」から開く。 */
 class ClipboardEditorActivity : Activity() {
+    private var editingSourcePackage: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val clipId = intent.getLongExtra(EXTRA_ID, -1L)
         val store = ClipboardHistoryStore(this)
         val original = store.get(clipId)
         if (original == null || original.isMedia) { finish(); return }
+        editingSourcePackage = original.sourcePackage
         val palette = Palette.of(this)
         val density = resources.displayMetrics.density
         fun dp(n: Int) = (n * density + .5f).toInt()
@@ -79,6 +82,16 @@ class ClipboardEditorActivity : Activity() {
             addView(root, LinearLayout.LayoutParams(-1, -1))
             padForSystemBars()
         })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ClipboardSourceTracker.shared.enterEditor(editingSourcePackage)
+    }
+
+    override fun onPause() {
+        ClipboardSourceTracker.shared.leaveEditor()
+        super.onPause()
     }
 
     companion object { const val EXTRA_ID = "clip_id" }
