@@ -310,9 +310,10 @@ class KeyboardService : InputMethodService(), KeyListener {
     private var candidateBar: CandidateBarView? = null
     private var emojiPanel: EmojiPanelView? = null
 
-    /** 候補バーと、その右のクリップボードのボタン。絵文字・クリップボードの画面を開いているあいだは隠す。 */
-    private var barRow: View? = null
+    private var normalKeyboard: View? = null
+    private var keyboardSurface: View? = null
     private var clipboardPanel: ClipboardPanelView? = null
+    private var clipboardOpening = 0
     private var clipboardButton: View? = null
     private class ClipboardField(info: EditorInfo) {
         val allowed = clipboardFieldAccess(info.inputType, info.imeOptions) == ClipboardFieldAccess.ALLOWED
@@ -494,28 +495,33 @@ class KeyboardService : InputMethodService(), KeyListener {
                 clipboardButton = this
             }, FrameLayout.LayoutParams(dp(50), dp(46), Gravity.RIGHT or Gravity.CENTER_VERTICAL))
         }
-        barRow = row
-        val column = LinearLayout(this).apply {
+        val normal = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(keys, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(emoji, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(clipboard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(310)))
         }
-        // 履歴の高さは、候補バーとキーを合わせた高さにする (折りたたみの端末の配置でも)。
-        // 履歴を開いているあいだは、隠れた View の高さで測り直さない。
-        val updateClipboardHeight = {
-            if (clipboard.visibility != View.VISIBLE && row.height > 0 && keys.height > 0) {
-                val target = row.height + keys.height
-                val params = clipboard.layoutParams as? LinearLayout.LayoutParams
-                if (params != null && params.height != target) {
-                    params.height = target
-                    clipboard.layoutParams = params
+        normalKeyboard = normal
+        val surface = object : FrameLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                // 履歴に切り替えた最初の計測から、現在の候補バーとキーで外寸を決める。
+                normal.measure(widthMeasureSpec, heightMeasureSpec)
+                setMeasuredDimension(normal.measuredWidthAndState, normal.measuredHeightAndState)
+                if (clipboard.visibility == View.VISIBLE) {
+                    clipboard.measure(
+                        MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),
+                    )
                 }
             }
         }
-        row.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateClipboardHeight() }
-        keys.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateClipboardHeight() }
+        surface.addView(normal)
+        surface.addView(clipboard)
+        keyboardSurface = surface
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(surface, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(emoji, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
         keyColumn = column
         return FrameLayout(this).apply {
             inputRoot = this
@@ -812,8 +818,7 @@ class KeyboardService : InputMethodService(), KeyListener {
 
     private fun swapEmojiPanel(panel: EmojiPanelView, open: Boolean) {
         panel.visibility = if (open) View.VISIBLE else View.GONE
-        barRow?.visibility = if (open) View.GONE else View.VISIBLE
-        keyboardView?.visibility = if (open) View.GONE else View.VISIBLE
+        keyboardSurface?.visibility = if (open) View.GONE else View.VISIBLE
     }
 
     /** 絵文字の画面で選ばれた絵文字を入れる。「最近使ったもの」に足すかどうかは、入力欄の種類で決まる（spec 04・09）。 */
@@ -993,12 +998,17 @@ class KeyboardService : InputMethodService(), KeyListener {
 
     private fun refreshClipboardPanel() {
         val field = clipboardViewField() ?: return
-        if (clipboardPanel?.visibility != View.VISIBLE) return
+        val panel = clipboardPanel?.takeIf { it.visibility == View.VISIBLE } ?: return
+        val opening = clipboardOpening
         clipboardTask {
             if (clipboardField !== field) return@clipboardTask
             val clips = clipboardStore.list()
             mainHandler.post {
-                if (clipboardViewField() === field && clipboardPanel?.visibility == View.VISIBLE) clipboardPanel?.display(clips)
+                // 同じ欄で閉じてすぐ開き直した場合も、前に開いたときの結果は出さない。
+                if (clipboardViewField() === field && clipboardPanel === panel &&
+                    panel.visibility == View.VISIBLE && clipboardOpening == opening) {
+                    panel.display(clips)
+                }
             }
         }
     }
@@ -1006,24 +1016,22 @@ class KeyboardService : InputMethodService(), KeyListener {
     /** 履歴は、入力欄の上に重ねず、候補バーとキーの代わりに出す。 */
     private fun openClipboardPanel() {
         if (clipboardViewField() == null) return
+        val panel = clipboardPanel ?: return
         commitComposing()
         keyboardView?.cancelTouch()
         closeEmojiPanel()
-        clipboardPanel?.visibility = View.VISIBLE
-        barRow?.visibility = View.GONE
-        keyboardView?.visibility = View.GONE
+        clipboardOpening++
+        normalKeyboard?.visibility = View.INVISIBLE
+        panel.visibility = View.VISIBLE
         refreshClipboardPanel()
     }
 
     private fun closeClipboardPanel() {
         clipboardPanel?.takeIf { it.visibility == View.VISIBLE }?.apply {
             visibility = View.GONE
-            display(emptyList())
+            display(null)
         }
-        if (emojiPanel?.visibility != View.VISIBLE) {
-            barRow?.visibility = View.VISIBLE
-            keyboardView?.visibility = View.VISIBLE
-        }
+        normalKeyboard?.visibility = View.VISIBLE
     }
 
     /** 貼り付けたコピーは、入力欄を空にしても開き直しても、もう候補バーに出さない。覚えるのは番号とコピーした時刻だけ。 */

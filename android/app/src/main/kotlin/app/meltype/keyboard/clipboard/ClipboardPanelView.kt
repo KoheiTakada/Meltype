@@ -49,7 +49,8 @@ class ClipboardPanelView(
         var requested: Boolean = false,
     )
     private val previews = ArrayList<PreviewTarget>()
-    private var clips: List<HistoryClip> = emptyList()
+    // null はまだ取得していない状態。結果が空だと分かるまでは、一覧の枠だけを出す。
+    private var clips: List<HistoryClip>? = null
     private var filter = "all"
 
     init {
@@ -87,9 +88,10 @@ class ClipboardPanelView(
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    fun display(items: List<HistoryClip>) {
+    fun display(items: List<HistoryClip>?) {
         clips = items
         renderList()
+        if (items == null) scroll.scrollTo(0, 0)
     }
 
     private fun renderTabs() {
@@ -120,7 +122,7 @@ class ClipboardPanelView(
     private fun renderList() {
         list.removeAllViews()
         previews.clear()
-        val shown = clips.filter { filter == "all" || it.kind == filter }
+        val shown = clips?.filter { filter == "all" || it.kind == filter } ?: return
         if (shown.isEmpty()) {
             list.addView(label("まだ履歴がありません", 13f, colors.subText).apply {
                 gravity = Gravity.CENTER
