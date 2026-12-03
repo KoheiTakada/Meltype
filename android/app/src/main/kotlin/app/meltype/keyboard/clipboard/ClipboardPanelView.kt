@@ -9,6 +9,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -19,13 +20,16 @@ import app.meltype.keyboard.view.Palette
 import java.io.File
 import java.net.URI
 
+private const val FILTER_GAP_DP = 7
+
 /**
  * The clipboard is another keyboard mode: no pop-up menus, no extra screen
  * height, tap the card to paste, tap an icon to perform a secondary operation.
  */
 class ClipboardPanelView(
     context: Context,
-    private val keySideInsetPx: (widthPx: Int) -> Int,
+    closeLayout: FrameLayout.LayoutParams,
+    toolbarRightInset: Int,
 ) : LinearLayout(context) {
     var onPick: ((HistoryClip) -> Unit)? = null
     var onAction: ((HistoryClip, String) -> Unit)? = null
@@ -35,6 +39,34 @@ class ClipboardPanelView(
     private val colors = Palette.of(context)
     private val list = LinearLayout(context).apply { orientation = VERTICAL }
     private val filters = LinearLayout(context).apply { orientation = HORIZONTAL }
+    private val filterScroll = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+        addView(filters, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+    }
+    private val tools = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(label("履歴", 16f, colors.text).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-medium",
+                android.graphics.Typeface.NORMAL)
+            isSingleLine = true
+        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = dp(FILTER_GAP_DP)
+        })
+        addView(filterScroll, LayoutParams(0, dp(29), 1f))
+    }
+    private val toolbar = FrameLayout(context).apply {
+        addView(tools, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
+            rightMargin = toolbarRightInset
+        })
+        addView(ClipboardIconView(context, "close", colors.subText).apply {
+            contentDescription = "履歴を閉じる"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClose?.invoke() }
+        }, closeLayout)
+    }
     private val scroll = ScrollView(context).apply {
         isFillViewport = true
         isVerticalScrollBarEnabled = false
@@ -55,37 +87,24 @@ class ClipboardPanelView(
 
     init {
         orientation = VERTICAL
-        val heading = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(3))
-            addView(label("履歴", 16f, colors.text).apply {
-                typeface = android.graphics.Typeface.create("sans-serif-medium",
-                    android.graphics.Typeface.NORMAL)
-            }, LayoutParams(0, dp(37), 1f))
-            addView(ClipboardIconView(context, "close", colors.subText).apply {
-                contentDescription = "履歴を閉じる"
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { onClose?.invoke() }
-            }, LayoutParams(dp(43), dp(37)))
-        }
-        addView(heading, LayoutParams(LayoutParams.MATCH_PARENT, dp(44)))
-
-        addView(HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            addView(filters, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(39)))
-
+        addView(toolbar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         renderTabs()
     }
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val inset = keySideInsetPx(MeasureSpec.getSize(widthMeasureSpec))
-        if (paddingLeft != inset) setPadding(inset, 0, inset, 0)
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    /** 計測済みの候補バーに見出しを収め、一覧の上端と左右をキー面に揃える。 */
+    internal fun alignToKeyboard(toolbarHeight: Int, sideInset: Int, topInset: Int) {
+        val toolbarLayout = toolbar.layoutParams as LayoutParams
+        if (toolbarLayout.height != toolbarHeight) {
+            toolbarLayout.height = toolbarHeight
+            toolbar.layoutParams = toolbarLayout
+        }
+        if (tools.paddingLeft != sideInset) tools.setPadding(sideInset, 0, 0, 0)
+        val listLayout = scroll.layoutParams as LayoutParams
+        if (listLayout.leftMargin != sideInset || listLayout.topMargin != topInset) {
+            listLayout.setMargins(sideInset, topInset, sideInset, 0)
+            scroll.layoutParams = listLayout
+        }
     }
 
     fun display(items: List<HistoryClip>?) {
@@ -114,7 +133,7 @@ class ClipboardPanelView(
                     renderList()
                 }
             }, LayoutParams(LayoutParams.WRAP_CONTENT, dp(29)).apply {
-                if (filters.childCount > 0) marginStart = dp(7)
+                if (filters.childCount > 0) marginStart = dp(FILTER_GAP_DP)
             })
         }
     }

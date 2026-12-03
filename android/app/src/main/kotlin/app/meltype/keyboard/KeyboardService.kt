@@ -468,14 +468,6 @@ class KeyboardService : InputMethodService(), KeyListener {
         candidateBar = bar
         keyboardView = keys
         emojiPanel = emoji
-        // クリップボードの履歴も、開いているあいだ、候補バーとキーの代わりに同じ場所に出る。
-        val clipboard = ClipboardPanelView(this, keys::keySideInsetPx).apply {
-            visibility = View.GONE
-            onClose = ::closeClipboardPanel
-            onPick = { if (visibility == View.VISIBLE) pasteClipboardItem(it) }
-            onAction = ::clipboardAction
-        }
-        clipboardPanel = clipboard
         showLayout()
         val background = Palette.of(this).background
         styleNavigationBar(background)
@@ -484,6 +476,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         fun dp(number: Int) = (number * density + 0.5f).toInt()
         // 右端のクリップボードのボタンの下に、候補が隠れないようにする。
         bar.setPadding(bar.paddingLeft, bar.paddingTop, dp(57), bar.paddingBottom)
+        val clipboardButtonLayout = FrameLayout.LayoutParams(dp(50), dp(46), Gravity.RIGHT or Gravity.CENTER_VERTICAL)
         val row = FrameLayout(this).apply {
             addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
             addView(ClipboardIconView(this@KeyboardService, "clipboard", Palette.of(this@KeyboardService).text).apply {
@@ -493,8 +486,16 @@ class KeyboardService : InputMethodService(), KeyListener {
                 visibility = if (clipboardViewField() == null) View.GONE else View.VISIBLE
                 setOnClickListener { openClipboardPanel() }
                 clipboardButton = this
-            }, FrameLayout.LayoutParams(dp(50), dp(46), Gravity.RIGHT or Gravity.CENTER_VERTICAL))
+            }, clipboardButtonLayout)
         }
+        // 履歴を閉じるボタンも、候補バーで開くボタンと同じ位置と大きさにする。
+        val clipboard = ClipboardPanelView(this, FrameLayout.LayoutParams(clipboardButtonLayout), bar.paddingRight).apply {
+            visibility = View.GONE
+            onClose = ::closeClipboardPanel
+            onPick = { if (visibility == View.VISIBLE) pasteClipboardItem(it) }
+            onAction = ::clipboardAction
+        }
+        clipboardPanel = clipboard
         val normal = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -507,6 +508,7 @@ class KeyboardService : InputMethodService(), KeyListener {
                 normal.measure(widthMeasureSpec, heightMeasureSpec)
                 setMeasuredDimension(normal.measuredWidthAndState, normal.measuredHeightAndState)
                 if (clipboard.visibility == View.VISIBLE) {
+                    clipboard.alignToKeyboard(row.measuredHeight, keys.keySideInsetPx, keys.keyTopInsetPx)
                     clipboard.measure(
                         MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
                         MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),
