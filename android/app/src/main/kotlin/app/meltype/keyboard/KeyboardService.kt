@@ -468,7 +468,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         keyboardView = keys
         emojiPanel = emoji
         // クリップボードの履歴も、開いているあいだ、候補バーとキーの代わりに同じ場所に出る。
-        val clipboard = ClipboardPanelView(this).apply {
+        val clipboard = ClipboardPanelView(this, keys::keySideInsetPx).apply {
             visibility = View.GONE
             onClose = ::closeClipboardPanel
             onPick = { if (visibility == View.VISIBLE) pasteClipboardItem(it) }

@@ -4,7 +4,6 @@ package app.meltype.keyboard.clipboard
 
 import android.content.Context
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
@@ -15,6 +14,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import app.meltype.keyboard.view.KeyboardView
 import app.meltype.keyboard.view.Palette
 import java.io.File
 import java.net.URI
@@ -23,7 +23,10 @@ import java.net.URI
  * The clipboard is another keyboard mode: no pop-up menus, no extra screen
  * height, tap the card to paste, tap an icon to perform a secondary operation.
  */
-class ClipboardPanelView(context: Context) : LinearLayout(context) {
+class ClipboardPanelView(
+    context: Context,
+    private val keySideInsetPx: (widthPx: Int) -> Int,
+) : LinearLayout(context) {
     var onPick: ((HistoryClip) -> Unit)? = null
     var onAction: ((HistoryClip, String) -> Unit)? = null
     var onClose: (() -> Unit)? = null
@@ -54,7 +57,7 @@ class ClipboardPanelView(context: Context) : LinearLayout(context) {
         val heading = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(4), dp(8), dp(3))
+            setPadding(0, dp(4), 0, dp(3))
             addView(label("履歴", 16f, colors.text).apply {
                 typeface = android.graphics.Typeface.create("sans-serif-medium",
                     android.graphics.Typeface.NORMAL)
@@ -78,6 +81,12 @@ class ClipboardPanelView(context: Context) : LinearLayout(context) {
         renderTabs()
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val inset = keySideInsetPx(MeasureSpec.getSize(widthMeasureSpec))
+        if (paddingLeft != inset) setPadding(inset, 0, inset, 0)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     fun display(items: List<HistoryClip>) {
         clips = items
         renderList()
@@ -94,7 +103,7 @@ class ClipboardPanelView(context: Context) : LinearLayout(context) {
                 if (active) colors.onAccent else colors.text).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(13), 0, dp(13), 0)
-                background = shape(if (active) colors.accent else 0xC9FFFFFF.toInt(), 14f)
+                background = shape(if (active) colors.accent else colors.functionKey, 14f)
                 isClickable = true
                 setOnClickListener {
                     filter = id
@@ -103,7 +112,7 @@ class ClipboardPanelView(context: Context) : LinearLayout(context) {
                     renderList()
                 }
             }, LayoutParams(LayoutParams.WRAP_CONTENT, dp(29)).apply {
-                marginStart = dp(7)
+                if (filters.childCount > 0) marginStart = dp(7)
             })
         }
     }
@@ -123,7 +132,7 @@ class ClipboardPanelView(context: Context) : LinearLayout(context) {
             val card = LinearLayout(context).apply {
                 orientation = VERTICAL
                 setPadding(dp(11), dp(8), dp(11), dp(6))
-                background = shape(colors.key, 13f)
+                background = shape(colors.key, KeyboardView.KEY_CORNER_RADIUS_DP)
                 isClickable = true
                 isLongClickable = true
                 contentDescription = kindLabel(item.kind) + "。" + item.text.take(60) +
@@ -184,7 +193,7 @@ class ClipboardPanelView(context: Context) : LinearLayout(context) {
             })
             list.addView(card, LayoutParams(LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT).apply {
-                marginStart = dp(9); marginEnd = dp(9); bottomMargin = dp(7)
+                bottomMargin = dp(7)
             })
         }
         post { requestVisiblePreviews() }
