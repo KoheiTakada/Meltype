@@ -47,6 +47,8 @@ class MainActivity : Activity() {
     private fun dp(n: Int) = (n * density + .5f).toInt()
     private enum class Page { HOME, LANGUAGES, GENERAL, CORRECTION, EMOJI, CLIPBOARD, DICTIONARY, WORD_EDIT }
     private var page = Page.HOME
+    private val clipboardAccess by lazy { ClipboardAccess.get(this) }
+    private val clipboardAccessListener: () -> Unit = { if (page == Page.CLIPBOARD) render() }
     /** 単語の画面で直している語。null なら新しく登録する。 */
     private var editingWord: UserWord? = null
 
@@ -158,10 +160,12 @@ class MainActivity : Activity() {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
         }
+        clipboardAccess.addListener(clipboardAccessListener)
         render()
     }
 
     override fun onDestroy() {
+        clipboardAccess.removeListener(clipboardAccessListener)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             systemBackCallback?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
             systemBackCallback = null
@@ -481,18 +485,15 @@ class MainActivity : Activity() {
     }
 
     private fun clipboard(content: LinearLayout) {
-        if (!ClipboardAccess.hasExplicitPreference(this)) {
-            ClipboardAccess.migrateExistingHistoryIfNeeded(this) {
-                getDatabasePath("clipboard_history.db").exists() && ClipboardHistoryStore(this).hasAnyClips()
-            }
-        }
+        clipboardAccess.initialize()
+        val enabled = clipboardAccess.current.enabled
         title(content, "クリップボード")
         card(content) {
             entry(
                 "クリップボードへのアクセス",
-                "コピーした内容を履歴に保存する",
-                checked = ClipboardAccess.isEnabledInApp(this@MainActivity),
-                onToggle = { ClipboardAccess.setEnabledInApp(this@MainActivity, it) },
+                if (enabled == null) "履歴を確認中…" else "コピーした内容を履歴に保存する",
+                checked = enabled,
+                onToggle = clipboardAccess::setEnabled,
             )
             divider()
             val days = ClipboardRetention.days(this@MainActivity)
@@ -502,7 +503,7 @@ class MainActivity : Activity() {
                         (count.toString() + "日") to {
                             ClipboardRetention.setDays(this@MainActivity, count)
                             // 短くしたら、期限を過ぎた履歴と画像をすぐ消す。
-                            Thread { ClipboardHistoryStore(applicationContext).prune() }.start()
+                            clipboardAccess.execute { ClipboardHistoryStore(applicationContext).use { it.prune() } }
                         }
                     })
             }

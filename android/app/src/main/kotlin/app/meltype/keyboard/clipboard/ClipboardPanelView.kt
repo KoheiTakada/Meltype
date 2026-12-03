@@ -3,7 +3,9 @@
 package app.meltype.keyboard.clipboard
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Outline
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.text.TextUtils
@@ -19,7 +21,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import app.meltype.keyboard.view.KeyboardView
 import app.meltype.keyboard.view.Palette
-import java.io.File
 import java.net.URI
 
 private const val FILTER_GAP_DP = 7
@@ -27,12 +28,32 @@ private const val SOURCE_ICON_DP = 18
 private const val SOURCE_ICON_CORNER_DP = 4f
 internal const val CLIPBOARD_LIST_TOP_MARGIN_DP = 5
 internal const val PLACEHOLDER_CARD_COUNT = 3
-internal const val PLACEHOLDER_CARD_HEIGHT_DP = 92
+private const val CARD_TOP_PADDING_DP = 8
+private const val CARD_BOTTOM_PADDING_DP = 6
+private const val CARD_METADATA_HEIGHT_DP = 24
+private const val CARD_ACTIONS_HEIGHT_DP = 35
+private const val CARD_ACTIONS_GAP_DP = 2
 internal const val PERMISSION_BUTTON_MIN_HEIGHT_DP = 48
 
 /** フィルターチップ直下と先頭カードの間の余白を px で返す（縦横どちらも詰まりすぎない 5dp）。 */
 internal fun clipboardListTopMarginPx(density: Float): Int =
     (CLIPBOARD_LIST_TOP_MARGIN_DP * density + 0.5f).toInt()
+
+private fun clipboardCardBodyGapDp(kind: String): Int = if (kind == "file") 5 else 4
+
+private fun clipboardCardBodyHeightDp(kind: String): Int? = when (kind) {
+    "image" -> 112
+    "link" -> 66
+    else -> null
+}
+
+/** 画像・リンクには固定の本文枠がある。その他の仮枠は 1 行の本文を目安とする。 */
+internal fun clipboardCardHeightPx(kind: String, density: Float, textHeightPx: Int): Int {
+    fun px(dp: Int) = (dp * density + 0.5f).toInt()
+    return px(CARD_TOP_PADDING_DP) + px(CARD_BOTTOM_PADDING_DP) + px(CARD_METADATA_HEIGHT_DP) +
+        px(clipboardCardBodyGapDp(kind)) + (clipboardCardBodyHeightDp(kind)?.let(::px) ?: textHeightPx) +
+        px(CARD_ACTIONS_GAP_DP) + px(CARD_ACTIONS_HEIGHT_DP)
+}
 
 /**
  * The clipboard is another keyboard mode: no pop-up menus, no extra screen
@@ -49,6 +70,10 @@ class ClipboardPanelView(
 
     private val density = resources.displayMetrics.density
     private val colors = Palette.of(context)
+    private val singleLineHeight by lazy {
+        val metrics = label("", 13.5f, colors.text).paint.fontMetricsInt
+        metrics.bottom - metrics.top
+    }
     private val list = LinearLayout(context).apply { orientation = VERTICAL }
     private val filters = LinearLayout(context).apply { orientation = HORIZONTAL }
     private val filterScroll = HorizontalScrollView(context).apply {
@@ -114,10 +139,9 @@ class ClipboardPanelView(
     }
     private data class PreviewTarget(
         val card: View,
-        val url: String,
-        val title: TextView,
-        val thumbnail: ImageView,
-        var requested: Boolean = false,
+        val slot: ClipboardThumbnailSlot<Bitmap>,
+        val marginPx: Int,
+        val load: (ClipboardThumbnailSlot.Request, (Bitmap?) -> Unit) -> Unit,
     )
     private data class TimeLabel(val view: TextView, val createdAt: Long)
     private val previews = ArrayList<PreviewTarget>()
@@ -162,9 +186,24 @@ class ClipboardPanelView(
         }
     }
 
-    /** 閉じたとき View と一覧は保ったまま、次回先頭から見えるよう位置だけ戻す。 */
-    fun resetScroll() {
+    /** 閉じたときは一覧の枠を保ち、画像への参照と処理中の要求を手放す。 */
+    fun close() {
+        releasePreviews()
         scroll.scrollTo(0, 0)
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        requestVisiblePreviews()
+    }
+
+    override fun onDetachedFromWindow() {
+        releasePreviews()
+        super.onDetachedFromWindow()
+    }
+
+    private fun releasePreviews() {
+        for (preview in previews) preview.slot.release()
     }
 
     private fun refreshRelativeTimes() {
@@ -199,6 +238,7 @@ class ClipboardPanelView(
     }
 
     private fun renderPlaceholderCards() {
+        val height = clipboardCardHeightPx(filter, density, singleLineHeight)
         repeat(PLACEHOLDER_CARD_COUNT) {
             val placeholder = View(context).apply {
                 background = placeholderCardBackground()
@@ -208,7 +248,7 @@ class ClipboardPanelView(
             }
             list.addView(
                 placeholder,
-                LayoutParams(LayoutParams.MATCH_PARENT, dp(PLACEHOLDER_CARD_HEIGHT_DP)).apply {
+                LayoutParams(LayoutParams.MATCH_PARENT, height).apply {
                     bottomMargin = dp(7)
                 },
             )
@@ -216,6 +256,7 @@ class ClipboardPanelView(
     }
 
     private fun renderList() {
+        releasePreviews()
         list.removeAllViews()
         previews.clear()
         timeLabels.clear()
@@ -239,7 +280,8 @@ class ClipboardPanelView(
             val tint = kindColor(item.kind)
             val card = LinearLayout(context).apply {
                 orientation = VERTICAL
-                setPadding(dp(11), dp(8), dp(11), dp(6))
+                setPadding(dp(11), dp(CARD_TOP_PADDING_DP), dp(11), dp(CARD_BOTTOM_PADDING_DP))
+                minimumHeight = clipboardCardHeightPx(item.kind, density, singleLineHeight)
                 background = shape(colors.key, KeyboardView.KEY_CORNER_RADIUS_DP)
                 isClickable = true
                 isLongClickable = true
@@ -262,13 +304,13 @@ class ClipboardPanelView(
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(ClipboardIconView(context, item.kind, tint),
-                    LayoutParams(dp(24), dp(24)))
+                    LayoutParams(dp(24), dp(CARD_METADATA_HEIGHT_DP)))
                 addView(timeView,
-                    LayoutParams(LayoutParams.WRAP_CONTENT, dp(24)).apply {
+                    LayoutParams(LayoutParams.WRAP_CONTENT, dp(CARD_METADATA_HEIGHT_DP)).apply {
                         marginStart = dp(5)
                     })
             }
-            card.addView(metadata, LayoutParams(LayoutParams.MATCH_PARENT, dp(24)))
+            card.addView(metadata, LayoutParams(LayoutParams.MATCH_PARENT, dp(CARD_METADATA_HEIGHT_DP)))
 
             when (item.kind) {
                 "image" -> drawImage(card, item)
@@ -336,11 +378,12 @@ class ClipboardPanelView(
                     }, LayoutParams(dp(40), dp(32)))
                 }
             }
-            card.addView(actions, LayoutParams(LayoutParams.MATCH_PARENT, dp(35)).apply {
-                topMargin = dp(2)
+            card.addView(actions, LayoutParams(LayoutParams.MATCH_PARENT, dp(CARD_ACTIONS_HEIGHT_DP)).apply {
+                topMargin = dp(CARD_ACTIONS_GAP_DP)
             })
-            list.addView(card, LayoutParams(LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT).apply {
+            val cardHeight = if (clipboardCardBodyHeightDp(item.kind) == null) LayoutParams.WRAP_CONTENT
+                else clipboardCardHeightPx(item.kind, density, textHeightPx = 0)
+            list.addView(card, LayoutParams(LayoutParams.MATCH_PARENT, cardHeight).apply {
                 bottomMargin = dp(7)
             })
         }
@@ -348,16 +391,12 @@ class ClipboardPanelView(
     }
 
     private fun requestVisiblePreviews() {
-        val bounds = android.graphics.Rect()
+        val shown = isShown && isAttachedToWindow
         for (preview in previews) {
-            if (preview.requested || !preview.card.getGlobalVisibleRect(bounds)) continue
-            preview.requested = true
-            ClipboardLinkPreviewLoader.load(preview.url) { result ->
-                if (preview.card.parent != null) {
-                    result.title?.let { preview.title.text = it }
-                    result.image?.let { preview.thumbnail.setImageBitmap(it) }
-                }
-            }
+            val nearby = shown && clipboardThumbnailInRange(
+                preview.card.top, preview.card.bottom, scroll.scrollY, scroll.height, preview.marginPx,
+            )
+            preview.slot.update(nearby, preview.load)
         }
     }
 
@@ -366,7 +405,7 @@ class ClipboardPanelView(
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(4)
+            topMargin = dp(clipboardCardBodyGapDp(clip.kind))
         })
     }
 
@@ -375,37 +414,32 @@ class ClipboardPanelView(
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(5)
+            topMargin = dp(clipboardCardBodyGapDp(clip.kind))
         })
     }
 
     private fun drawImage(card: LinearLayout, clip: HistoryClip) {
-        val storedName = clip.storedName
-        val file = storedName?.let {
-            File(File(context.noBackupFilesDir, "clipboard-media"), it)
-        }
         val preview = ImageView(context).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = false
             background = shape(0xFFF3F5F7.toInt(), 10f)
             contentDescription = "クリップボードの画像"
-            tag = storedName
         }
-        if (storedName != null && file != null) {
-            val cached = ClipboardImageLoader.get(storedName)
-            if (cached != null) {
-                preview.setImageBitmap(cached)
-            } else {
-                ClipboardImageLoader.load(storedName, file) { bitmap ->
-                    if (bitmap != null && preview.tag == storedName && card.parent != null) {
-                        preview.setImageBitmap(bitmap)
-                    }
-                }
-            }
+        card.addView(preview, fixedBodyLayout(clip.kind))
+        // 次の画像カード 1 枚分まで先読みし、高速スクロールで離れた画像は解放する。
+        val margin = clipboardCardHeightPx(clip.kind, density, textHeightPx = 0)
+        previews += PreviewTarget(card, thumbnailSlot(preview), margin) { request, ready ->
+            ClipboardImageLoader.load(context.applicationContext, clip, request, ready)
         }
-        card.addView(preview, LayoutParams(LayoutParams.MATCH_PARENT, dp(112)).apply {
-            topMargin = dp(4)
-        })
+    }
+
+    private fun fixedBodyLayout(kind: String) = LayoutParams(
+        LayoutParams.MATCH_PARENT, dp(requireNotNull(clipboardCardBodyHeightDp(kind))),
+    ).apply {
+        topMargin = dp(clipboardCardBodyGapDp(kind))
+    }
+
+    private fun thumbnailSlot(view: ImageView) = ClipboardThumbnailSlot<Bitmap> { bitmap ->
+        view.setImageDrawable(bitmap?.let { BitmapDrawable(resources, it) })
     }
 
     private fun drawLink(card: LinearLayout, clip: HistoryClip) {
@@ -438,11 +472,14 @@ class ClipboardPanelView(
             topMargin = dp(4)
         })
         link.addView(copy, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        card.addView(link, LayoutParams(LayoutParams.MATCH_PARENT, dp(66)).apply {
-            topMargin = dp(4)
-        })
-        // Fetch only visible cards, including older links when the list scrolls.
-        previews += PreviewTarget(card, clip.text, title, thumbnail)
+        card.addView(link, fixedBodyLayout(clip.kind))
+        // リンク先への通信は、画面に見えるカードだけに限る。
+        previews += PreviewTarget(card, thumbnailSlot(thumbnail), 0) { request, ready ->
+            ClipboardLinkPreviewLoader.load(clip.text) { result ->
+                if (request.active) result.title?.let { title.text = it }
+                ready(result.image)
+            }
+        }
     }
 
     private fun relativeTime(timestamp: Long): String {

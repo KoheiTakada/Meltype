@@ -2,6 +2,10 @@
 // Copyright (C) 2026 Meltype Contributors
 package app.meltype.keyboard.clipboard
 
+import android.content.ClipData
+import android.os.PersistableBundle
+import java.util.UUID
+
 /**
  * onStartInput で受け取った画面のクリップボード扱いとコピー元候補パッケージ名。
  * NO_FIELD (TYPE_NULL) でも packageName を捨てずに保持し、コピー元の推定に使う。
@@ -45,10 +49,9 @@ internal data class ResolvedClipboardSource(
  */
 internal class ClipboardSourceTracker {
     private data class PendingInternalCopy(
+        val token: String,
         val sourcePackage: String?,
-        val expectedText: String?,
-        val expectedUri: String?,
-        val expiresAtMs: Long,
+        var observed: Boolean = false,
     )
 
     private var pending: PendingInternalCopy? = null
@@ -56,18 +59,17 @@ internal class ClipboardSourceTracker {
     private var activeEditorSource: String? = null
 
     @Synchronized
-    fun expectInternalCopy(
-        sourcePackage: String?,
-        text: String? = null,
-        uri: String? = null,
-        nowMs: Long = System.currentTimeMillis(),
-    ) {
-        pending = PendingInternalCopy(
-            sourcePackage = sourcePackage?.takeIf { it.isNotBlank() },
-            expectedText = text,
-            expectedUri = uri,
-            expiresAtMs = nowMs + INTERNAL_COPY_WINDOW_MS,
-        )
+    fun newInternalCopyToken(sourcePackage: String?): String {
+        val token = UUID.randomUUID().toString()
+        pending = PendingInternalCopy(token, sourcePackage)
+        return token
+    }
+
+    fun markInternalCopy(clip: ClipData, sourcePackage: String?): ClipData {
+        val extras = PersistableBundle(clip.description.extras ?: PersistableBundle())
+        extras.putString(INTERNAL_COPY_TOKEN, newInternalCopyToken(sourcePackage))
+        clip.description.extras = extras
+        return clip
     }
 
     @Synchronized
@@ -86,22 +88,14 @@ internal class ClipboardSourceTracker {
     fun resolve(
         selfPackage: String,
         field: ClipboardFieldState?,
-        clipText: String?,
-        clipUri: String?,
-        contentProviderPackage: String?,
-        nowMs: Long = System.currentTimeMillis(),
-    ): ResolvedClipboardSource {
-        val queued = pending
-        if (queued != null) {
-            if (nowMs > queued.expiresAtMs) {
-                pending = null
-            } else if (matchesPending(queued, clipText, clipUri)) {
-                // Android の ClipboardService は 1 回の setPrimaryClip で通知を複数回送ることがあるため、
-                // 期限切れか別の内容が届くまで同一内容の内部コピー扱いを維持する。
-                return ResolvedClipboardSource(queued.sourcePackage, preserveExisting = true)
-            } else {
-                pending = null
-            }
+        internalToken: String?,
+    ): ResolvedClipboardSource? {
+        val marked = pending
+        if (marked != null && marked.token == internalToken) {
+            // 1 回の setPrimaryClip に複数の通知が来ても、同じトークンは一度だけ処理する。
+            if (marked.observed) return null
+            marked.observed = true
+            return ResolvedClipboardSource(marked.sourcePackage, preserveExisting = true)
         }
 
         if (field?.packageName == selfPackage) {
@@ -111,24 +105,12 @@ internal class ClipboardSourceTracker {
             )
         }
 
-        val fromField = field?.sourcePackageExcluding(selfPackage)
-        val fromProvider = contentProviderPackage?.takeIf { it.isNotBlank() && it != selfPackage }
-        return ResolvedClipboardSource(fromField ?: fromProvider, preserveExisting = false)
-    }
-
-    private fun matchesPending(
-        queued: PendingInternalCopy,
-        clipText: String?,
-        clipUri: String?,
-    ): Boolean = when {
-        queued.expectedUri != null -> clipUri == queued.expectedUri
-        queued.expectedText != null -> clipText == queued.expectedText
-        else -> true
+        // コピー元の欄だけ通知時に確定する。URI の提供元は必要な場合に DB ワーカーで調べる。
+        return ResolvedClipboardSource(field?.sourcePackageExcluding(selfPackage), preserveExisting = false)
     }
 
     companion object {
-        // setPrimaryClip から OnPrimaryClipChangedListener が届くまでの猶予時間。
-        const val INTERNAL_COPY_WINDOW_MS = 5_000L
+        const val INTERNAL_COPY_TOKEN = "app.meltype.clipboard.INTERNAL_COPY_TOKEN"
         val shared = ClipboardSourceTracker()
     }
 }

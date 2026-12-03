@@ -4,97 +4,190 @@ package app.meltype.keyboard.clipboard
 
 import android.app.AppOpsManager
 import android.content.Context
+import android.database.SQLException
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
+import android.util.Log
+import java.util.concurrent.Executors
 
-/** クリップボード取得の許可状態。 */
 internal enum class ClipboardAccessState {
-    /** クリップボードへのアクセスが許可されており、取得・表示できる。 */
-    ALLOWED,
-
-    /** アプリ内の設定でクリップボードへのアクセスが未許可（OFF）。 */
+    INITIALIZING,
     APP_DISABLED,
-
-    /** OS の制限 (READ_CLIPBOARD 拒否や SecurityException) により取得できない。 */
     OS_DENIED,
+    ALLOWED,
 }
 
-/** アプリ内設定と OS の判定から、現在のクリップボード許可状態を決める純粋関数。 */
 internal fun resolveClipboardAccessState(
-    appEnabled: Boolean,
+    appEnabled: Boolean?,
     osAllowed: Boolean,
     securityExceptionObserved: Boolean,
 ): ClipboardAccessState = when {
+    appEnabled == null -> ClipboardAccessState.INITIALIZING
     !appEnabled -> ClipboardAccessState.APP_DISABLED
     !osAllowed || securityExceptionObserved -> ClipboardAccessState.OS_DENIED
     else -> ClipboardAccessState.ALLOWED
 }
 
-/**
- * 初回起動時のアプリ内許可判定（案 B）。
- * 明示的な設定がまだ無い場合、既存履歴があれば自動移行で許可 ON、新規（0 件）は未許可 OFF とする。
- */
-internal fun resolveInitialClipboardAccess(
-    explicitPreference: Boolean?,
-    hasExistingClips: Boolean,
-): Boolean = explicitPreference ?: hasExistingClips
+internal data class ClipboardPermissionSnapshot(
+    val enabled: Boolean?,
+    val generation: Long = 0,
+    val enabledAtMs: Long = 0,
+    val migrated: Boolean = false,
+) {
+    fun canObserveCopy(field: ClipboardFieldState?): Boolean =
+        enabled != false && field?.canRecord != false
 
-/** 青い許可ボタンから写真権限ダイアログを同時に要求すべきか判定する純粋関数。 */
-internal fun shouldLaunchPhotoPermissionDialog(
-    hasFullImageAccess: Boolean,
-): Boolean = !hasFullImageAccess
+    fun allowsCopy(observed: ClipboardPermissionSnapshot, copiedAtMs: Long): Boolean =
+        enabled == true && copiedAtMs >= enabledAtMs &&
+            (this === observed || (migrated && observed.enabled == null && generation == observed.generation + 1))
 
-/**
- * クリップボード履歴へのアクセス可否（アプリ内許可と OS の READ_CLIPBOARD 状態）を管理する。
- * Android にはクリップボード専用の実行時権限が無いため、アプリ内設定と AppOps/SecurityException の両方を扱う。
- */
-object ClipboardAccess {
-    private const val PREFS = "clipboard_settings"
-    private const val KEY_ACCESS_ALLOWED = "access_allowed"
-    private const val OPSTR_READ_CLIPBOARD = "android:read_clipboard"
+    fun allowsAction(clip: HistoryClip, nowMs: Long, retentionMs: Long): Boolean =
+        enabled == true && clip.isRetained(nowMs, retentionMs)
+}
 
-    fun hasExplicitPreference(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(KEY_ACCESS_ALLOWED)
+/** 設定の保存と世代の更新を同じロックで確定し、DB の照会中に行った明示設定を優先する。 */
+internal class ClipboardPermission(initial: Boolean?, private val persist: (Boolean) -> Unit) {
+    @Volatile
+    var current = ClipboardPermissionSnapshot(initial)
+        private set
 
-    fun isEnabledInApp(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ACCESS_ALLOWED, false)
-
-    fun setEnabledInApp(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_ACCESS_ALLOWED, enabled).apply()
+    @Synchronized
+    fun setEnabled(enabled: Boolean, nowMs: Long): Boolean {
+        if (current.enabled == enabled) return false
+        persist(enabled)
+        current = ClipboardPermissionSnapshot(enabled, current.generation + 1, if (enabled) nowMs else 0)
+        return true
     }
 
-    /**
-     * 設定未保存の初回だけ既存 DB の有無を確認し、既存クリップがあれば自動許可 ON へ移行する。
-     * DB ファイル自体が無い新規インストールでは DB を開かず未許可のまま確定する。
-     */
-    fun migrateExistingHistoryIfNeeded(context: Context, hasExistingClips: () -> Boolean): Boolean {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val explicit = if (prefs.contains(KEY_ACCESS_ALLOWED)) {
-            prefs.getBoolean(KEY_ACCESS_ALLOWED, false)
-        } else null
-        if (explicit != null) return explicit
-        val resolved = resolveInitialClipboardAccess(explicitPreference = null, hasExistingClips = hasExistingClips())
-        setEnabledInApp(context, resolved)
-        return resolved
+    @Synchronized
+    fun finishMigration(hasExistingClips: Boolean): Boolean {
+        if (current.enabled != null) return false
+        persist(hasExistingClips)
+        current = ClipboardPermissionSnapshot(hasExistingClips, current.generation + 1, migrated = true)
+        return true
+    }
+}
+
+internal fun shouldLaunchPhotoPermissionDialog(hasFullImageAccess: Boolean): Boolean = !hasFullImageAccess
+
+/** Android 9 以前は unsafeCheckOpNoThrow がない。照会できない端末では読み取り時の例外で判定する。 */
+internal fun isClipboardAppOpAllowed(
+    sdk: Int,
+    legacyCheck: () -> Int,
+    modernCheck: () -> Int,
+    legacyNumericCheck: () -> Int = { throw NoSuchMethodException() },
+): Boolean {
+    val mode = try {
+        if (sdk >= Build.VERSION_CODES.Q) modernCheck() else {
+            try {
+                legacyCheck()
+            } catch (_: IllegalArgumentException) {
+                // AOSP 8.x には READ_CLIPBOARD の数値コードしか公開されていない。
+                legacyNumericCheck()
+            }
+        }
+    } catch (_: SecurityException) {
+        return true
+    } catch (_: IllegalArgumentException) {
+        return true
+    } catch (_: ReflectiveOperationException) {
+        return true
+    } catch (_: LinkageError) {
+        return true
+    }
+    // READ_CLIPBOARD は別の権限へのフォールバックがなく、ClipboardService は MODE_DEFAULT も拒否する。
+    return mode != AppOpsManager.MODE_IGNORED && mode != AppOpsManager.MODE_ERRORED &&
+        mode != AppOpsManager.MODE_DEFAULT
+}
+
+/** IME と設定画面で同じ許可状態と初回 DB 照会を使う。リスナーの登録・通知はメインスレッドで行う。 */
+internal class ClipboardAccess private constructor(private val app: Context) {
+    private val prefs = app.getSharedPreferences("clipboard_settings", Context.MODE_PRIVATE)
+    private val permission = ClipboardPermission(
+        if (prefs.contains(KEY_ACCESS_ALLOWED)) prefs.getBoolean(KEY_ACCESS_ALLOWED, false) else null,
+    ) { prefs.edit().putBoolean(KEY_ACCESS_ALLOWED, it).apply() }
+    private val worker = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val listeners = mutableSetOf<() -> Unit>()
+    private val appOps = app.getSystemService(AppOpsManager::class.java)
+    private val clipboardNumericOp by lazy {
+        val type = AppOpsManager::class.java
+        val op = type.getField("OP_READ_CLIPBOARD").getInt(null)
+        val check = type.getMethod("checkOpNoThrow", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java)
+        op to check
+    }
+    private var initializationStarted = false
+
+    val current: ClipboardPermissionSnapshot get() = permission.current
+
+    fun addListener(listener: () -> Unit) { listeners += listener }
+    fun removeListener(listener: () -> Unit) { listeners -= listener }
+
+    fun initialize() {
+        if (initializationStarted || current.enabled != null) return
+        initializationStarted = true
+        // コピー通知の処理も同じキューに入る。移行結果が出るまでコピー時の欄と許可を保持する。
+        execute {
+            val existing = try {
+                app.getDatabasePath(ClipboardHistoryStore.DATABASE).exists() &&
+                    ClipboardHistoryStore(app).use { it.hasAnyClips() }
+            } catch (error: SQLException) {
+                Log.w(TAG, "Clipboard history migration: " + error.javaClass.simpleName)
+                false
+            }
+            if (permission.finishMigration(existing)) mainHandler.post { notifyListeners() }
+        }
     }
 
-    /** OS 側で READ_CLIPBOARD が明示的に拒否/無視されていないか確認する。判定不能時は許可扱いとする。 */
-    fun isOsAccessAllowed(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
-        val appOps = context.getSystemService(AppOpsManager::class.java) ?: return true
-        return runCatching {
-            @Suppress("DEPRECATION")
-            val mode = appOps.unsafeCheckOpNoThrow(OPSTR_READ_CLIPBOARD, Process.myUid(), context.packageName)
-            mode != AppOpsManager.MODE_IGNORED && mode != AppOpsManager.MODE_ERRORED
-        }.getOrDefault(true)
+    fun execute(task: () -> Unit) { worker.execute(task) }
+
+    fun setEnabled(enabled: Boolean) {
+        if (permission.setEnabled(enabled, System.currentTimeMillis())) notifyListeners()
     }
 
-    internal fun currentState(context: Context, securityExceptionObserved: Boolean): ClipboardAccessState =
-        resolveClipboardAccessState(
-            appEnabled = isEnabledInApp(context),
-            osAllowed = isOsAccessAllowed(context),
-            securityExceptionObserved = securityExceptionObserved,
+    private fun notifyListeners() { listeners.toList().forEach { it() } }
+
+    fun watchOsPermission(listener: AppOpsManager.OnOpChangedListener) {
+        try {
+            appOps?.startWatchingMode(OPSTR_READ_CLIPBOARD, app.packageName, listener)
+        } catch (_: SecurityException) {
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    fun stopWatchingOsPermission(listener: AppOpsManager.OnOpChangedListener) {
+        appOps?.stopWatchingMode(listener)
+    }
+
+    fun isOsAccessAllowed(): Boolean {
+        val manager = appOps ?: return true
+        val uid = Process.myUid()
+        val name = app.packageName
+        @Suppress("DEPRECATION")
+        return isClipboardAppOpAllowed(
+            Build.VERSION.SDK_INT,
+            legacyCheck = { manager.checkOpNoThrow(OPSTR_READ_CLIPBOARD, uid, name) },
+            modernCheck = { manager.unsafeCheckOpNoThrow(OPSTR_READ_CLIPBOARD, uid, name) },
+            legacyNumericCheck = {
+                val (op, check) = clipboardNumericOp
+                check.invoke(manager, op, uid, name) as Int
+            },
         )
+    }
+
+    fun state(securityDenied: Boolean): ClipboardAccessState =
+        resolveClipboardAccessState(current.enabled, isOsAccessAllowed(), securityDenied)
+
+    companion object {
+        private const val TAG = "ClipboardAccess"
+        private const val KEY_ACCESS_ALLOWED = "access_allowed"
+        private const val OPSTR_READ_CLIPBOARD = "android:read_clipboard"
+        @Volatile private var instance: ClipboardAccess? = null
+
+        fun get(context: Context): ClipboardAccess = instance ?: synchronized(this) {
+            instance ?: ClipboardAccess(context.applicationContext).also { instance = it }
+        }
+    }
 }

@@ -26,6 +26,8 @@ data class HistoryClip(
     val sourcePackage: String? = null,
 ) {
     val isMedia: Boolean get() = kind == "image" || kind == "file"
+
+    internal fun isRetained(nowMs: Long, retentionMs: Long): Boolean = createdAt >= nowMs - retentionMs
 }
 
 /** DB スキーマの版上げで実行する SQL 文を順に返す。 */
@@ -40,10 +42,10 @@ internal fun clipboardSchemaMigrationStatements(oldVersion: Int, newVersion: Int
 /**
  * Private, non-backed-up SQLite history and owned copies of media.
  * Never persist third-party content:// URIs: their read grants can expire.
- * Call from a background thread except for individual reads on editor screens.
+ * Call from a background thread.
  */
 class ClipboardHistoryStore(private val app: Context) :
-    SQLiteOpenHelper(app, "clipboard_history.db", null, SCHEMA_VERSION) {
+    SQLiteOpenHelper(app, DATABASE, null, SCHEMA_VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -71,6 +73,7 @@ class ClipboardHistoryStore(private val app: Context) :
         observedAtMs: Long? = null,
         sourcePackage: String? = null,
         resolveContentProvider: Boolean = true,
+        canWrite: () -> Boolean,
     ): Boolean {
         if (isSensitive(clip)) return false
         // Android's clipboard timestamp is the moment of copying, NOT the moment
@@ -81,17 +84,18 @@ class ClipboardHistoryStore(private val app: Context) :
             .takeIf { it in 1L..now } ?: now
         var saved = false
         for (index in 0 until minOf(clip.itemCount, 8)) {
+            if (!canWrite()) break
             val item = clip.getItemAt(index)
             val uri = item.uri
             val resolvedSource = sourcePackage?.takeIf { it.isNotBlank() }
                 ?: if (resolveContentProvider) contentProviderPackage(uri) else null
             if (uri?.scheme == "https" || uri?.scheme == "http") {
                 val url = uri.toString().take(MAX_TEXT)
-                insert(
+                val id = insert(
                     "link", url, null, "text/plain", null, null,
-                    "link:" + sha256(url.toByteArray()), copiedAt, resolvedSource,
+                    "link:" + sha256(url.toByteArray()), copiedAt, resolvedSource, canWrite,
                 )
-                saved = true
+                saved = saved || id != null
                 continue
             }
             val type = uri?.let { runCatching { app.contentResolver.getType(it) }.getOrNull() }
@@ -104,9 +108,15 @@ class ClipboardHistoryStore(private val app: Context) :
                 val name = uri.lastPathSegment?.takeLast(100) ?: kind
                 val stored = copyToPrivateFile(uri)
                 if (stored != null) {
-                    val hash = sha256(stored.readBytes())
-                    insert(kind, name, null, type, name, stored.name, kind + ":" + hash, copiedAt, resolvedSource)
-                    saved = true
+                    var id: Long? = null
+                    try {
+                        val hash = sha256(stored.readBytes())
+                        id = insert(kind, name, null, type, name, stored.name, kind + ":" + hash,
+                            copiedAt, resolvedSource, canWrite)
+                        saved = saved || id != null
+                    } finally {
+                        if (id == null) stored.delete()
+                    }
                     continue
                 }
             }
@@ -120,22 +130,24 @@ class ClipboardHistoryStore(private val app: Context) :
             }
             val content = plain.take(MAX_TEXT)
             val fingerprint = kind + ":" + sha256((if (html == null) content else content + "\u0000" + html.take(MAX_TEXT)).toByteArray())
-            insert(kind, plain.take(MAX_TEXT), html?.take(MAX_TEXT), "text/plain", null, null, fingerprint, copiedAt, resolvedSource)
-            saved = true
+            val id = insert(kind, content, html?.take(MAX_TEXT), "text/plain", null, null, fingerprint,
+                copiedAt, resolvedSource, canWrite)
+            saved = saved || id != null
         }
         if (saved) prune()
         return saved
     }
 
-    fun saveText(value: String, sourcePackage: String? = null): Long? {
+    fun saveText(value: String, sourcePackage: String? = null, canWrite: () -> Boolean): Long? {
         if (value.isBlank()) return null
         val kind = if (URLUtil.isNetworkUrl(value.trim())) "link" else "text"
         val id = insert(
             kind, value.take(MAX_TEXT), null, "text/plain", null, null,
             kind + ":" + sha256(value.take(MAX_TEXT).toByteArray()),
             sourcePackage = sourcePackage?.takeIf { it.isNotBlank() },
+            canWrite = canWrite,
         )
-        prune()
+        if (id != null) prune()
         return id
     }
 
@@ -152,7 +164,9 @@ class ClipboardHistoryStore(private val app: Context) :
         fileName: String?, storedName: String?, fingerprint: String,
         copiedAt: Long = System.currentTimeMillis(),
         sourcePackage: String? = null,
-    ): Long {
+        canWrite: () -> Boolean,
+    ): Long? {
+        if (!canWrite()) return null
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -169,6 +183,7 @@ class ClipboardHistoryStore(private val app: Context) :
                         if (sourcePackage != null) put("source_package", sourcePackage)
                     }
                     db.update("clips", updated, "id = ?", arrayOf(id.toString()))
+                    if (!canWrite()) return null
                     db.setTransactionSuccessful()
                     return id
                 }
@@ -185,6 +200,8 @@ class ClipboardHistoryStore(private val app: Context) :
                 put("source_package", sourcePackage)
             }
             val id = db.insertOrThrow("clips", null, values)
+            // URI の取得や SQLite のロック待ちの間に許可を取り消した場合は書き込みを戻す。
+            if (!canWrite()) return null
             db.setTransactionSuccessful()
             return id
         } finally {
@@ -227,7 +244,8 @@ class ClipboardHistoryStore(private val app: Context) :
             )
         }
 
-    fun edit(id: Long, value: String): Boolean {
+    fun edit(id: Long, value: String, canWrite: () -> Boolean): Boolean {
+        if (!canWrite()) return false
         val previous = get(id) ?: return false
         if (previous.isMedia || value.isBlank()) return false
         val kind = if (URLUtil.isNetworkUrl(value.trim())) "link" else "text"
@@ -239,7 +257,16 @@ class ClipboardHistoryStore(private val app: Context) :
             put("fingerprint", kind + ":" + sha256(value.take(MAX_TEXT).toByteArray()))
         }
         return runCatching {
-            writableDatabase.update("clips", values, "id = ?", arrayOf(id.toString())) > 0
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                if (!canWrite() || db.update("clips", values, "id = ?", arrayOf(id.toString())) == 0 ||
+                    !canWrite()) return false
+                db.setTransactionSuccessful()
+                true
+            } finally {
+                db.endTransaction()
+            }
         }.getOrDefault(false)
     }
 
@@ -294,6 +321,7 @@ class ClipboardHistoryStore(private val app: Context) :
     }
 
     companion object {
+        internal const val DATABASE = "clipboard_history.db"
         const val SCHEMA_VERSION = 2
         const val RETENTION_MS = 30L * 24 * 60 * 60 * 1000
         const val MAX_TEXT = 200_000

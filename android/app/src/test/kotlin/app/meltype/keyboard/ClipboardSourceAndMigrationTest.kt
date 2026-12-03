@@ -57,138 +57,53 @@ class ClipboardSourceAndMigrationTest {
         assertFalse(shouldCaptureClipboardCopy(blocked, allowed))
     }
 
-    @Test fun sourceTrackerResolvesNoFieldAndContentProviderFallback() {
+    @Test fun sourceTrackerFreezesFieldAndLetsStoreResolveProviderWhenSourceIsMissing() {
         val tracker = ClipboardSourceTracker()
-        val noFieldChrome = ClipboardFieldState(ClipboardFieldAccess.NO_FIELD, "com.android.chrome")
+        val chrome = ClipboardFieldState(ClipboardFieldAccess.NO_FIELD, "com.android.chrome")
 
-        val fromNoField = tracker.resolve(
-            selfPackage = selfPkg,
-            field = noFieldChrome,
-            clipText = "copied article",
-            clipUri = null,
-            contentProviderPackage = null,
-        )
-        assertEquals("com.android.chrome", fromNoField.packageName)
-        assertFalse(fromNoField.preserveExisting)
-
-        val fromProvider = tracker.resolve(
-            selfPackage = selfPkg,
-            field = null,
-            clipText = null,
-            clipUri = "content://com.example.photos.provider/1",
-            contentProviderPackage = "com.example.photos",
-        )
-        assertEquals("com.example.photos", fromProvider.packageName)
-        assertFalse(fromProvider.preserveExisting)
-
-        val ownProviderIgnored = tracker.resolve(
-            selfPackage = selfPkg,
-            field = null,
-            clipText = null,
-            clipUri = "content://$selfPkg.clipboard/1",
-            contentProviderPackage = selfPkg,
-        )
-        assertNull(ownProviderIgnored.packageName)
+        val fromChrome = requireNotNull(tracker.resolve(selfPkg, chrome, internalToken = null))
+        val withoutField = requireNotNull(tracker.resolve(selfPkg, null, internalToken = null))
+        assertEquals("com.android.chrome", fromChrome.packageName)
+        assertFalse(fromChrome.preserveExisting)
+        assertNull(withoutField.packageName)
+        assertFalse(withoutField.preserveExisting)
     }
 
-    @Test fun internalRecopyAndUrlCleanPreserveOriginalSourceAndNeverUsePasteTarget() {
+    @Test fun internalRecopyKeepsItsSourceAndOnlyItsOwnTokenIsDeduplicated() {
         val tracker = ClipboardSourceTracker()
         val pasteTarget = ClipboardFieldState(ClipboardFieldAccess.ALLOWED, "com.example.notes")
+        val marker = tracker.newInternalCopyToken("com.android.chrome")
 
-        // 元のコピー元 (Chrome) を維持し、貼り付け先 (Notes) で上書きしない。
-        tracker.expectInternalCopy("com.android.chrome", text = "https://example.com", nowMs = 1_000L)
-        val recopied = tracker.resolve(
-            selfPackage = selfPkg,
-            field = pasteTarget,
-            clipText = "https://example.com",
-            clipUri = null,
-            contentProviderPackage = null,
-            nowMs = 1_200L,
-        )
-        assertEquals("com.android.chrome", recopied.packageName)
-        assertTrue(recopied.preserveExisting)
+        // 外部アプリで同文をコピーした場合は内部コピーの通知より先に届いても、元のアプリを使う。
+        val externalCopy = requireNotNull(tracker.resolve(selfPkg, pasteTarget, internalToken = null))
+        assertEquals("com.example.notes", externalCopy.packageName)
+        assertFalse(externalCopy.preserveExisting)
 
-        // Android 15 などで 1 回の setPrimaryClip から複数回リスナーが発火しても維持する。
-        val duplicateCallback = tracker.resolve(
-            selfPackage = selfPkg,
-            field = pasteTarget,
-            clipText = "https://example.com",
-            clipUri = null,
-            contentProviderPackage = null,
-            nowMs = 1_215L,
-        )
-        assertEquals("com.android.chrome", duplicateCallback.packageName)
-        assertTrue(duplicateCallback.preserveExisting)
+        val queued = requireNotNull(tracker.resolve(selfPkg, pasteTarget, marker))
+        assertNull(tracker.resolve(selfPkg, pasteTarget, marker))
+        assertEquals("com.android.chrome", queued.packageName)
+        assertTrue(queued.preserveExisting)
+        assertEquals(externalCopy, tracker.resolve(selfPkg, pasteTarget, internalToken = null))
 
-        // 別の内容のコピーが届いたら通常の外部コピーとして現在アプリを使う。
-        val externalAfter = tracker.resolve(
-            selfPackage = selfPkg,
-            field = pasteTarget,
-            clipText = "new text",
-            clipUri = null,
-            contentProviderPackage = null,
-            nowMs = 1_300L,
-        )
-        assertEquals("com.example.notes", externalAfter.packageName)
-        assertFalse(externalAfter.preserveExisting)
-
-        // コピー元不明の旧履歴や画像を再コピーしても、貼り付け先や Meltype 自身で上書きしない。
-        val ownUri = "content://$selfPkg.clipboard/42"
-        tracker.expectInternalCopy(null, uri = ownUri, nowMs = 2_000L)
-        val legacyMedia = tracker.resolve(
-            selfPackage = selfPkg,
-            field = pasteTarget,
-            clipText = null,
-            clipUri = ownUri,
-            contentProviderPackage = selfPkg,
-            nowMs = 2_100L,
-        )
-        assertNull(legacyMedia.packageName)
-        assertTrue(legacyMedia.preserveExisting)
+        // 旧履歴をコピーしても、コピー元不明を維持する。
+        val legacy = tracker.newInternalCopyToken(null)
+        val resolvedLegacy = requireNotNull(tracker.resolve(selfPkg, pasteTarget, legacy))
+        assertNull(resolvedLegacy.packageName)
+        assertTrue(resolvedLegacy.preserveExisting)
     }
 
-    @Test fun editorCopyPreservesOriginalSourceAndNeverRecordsMeltypePackage() {
+    @Test fun editorSourceIsFixedWhenTheNotificationArrives() {
         val tracker = ClipboardSourceTracker()
         val editorField = ClipboardFieldState(ClipboardFieldAccess.ALLOWED, selfPkg)
-
         tracker.enterEditor("com.example.browser")
-        val insideEditor = tracker.resolve(
-            selfPackage = selfPkg,
-            field = editorField,
-            clipText = "edited snippet",
-            clipUri = null,
-            contentProviderPackage = null,
-        )
-        assertEquals("com.example.browser", insideEditor.packageName)
-        assertTrue(insideEditor.preserveExisting)
+        val queued = requireNotNull(tracker.resolve(selfPkg, editorField, internalToken = null))
 
         tracker.leaveEditor()
-        val insideSettings = tracker.resolve(
-            selfPackage = selfPkg,
-            field = editorField,
-            clipText = "settings text",
-            clipUri = null,
-            contentProviderPackage = null,
-        )
+        assertEquals("com.example.browser", queued.packageName)
+        assertTrue(queued.preserveExisting)
+        val insideSettings = requireNotNull(tracker.resolve(selfPkg, editorField, internalToken = null))
         assertNull(insideSettings.packageName)
         assertTrue(insideSettings.preserveExisting)
-    }
-
-    @Test fun expiredInternalCopyDoesNotHijackLaterExternalCopy() {
-        val tracker = ClipboardSourceTracker()
-        val notes = ClipboardFieldState(ClipboardFieldAccess.ALLOWED, "com.example.notes")
-        tracker.expectInternalCopy("com.android.chrome", text = "same", nowMs = 1_000L)
-
-        val later = tracker.resolve(
-            selfPackage = selfPkg,
-            field = notes,
-            clipText = "same",
-            clipUri = null,
-            contentProviderPackage = null,
-            nowMs = 1_000L + ClipboardSourceTracker.INTERNAL_COPY_WINDOW_MS + 1L,
-        )
-        assertEquals("com.example.notes", later.packageName)
-        assertFalse(later.preserveExisting)
     }
 
     @Test fun schemaMigrationAddsSourcePackageColumnFromV1ToV2() {

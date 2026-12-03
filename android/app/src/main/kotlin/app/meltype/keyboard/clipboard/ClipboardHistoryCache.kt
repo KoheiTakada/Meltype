@@ -36,16 +36,18 @@ internal enum class ClipboardPanelUpdate {
  * サービスが生存している間、最後に取得した履歴一覧をメモリに保持する。
  * パネルを開いた瞬間の 0ms 表示と、裏での再検証 (Stale-While-Revalidate) に使う。
  */
-internal class ClipboardHistoryCache {
-    @Volatile
+internal class ClipboardHistoryCache<Thumbnail> {
     private var clips: List<HistoryClip>? = null
+    var latest: Pair<HistoryClip, Thumbnail?>? = null
 
-    fun snapshot(): List<HistoryClip>? = clips
+    fun snapshot(nowMs: Long, retentionMs: Long): List<HistoryClip>? =
+        clips?.filter { it.isRetained(nowMs, retentionMs) }
 
-    fun replace(items: List<HistoryClip>): List<HistoryClip> {
-        val copy = items.toList()
-        clips = copy
-        return copy
+    fun replace(items: List<HistoryClip>) { clips = items.toList() }
+
+    fun clear() {
+        clips = null
+        latest = null
     }
 }
 

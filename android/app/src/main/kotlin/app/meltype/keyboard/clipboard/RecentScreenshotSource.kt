@@ -31,10 +31,11 @@ class RecentScreenshotSource(private val context: Context) {
      */
     fun newestRecent(maxAgeMs: Long = 120_000L): Screenshot? {
         if (!enabled()) return null
+        val pathColumn = screenshotPathColumn(Build.VERSION.SDK_INT)
         val columns = arrayOf(
             MediaStore.Images.Media._ID,
             MediaStore.Images.Media.DISPLAY_NAME,
-            MediaStore.Images.Media.RELATIVE_PATH,
+            pathColumn,
             MediaStore.Images.Media.DATE_ADDED,
             MediaStore.Images.Media.DATE_TAKEN,
         )
@@ -50,13 +51,14 @@ class RecentScreenshotSource(private val context: Context) {
             )?.use { cursor ->
                 val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
                 val nameIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
-                val pathIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.RELATIVE_PATH)
+                val pathIndex = cursor.getColumnIndexOrThrow(pathColumn)
                 val dateIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
                 val takenIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
                 var examined = 0
                 while (cursor.moveToNext() && examined++ < 60) {
                     val name = cursor.getString(nameIndex).orEmpty()
-                    val folder = cursor.getString(pathIndex).orEmpty()
+                    val path = cursor.getString(pathIndex).orEmpty()
+                    val folder = if (Build.VERSION.SDK_INT >= 29) path else path.substringBeforeLast('/', "")
                     val added = cursor.getLong(dateIndex) * 1000L
                     // 登録が遅れた画像も、撮影時刻が分かれば撮影した入力欄の保護を適用できる。
                     val captured = cursor.getLong(takenIndex).takeIf { it > 0L } ?: added
@@ -73,6 +75,11 @@ class RecentScreenshotSource(private val context: Context) {
     }
 
     companion object {
+        // API 28 まではフォルダーを絶対パスから読む。RELATIVE_PATH は API 29 で追加された。
+        @Suppress("DEPRECATION")
+        internal fun screenshotPathColumn(sdkInt: Int): String =
+            if (sdkInt >= 29) MediaStore.Images.Media.RELATIVE_PATH else MediaStore.Images.Media.DATA
+
         fun requiredPermissions(sdkInt: Int = Build.VERSION.SDK_INT): Array<String> = when {
             sdkInt >= 34 -> arrayOf(
                 Manifest.permission.READ_MEDIA_IMAGES,

@@ -18,14 +18,34 @@ import app.meltype.keyboard.view.Palette
 /** クリップボードの履歴の文字を書き換える。キーボードの履歴の「編集」から開く。 */
 class ClipboardEditorActivity : Activity() {
     private var editingSourcePackage: String? = null
+    private var editorResumed = false
+    private val access by lazy { ClipboardAccess.get(this) }
+    private val accessListener: () -> Unit = { if (access.state(false) != ClipboardAccessState.ALLOWED) finish() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val clipId = intent.getLongExtra(EXTRA_ID, -1L)
-        val store = ClipboardHistoryStore(this)
-        val original = store.get(clipId)
-        if (original == null || original.isMedia) { finish(); return }
+        val permission = access.current
+        if (!canUse(permission)) { finish(); return }
+        access.addListener(accessListener)
+        access.execute {
+            if (!canUse(permission)) return@execute
+            val original = runCatching { ClipboardHistoryStore(applicationContext).use { it.get(clipId) } }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (original == null || original.isMedia || !canUse(permission, original)) finish()
+                else showEditor(original, permission)
+            }
+        }
+    }
+
+    private fun canUse(permission: ClipboardPermissionSnapshot, clip: HistoryClip? = null): Boolean =
+        access.current === permission && permission.enabled == true && access.isOsAccessAllowed() &&
+            (clip == null || permission.allowsAction(clip, System.currentTimeMillis(), ClipboardRetention.millis(this)))
+
+    private fun showEditor(original: HistoryClip, permission: ClipboardPermissionSnapshot) {
         editingSourcePackage = original.sourcePackage
+        if (editorResumed) ClipboardSourceTracker.shared.enterEditor(editingSourcePackage)
         val palette = Palette.of(this)
         val density = resources.displayMetrics.density
         fun dp(n: Int) = (n * density + .5f).toInt()
@@ -60,7 +80,19 @@ class ClipboardEditorActivity : Activity() {
             addView(button("キャンセル", filled = false) { finish() },
                 LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(8) })
             addView(button("保存", filled = true) {
-                if (store.edit(clipId, editor.text.toString())) finish() else error.visibility = View.VISIBLE
+                if (!canUse(permission, original)) { finish(); return@button }
+                val value = editor.text.toString()
+                access.execute {
+                    val saved = runCatching {
+                        ClipboardHistoryStore(applicationContext).use {
+                            it.edit(original.id, value) { canUse(permission, original) }
+                        }
+                    }.getOrDefault(false)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (saved || !canUse(permission, original)) finish() else error.visibility = View.VISIBLE
+                    }
+                }
             }, LinearLayout.LayoutParams(0, dp(52), 1f))
         }
         val root = LinearLayout(this).apply {
@@ -86,12 +118,19 @@ class ClipboardEditorActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        editorResumed = true
         ClipboardSourceTracker.shared.enterEditor(editingSourcePackage)
     }
 
     override fun onPause() {
+        editorResumed = false
         ClipboardSourceTracker.shared.leaveEditor()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        access.removeListener(accessListener)
+        super.onDestroy()
     }
 
     companion object { const val EXTRA_ID = "clip_id" }

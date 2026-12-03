@@ -8,25 +8,23 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
-import java.util.concurrent.Executors
 
 /** Daily best-effort cleanup, including when the keyboard has not been opened recently. */
 class ClipboardCleanupJob : JobService() {
-    private val executor = Executors.newSingleThreadExecutor()
     override fun onStartJob(params: JobParameters): Boolean {
-        executor.execute {
-            runCatching { ClipboardHistoryStore(applicationContext).prune() }
+        val access = ClipboardAccess.get(this)
+        // 旧版の履歴があるか、期限切れの行を削除する前に確定する。
+        access.initialize()
+        access.execute {
+            if (getDatabasePath(ClipboardHistoryStore.DATABASE).exists()) {
+                runCatching { ClipboardHistoryStore(applicationContext).use { it.prune() } }
+            }
             jobFinished(params, false)
         }
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean = true
-
-    override fun onDestroy() {
-        executor.shutdown()
-        super.onDestroy()
-    }
 
     companion object {
         private const val JOB_ID = 0x4D434C50
