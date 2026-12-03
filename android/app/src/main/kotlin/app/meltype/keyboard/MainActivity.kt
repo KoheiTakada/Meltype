@@ -28,6 +28,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import app.meltype.keyboard.clipboard.ClipboardAccess
 import app.meltype.keyboard.clipboard.ClipboardHistoryStore
 import app.meltype.keyboard.clipboard.ClipboardRetention
 import app.meltype.keyboard.clipboard.RecentScreenshotSource
@@ -482,6 +483,13 @@ class MainActivity : Activity() {
     private fun clipboard(content: LinearLayout) {
         title(content, "クリップボード")
         card(content) {
+            entry(
+                "クリップボードへのアクセス",
+                "コピーした内容を履歴に保存する",
+                checked = ClipboardAccess.isEnabledInApp(this@MainActivity),
+                onToggle = { ClipboardAccess.setEnabledInApp(this@MainActivity, it) },
+            )
+            divider()
             val days = ClipboardRetention.days(this@MainActivity)
             entry("履歴の保存期間", days.toString() + "日") {
                 choose("履歴の保存期間", ClipboardRetention.OPTIONS.indexOf(days),

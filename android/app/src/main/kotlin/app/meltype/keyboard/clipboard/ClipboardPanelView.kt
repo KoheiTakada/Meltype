@@ -5,11 +5,13 @@ package app.meltype.keyboard.clipboard
 import android.content.Context
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -24,6 +26,9 @@ private const val FILTER_GAP_DP = 7
 private const val SOURCE_ICON_DP = 18
 private const val SOURCE_ICON_CORNER_DP = 4f
 internal const val CLIPBOARD_LIST_TOP_MARGIN_DP = 5
+internal const val PLACEHOLDER_CARD_COUNT = 3
+internal const val PLACEHOLDER_CARD_HEIGHT_DP = 92
+internal const val PERMISSION_BUTTON_MIN_HEIGHT_DP = 48
 
 /** フィルターチップ直下と先頭カードの間の余白を px で返す（縦横どちらも詰まりすぎない 5dp）。 */
 internal fun clipboardListTopMarginPx(density: Float): Int =
@@ -40,6 +45,7 @@ class ClipboardPanelView(
     var onPick: ((HistoryClip) -> Unit)? = null
     var onAction: ((HistoryClip, String) -> Unit)? = null
     var onClose: (() -> Unit)? = null
+    var onRequestPermission: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
     private val colors = Palette.of(context)
@@ -73,6 +79,39 @@ class ClipboardPanelView(
         addView(list, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         setOnScrollChangeListener { _, _, _, _, _ -> requestVisiblePreviews() }
     }
+    private val permissionButton = label("クリップボードへのアクセスを許可する", 14f, colors.onAccent).apply {
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        gravity = Gravity.CENTER
+        minimumHeight = dp(PERMISSION_BUTTON_MIN_HEIGHT_DP)
+        setPadding(dp(22), dp(12), dp(22), dp(12))
+        background = permissionButtonBackground()
+        elevation = dpF(2f)
+        contentDescription = "クリップボードへのアクセスを許可する"
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onRequestPermission?.invoke() }
+    }
+    private val permissionOverlay = FrameLayout(context).apply {
+        visibility = View.GONE
+        addView(permissionButton, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER,
+        ).apply {
+            leftMargin = dp(20)
+            rightMargin = dp(20)
+        })
+    }
+    private val contentFrame = FrameLayout(context).apply {
+        addView(scroll, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
+        addView(permissionOverlay, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
+    }
     private data class PreviewTarget(
         val card: View,
         val url: String,
@@ -89,7 +128,7 @@ class ClipboardPanelView(
     init {
         orientation = VERTICAL
         addView(toolbar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(contentFrame, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         renderTabs()
     }
 
@@ -102,21 +141,24 @@ class ClipboardPanelView(
         }
         if (tools.paddingLeft != sideInset) tools.setPadding(sideInset, 0, 0, 0)
         val topMargin = clipboardListTopMarginPx(density)
-        val listLayout = scroll.layoutParams as LayoutParams
+        val listLayout = scroll.layoutParams as FrameLayout.LayoutParams
         if (listLayout.leftMargin != sideInset || listLayout.topMargin != topMargin) {
             listLayout.setMargins(sideInset, topMargin, sideInset, 0)
             scroll.layoutParams = listLayout
         }
     }
 
-    fun display(items: List<HistoryClip>?) {
-        when (displayState.transition(items)) {
+    fun display(items: List<HistoryClip>?, permissionRequired: Boolean = false) {
+        when (displayState.transition(items, permissionRequired)) {
             ClipboardPanelUpdate.NO_CHANGE -> return
             ClipboardPanelUpdate.REFRESH_TIME_ONLY -> {
                 refreshRelativeTimes()
                 post { requestVisiblePreviews() }
             }
-            ClipboardPanelUpdate.SHOW_LOADING, ClipboardPanelUpdate.REBUILD -> renderList()
+            ClipboardPanelUpdate.SHOW_PERMISSION_REQUIRED,
+            ClipboardPanelUpdate.SHOW_LOADING,
+            ClipboardPanelUpdate.REBUILD,
+            -> renderList()
         }
     }
 
@@ -156,18 +198,36 @@ class ClipboardPanelView(
         }
     }
 
+    private fun renderPlaceholderCards() {
+        repeat(PLACEHOLDER_CARD_COUNT) {
+            val placeholder = View(context).apply {
+                background = placeholderCardBackground()
+                isClickable = false
+                isFocusable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            list.addView(
+                placeholder,
+                LayoutParams(LayoutParams.MATCH_PARENT, dp(PLACEHOLDER_CARD_HEIGHT_DP)).apply {
+                    bottomMargin = dp(7)
+                },
+            )
+        }
+    }
+
     private fun renderList() {
         list.removeAllViews()
         previews.clear()
         timeLabels.clear()
-        val current = displayState.clips
-        if (current == null) {
-            // サービス起動直後など初回ロード未完了の間だけ控えめな待機表示を出す。
-            list.addView(label("読み込み中…", 13f, colors.subText).apply {
-                gravity = Gravity.CENTER
-            }, LayoutParams(LayoutParams.MATCH_PARENT, dp(110)))
+        val mode = displayState.mode
+        permissionOverlay.visibility =
+            if (mode == ClipboardPanelMode.PERMISSION_REQUIRED) View.VISIBLE else View.GONE
+        if (mode == null || mode == ClipboardPanelMode.LOADING || mode == ClipboardPanelMode.PERMISSION_REQUIRED) {
+            // 読込み中や未許可時はまっさらにせず、実カードと同寸の枠だけを用意して表示の揺れを防ぐ。
+            renderPlaceholderCards()
             return
         }
+        val current = displayState.clips ?: return
         val shown = current.filter { filter == "all" || it.kind == filter }
         if (shown.isEmpty()) {
             list.addView(label("まだ履歴がありません", 13f, colors.subText).apply {
@@ -240,11 +300,16 @@ class ClipboardPanelView(
                         sourceIcon.setImageBitmap(cached)
                         sourceIcon.visibility = View.VISIBLE
                     } else {
-                        sourceIcon.visibility = View.GONE
+                        // 非同期読み込み中も枠を確保してガタつきを防ぎ、取得不可時のみ畳む。
+                        sourceIcon.visibility = View.INVISIBLE
                         ClipboardAppIconLoader.load(context.applicationContext, sourcePackage, iconSize) { bitmap ->
-                            if (bitmap != null && sourceIcon.tag == sourcePackage && card.parent != null) {
-                                sourceIcon.setImageBitmap(bitmap)
-                                sourceIcon.visibility = View.VISIBLE
+                            if (sourceIcon.tag == sourcePackage && card.parent != null) {
+                                if (bitmap != null) {
+                                    sourceIcon.setImageBitmap(bitmap)
+                                    sourceIcon.visibility = View.VISIBLE
+                                } else {
+                                    sourceIcon.visibility = View.GONE
+                                }
                             }
                         }
                     }
@@ -402,6 +467,21 @@ class ClipboardPanelView(
     private fun shape(color: Int, radius: Float) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dpF(radius)
+    }
+
+    private fun placeholderCardBackground(): GradientDrawable {
+        val fill = (colors.key and 0x00FFFFFF) or 0xD9000000.toInt()
+        val stroke = (colors.subText and 0x00FFFFFF) or 0x29000000
+        return GradientDrawable().apply {
+            setColor(fill)
+            setStroke(dp(1).coerceAtLeast(1), stroke)
+            cornerRadius = dpF(KeyboardView.KEY_CORNER_RADIUS_DP)
+        }
+    }
+
+    private fun permissionButtonBackground() = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), shape(colors.pillPressed, 24f))
+        addState(intArrayOf(), shape(colors.accent, 24f))
     }
 
     private fun kindColor(kind: String): Int = when (kind) {

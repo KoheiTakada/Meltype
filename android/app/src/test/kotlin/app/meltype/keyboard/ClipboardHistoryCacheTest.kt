@@ -3,12 +3,17 @@
 package app.meltype.keyboard
 
 import app.meltype.keyboard.clipboard.CLIPBOARD_LIST_TOP_MARGIN_DP
+import app.meltype.keyboard.clipboard.ClipboardAccessState
 import app.meltype.keyboard.clipboard.ClipboardHistoryCache
 import app.meltype.keyboard.clipboard.ClipboardPanelDisplayState
+import app.meltype.keyboard.clipboard.ClipboardPanelMode
 import app.meltype.keyboard.clipboard.ClipboardPanelUpdate
 import app.meltype.keyboard.clipboard.HistoryClip
+import app.meltype.keyboard.clipboard.PERMISSION_BUTTON_MIN_HEIGHT_DP
+import app.meltype.keyboard.clipboard.PLACEHOLDER_CARD_COUNT
 import app.meltype.keyboard.clipboard.clipboardListTopMarginPx
 import app.meltype.keyboard.clipboard.computeImageSampleSize
+import app.meltype.keyboard.clipboard.resolveClipboardAccessState
 import app.meltype.keyboard.view.KeyboardHeights
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -91,5 +96,38 @@ class ClipboardHistoryCacheTest {
         val landscape = KeyboardHeights.forViewport(914f, 411f)
         assertTrue(CLIPBOARD_LIST_TOP_MARGIN_DP < portrait.topDp)
         assertTrue(CLIPBOARD_LIST_TOP_MARGIN_DP < landscape.topDp)
+    }
+
+    @Test fun permissionRequiredModeTransitionsCleanlyToLoadingAndReady() {
+        val state = ClipboardPanelDisplayState()
+
+        assertEquals(ClipboardPanelUpdate.SHOW_PERMISSION_REQUIRED, state.transition(null, permissionRequired = true))
+        assertEquals(ClipboardPanelMode.PERMISSION_REQUIRED, state.mode)
+        assertEquals(ClipboardPanelUpdate.NO_CHANGE, state.transition(null, permissionRequired = true))
+
+        // 許可直後にキャッシュ未到達ならカード枠の読込み表示へ切り替わる。
+        assertEquals(ClipboardPanelUpdate.SHOW_LOADING, state.transition(null, permissionRequired = false))
+        assertEquals(ClipboardPanelMode.LOADING, state.mode)
+
+        // 履歴取得完了後は通常一覧へ遷移する。
+        val items = listOf(clip(1, "restored", "com.android.chrome"))
+        assertEquals(ClipboardPanelUpdate.REBUILD, state.transition(items, permissionRequired = false))
+        assertEquals(ClipboardPanelMode.READY, state.mode)
+        assertEquals(ClipboardPanelUpdate.REFRESH_TIME_ONLY, state.transition(items, permissionRequired = false))
+
+        // 途中で権限が外れた場合は再び未許可プレースホルダーへ遷移する。
+        assertEquals(ClipboardPanelUpdate.SHOW_PERMISSION_REQUIRED, state.transition(null, permissionRequired = true))
+        assertEquals(ClipboardPanelMode.PERMISSION_REQUIRED, state.mode)
+    }
+
+    @Test fun accessStateResolutionCoversAppToggleAndOsDenial() {
+        assertEquals(ClipboardAccessState.ALLOWED, resolveClipboardAccessState(appEnabled = true, osAllowed = true, securityExceptionObserved = false))
+        assertEquals(ClipboardAccessState.APP_DISABLED, resolveClipboardAccessState(appEnabled = false, osAllowed = true, securityExceptionObserved = false))
+        assertEquals(ClipboardAccessState.APP_DISABLED, resolveClipboardAccessState(appEnabled = false, osAllowed = false, securityExceptionObserved = true))
+        assertEquals(ClipboardAccessState.OS_DENIED, resolveClipboardAccessState(appEnabled = true, osAllowed = false, securityExceptionObserved = false))
+        assertEquals(ClipboardAccessState.OS_DENIED, resolveClipboardAccessState(appEnabled = true, osAllowed = true, securityExceptionObserved = true))
+
+        assertTrue(PLACEHOLDER_CARD_COUNT in 2..3)
+        assertTrue(PERMISSION_BUTTON_MIN_HEIGHT_DP >= 44)
     }
 }
