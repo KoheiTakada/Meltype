@@ -9,7 +9,6 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -28,8 +27,7 @@ private const val FILTER_GAP_DP = 7
  */
 class ClipboardPanelView(
     context: Context,
-    closeLayout: FrameLayout.LayoutParams,
-    toolbarRightInset: Int,
+    closeLayout: LayoutParams,
 ) : LinearLayout(context) {
     var onPick: ((HistoryClip) -> Unit)? = null
     var onAction: ((HistoryClip, String) -> Unit)? = null
@@ -56,9 +54,10 @@ class ClipboardPanelView(
         })
         addView(filterScroll, LayoutParams(0, dp(29), 1f))
     }
-    private val toolbar = FrameLayout(context).apply {
-        addView(tools, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
-            rightMargin = toolbarRightInset
+    private val toolbar = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        addView(tools, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply {
+            marginEnd = dp(FILTER_GAP_DP)
         })
         addView(ClipboardIconView(context, "close", colors.subText).apply {
             contentDescription = "履歴を閉じる"

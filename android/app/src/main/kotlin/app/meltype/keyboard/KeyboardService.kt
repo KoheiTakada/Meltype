@@ -474,11 +474,18 @@ class KeyboardService : InputMethodService(), KeyListener {
         ImeGlassSurface.configureWindow(window?.window, this)
         val density = resources.displayMetrics.density
         fun dp(number: Int) = (number * density + 0.5f).toInt()
-        // 右端のクリップボードのボタンの下に、候補が隠れないようにする。
-        bar.setPadding(bar.paddingLeft, bar.paddingTop, dp(57), bar.paddingBottom)
-        val clipboardButtonLayout = FrameLayout.LayoutParams(dp(50), dp(46), Gravity.RIGHT or Gravity.CENTER_VERTICAL)
-        val row = FrameLayout(this).apply {
-            addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        val clipboardButtonLayout = LinearLayout.LayoutParams(dp(50), dp(46)).apply {
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val row = object : LinearLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                // ボタンの表示で候補の幅が変わっても、高さはキーと同じキーボード全幅を基準にする。
+                bar.layoutParams.height = keys.candidateBarHeightPx(MeasureSpec.getSize(widthMeasureSpec))
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(bar, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(ClipboardIconView(this@KeyboardService, "clipboard", Palette.of(this@KeyboardService).text).apply {
                 contentDescription = "クリップボード履歴"
                 isClickable = true
@@ -489,7 +496,7 @@ class KeyboardService : InputMethodService(), KeyListener {
             }, clipboardButtonLayout)
         }
         // 履歴を閉じるボタンも、候補バーで開くボタンと同じ位置と大きさにする。
-        val clipboard = ClipboardPanelView(this, FrameLayout.LayoutParams(clipboardButtonLayout), bar.paddingRight).apply {
+        val clipboard = ClipboardPanelView(this, LinearLayout.LayoutParams(clipboardButtonLayout)).apply {
             visibility = View.GONE
             onClose = ::closeClipboardPanel
             onPick = { if (visibility == View.VISIBLE) pasteClipboardItem(it) }

@@ -97,6 +97,9 @@ class KeyboardView(context: Context) : View(context) {
     private fun viewportWidthDp(widthPx: Int): Float =
         if (widthPx > 0) widthPx / density else resources.configuration.screenWidthDp.toFloat()
 
+    internal fun candidateBarHeightPx(keyboardWidthPx: Int): Int =
+        (KeyboardHeights.forViewport(viewportWidthDp(keyboardWidthPx), displayHeightDp()).barDp * density).toInt()
+
     // 履歴も、計測済みのキーと同じ位置から一覧を描く。
     internal val keySideInsetPx: Int get() = keyLeftPx(0f).roundToInt()
     internal val keyTopInsetPx: Int get() = keyTopPx(0f).roundToInt()

@@ -8,14 +8,13 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.meltype.keyboard.clipboard.ClipboardPill
 import app.meltype.keyboard.core.DisplayCandidate
 
-/** 変換候補を横に並べる。高さは候補が空でも変わらない（縦画面 44dp、横画面 36dp）。 */
+/** 変換候補を、履歴ボタンの手前まで横にスクロールできるように並べる。 */
 class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     var onPick: ((index: Int) -> Unit)? = null
     var onClipboardPick: (() -> Unit)? = null
@@ -38,6 +37,7 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         setBackgroundColor(Color.TRANSPARENT)
         setPadding((10*density).toInt(), (10*density).toInt(),
                    (10*density).toInt(), (8*density).toInt())
+        // 横に送る途中は、候補が左右の余白を通ってバーの端まで見えるようにする。
         clipToPadding = false
         addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
@@ -105,17 +105,18 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
             tv.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             tv.setTextColor(if (on) palette.pill else palette.text)
         }
-        if (selected != null && selected in 0 until row.childCount) {
-            val target = row.getChildAt(selected)
-            post { scrollIntoView(target) }
-        }
+        // 太字になった候補の幅は、行のレイアウトが終わってから確定する。
+        if (selected != null) requestLayout()
     }
 
-    private fun scrollIntoView(v: View) {
-        val left = v.left
-        val right = v.right
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val target = shownSelected?.let { row.getChildAt(it) } ?: return
+        val left = row.left + target.left
+        val right = left + target.width
         when {
-            left < scrollX -> scrollTo(left, 0)
+            // 収まらない候補は先頭から読める位置に置く。
+            left < scrollX || target.width > width -> scrollTo(left, 0)
             right > scrollX + width -> scrollTo(right - width, 0)
         }
     }
@@ -128,15 +129,5 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         shownSelected = null
         show(shown, currentSelection)
         requestLayout()
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val widthDp = MeasureSpec.getSize(widthMeasureSpec) / density
-        val heightDp = maxOf(
-            resources.configuration.screenHeightDp.toFloat(),
-            resources.displayMetrics.heightPixels / density,
-        )
-        val barHeight = (KeyboardHeights.forViewport(widthDp, heightDp).barDp * density).toInt()
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(barHeight, MeasureSpec.EXACTLY))
     }
 }
