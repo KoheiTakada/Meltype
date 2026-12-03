@@ -55,10 +55,12 @@ import app.meltype.keyboard.clipboard.shouldCaptureClipboardCopy
 import app.meltype.keyboard.clipboard.ClipboardIconView
 import app.meltype.keyboard.clipboard.ClipboardLinkPreviewLoader
 import app.meltype.keyboard.clipboard.ClipboardPanelView
+import app.meltype.keyboard.clipboard.ClipboardPermissionActivity
 import app.meltype.keyboard.clipboard.ClipboardPill
 import app.meltype.keyboard.clipboard.ClipboardPillGate
 import app.meltype.keyboard.clipboard.HistoryClip
 import app.meltype.keyboard.clipboard.RecentScreenshotSource
+import app.meltype.keyboard.clipboard.shouldLaunchPhotoPermissionDialog
 import app.meltype.keyboard.core.CaretWatch
 import app.meltype.keyboard.core.CoreInputAdapter
 import app.meltype.keyboard.core.CoreMozcCallbacks
@@ -379,8 +381,21 @@ class KeyboardService : InputMethodService(), KeyListener {
         clipboardManager?.addPrimaryClipChangedListener(clipboardListener)
         ClipboardCleanupJob.ensureScheduled(this)
         clipboardTask {
-            clipboardStore.prune()
-            clipboardCache.replace(clipboardStore.list())
+            val enabled = ClipboardAccess.migrateExistingHistoryIfNeeded(this) {
+                getDatabasePath("clipboard_history.db").exists() && clipboardStore.hasAnyClips()
+            }
+            if (getDatabasePath("clipboard_history.db").exists()) {
+                clipboardStore.prune()
+                if (enabled) {
+                    val items = clipboardCache.replace(clipboardStore.list())
+                    mainHandler.post {
+                        if (clipboardViewField() != null && currentClipboardAccessState() == ClipboardAccessState.ALLOWED) {
+                            clipboardPanel?.takeIf { it.visibility == View.VISIBLE }?.display(items, permissionRequired = false)
+                            updateLatestClipboard()
+                        }
+                    }
+                }
+            }
         }
         Settings(this).registerChangeListener(settingsListener)
         // 辞書を写すので時間がかかる。開き終わるまで、Core の変換は待つ。
@@ -1149,6 +1164,18 @@ class KeyboardService : InputMethodService(), KeyListener {
                 }
                 refreshClipboardPanel()
                 updateLatestClipboard()
+                if (shouldLaunchPhotoPermissionDialog(screenshots.hasFullImageAccess())) {
+                    // 写真権限が未付与なら透過 Activity から OS ダイアログを同時に要求する（拒否されても通常履歴は維持）。
+                    runCatching {
+                        startActivity(
+                            Intent(this, ClipboardPermissionActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                } else {
+                    screenshots.setEnabled(true)
+                    startScreenshotObserver()
+                }
             }
             ClipboardAccessState.OS_DENIED -> openClipboardAppSettings()
             ClipboardAccessState.ALLOWED -> {

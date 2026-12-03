@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 package app.meltype.keyboard
 
+import android.Manifest
 import app.meltype.keyboard.clipboard.CLIPBOARD_LIST_TOP_MARGIN_DP
 import app.meltype.keyboard.clipboard.ClipboardAccessState
 import app.meltype.keyboard.clipboard.ClipboardHistoryCache
@@ -11,12 +12,18 @@ import app.meltype.keyboard.clipboard.ClipboardPanelUpdate
 import app.meltype.keyboard.clipboard.HistoryClip
 import app.meltype.keyboard.clipboard.PERMISSION_BUTTON_MIN_HEIGHT_DP
 import app.meltype.keyboard.clipboard.PLACEHOLDER_CARD_COUNT
+import app.meltype.keyboard.clipboard.RecentScreenshotSource
 import app.meltype.keyboard.clipboard.clipboardListTopMarginPx
+import app.meltype.keyboard.clipboard.computeClipboardPillGeometry
 import app.meltype.keyboard.clipboard.computeImageSampleSize
 import app.meltype.keyboard.clipboard.resolveClipboardAccessState
+import app.meltype.keyboard.clipboard.resolveInitialClipboardAccess
+import app.meltype.keyboard.clipboard.shouldLaunchPhotoPermissionDialog
 import app.meltype.keyboard.view.KeyboardHeights
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -129,5 +136,51 @@ class ClipboardHistoryCacheTest {
 
         assertTrue(PLACEHOLDER_CARD_COUNT in 2..3)
         assertTrue(PERMISSION_BUTTON_MIN_HEIGHT_DP >= 44)
+    }
+
+    @Test fun initialAccessDefaultsToDisabledOnFreshInstallButMigratesExistingHistory() {
+        // 案 B: 設定未保存かつ履歴 0 件の新規インストールは未許可。
+        assertFalse(resolveInitialClipboardAccess(explicitPreference = null, hasExistingClips = false))
+        // 既存インストール（設定未保存だが DB に既存クリップあり）は自動で許可 ON へ移行。
+        assertTrue(resolveInitialClipboardAccess(explicitPreference = null, hasExistingClips = true))
+        // 明示的な設定値があれば履歴件数に関わらずそちらを優先。
+        assertFalse(resolveInitialClipboardAccess(explicitPreference = false, hasExistingClips = true))
+        assertTrue(resolveInitialClipboardAccess(explicitPreference = true, hasExistingClips = false))
+    }
+
+    @Test fun photoPermissionPromptMatchesAndroidSdkAndGrantState() {
+        assertTrue(shouldLaunchPhotoPermissionDialog(hasFullImageAccess = false))
+        assertFalse(shouldLaunchPhotoPermissionDialog(hasFullImageAccess = true))
+
+        assertContentEquals(
+            arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED),
+            RecentScreenshotSource.requiredPermissions(35),
+        )
+        assertContentEquals(
+            arrayOf(Manifest.permission.READ_MEDIA_IMAGES),
+            RecentScreenshotSource.requiredPermissions(33),
+        )
+        assertContentEquals(
+            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE),
+            RecentScreenshotSource.requiredPermissions(32),
+        )
+    }
+
+    @Test fun clipboardPillGeometryFormsTruePillAndStaysWithinCandidateBarWidth() {
+        val density = 2.625f
+        val portrait = computeClipboardPillGeometry(availableWidthPx = 858, availableHeightPx = 142, density = density)
+        assertEquals(95, portrait.heightPx)
+        assertEquals(portrait.heightPx / 2f, portrait.cornerRadiusPx)
+        assertTrue(portrait.maxWidthPx <= 858)
+
+        // 狭い画面幅でも履歴ボタン手前の利用可能幅を超えない。
+        val narrow = computeClipboardPillGeometry(availableWidthPx = 500, availableHeightPx = 142, density = density)
+        assertEquals(500, narrow.maxWidthPx)
+        assertEquals(narrow.heightPx / 2f, narrow.cornerRadiusPx)
+
+        // 横向きの低い候補バーでは利用可能な高さに収めつつ完全なピル角丸を保つ。
+        val landscape = computeClipboardPillGeometry(availableWidthPx = 1800, availableHeightPx = 68, density = density)
+        assertEquals(68, landscape.heightPx)
+        assertEquals(34f, landscape.cornerRadiusPx)
     }
 }

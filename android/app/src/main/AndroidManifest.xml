@@ -47,6 +47,12 @@
             android:name=".clipboard.ClipboardEditorActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".clipboard.ClipboardPermissionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:theme="@style/TransparentActivityTheme" />
         <!-- 履歴の画像・ファイルを、受け取れる入力欄に貼り付けるときだけ、読み取りの権限を渡す。 -->
         <provider
             android:name=".clipboard.ClipboardContentProvider"

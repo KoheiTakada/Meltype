@@ -30,8 +30,10 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     private var shown: List<DisplayCandidate> = emptyList()
     private var shownSelected: Int? = null
     private var clipboard: ClipboardPill? = null
+    private var barContentWidthPx = 0
 
     init {
+        isFillViewport = true
         isHorizontalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
         setBackgroundColor(Color.TRANSPARENT)
@@ -42,6 +44,14 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // HorizontalScrollView は子へ UNSPECIFIED 幅を渡すため、最新クリップボードチップが
+        // 履歴ボタン手前の領域へ収まるようバー側の有効幅を記録してから計測する。
+        barContentWidthPx = (MeasureSpec.getSize(widthMeasureSpec) -
+            paddingLeft - paddingRight - row.paddingLeft - row.paddingRight).coerceAtLeast(0)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     /** 最近コピーしたものを、候補が無いあいだだけ出す。null なら出さない。 */
     fun showClipboard(pill: ClipboardPill?) {
         if (pill == clipboard) return
@@ -49,22 +59,25 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         if (shown.isEmpty()) {
             row.removeAllViews()
             addClipboard()
+            scrollTo(0, 0)
         }
     }
 
     private fun addClipboard() {
         val pill = clipboard ?: return
-        val button = pill.view(context, palette)
+        row.gravity = Gravity.CENTER
+        val button = pill.view(context, palette) { barContentWidthPx }
         // コピーや入力欄の切り替えで消えたボタンは、遅れてタップが届いても貼り付けない。
         button.setOnClickListener { if (button.parent == row) onClipboardPick?.invoke() }
         row.addView(button,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT))
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
     fun show(candidates: List<DisplayCandidate>, selected: Int?) {
         if (candidates == shown && selected == shownSelected) return
         if (candidates != shown) {
             row.removeAllViews()
+            row.gravity = if (candidates.isEmpty()) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
             val pad = (17 * density).toInt()
             candidates.forEachIndexed { i, c ->
                 val tv = TextView(context).apply {
@@ -127,7 +140,12 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         palette = Palette.of(context)
         val currentSelection = shownSelected
         shownSelected = null
-        show(shown, currentSelection)
+        if (shown.isEmpty() && clipboard != null) {
+            row.removeAllViews()
+            addClipboard()
+        } else {
+            show(shown, currentSelection)
+        }
         requestLayout()
     }
 }

@@ -192,6 +192,10 @@ class ClipboardHistoryStore(private val app: Context) :
         }
     }
 
+    /** 既存インストールからの自動移行判定用に、期限を問わず履歴が 1 件以上あるか調べる。 */
+    fun hasAnyClips(): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM clips LIMIT 1", null).use { it.moveToFirst() }
+
     /** 書き込みロックを避けるため物理削除は行わず、期限内の行だけを読む。 */
     fun list(nowMs: Long = System.currentTimeMillis()): List<HistoryClip> {
         val cutoff = (nowMs - ClipboardRetention.millis(app)).toString()

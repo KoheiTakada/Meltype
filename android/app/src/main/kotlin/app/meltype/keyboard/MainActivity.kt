@@ -481,6 +481,11 @@ class MainActivity : Activity() {
     }
 
     private fun clipboard(content: LinearLayout) {
+        if (!ClipboardAccess.hasExplicitPreference(this)) {
+            ClipboardAccess.migrateExistingHistoryIfNeeded(this) {
+                getDatabasePath("clipboard_history.db").exists() && ClipboardHistoryStore(this).hasAnyClips()
+            }
+        }
         title(content, "クリップボード")
         card(content) {
             entry(
@@ -525,13 +530,7 @@ class MainActivity : Activity() {
             render()
             return
         }
-        val permissions = when {
-            Build.VERSION.SDK_INT >= 34 -> arrayOf(
-                Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-            Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
-            else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-        }
-        requestPermissions(permissions, SCREENSHOT_ACCESS_REQUEST)
+        requestPermissions(RecentScreenshotSource.requiredPermissions(), SCREENSHOT_ACCESS_REQUEST)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

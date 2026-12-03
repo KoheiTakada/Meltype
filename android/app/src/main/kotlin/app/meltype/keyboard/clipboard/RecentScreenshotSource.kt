@@ -73,6 +73,15 @@ class RecentScreenshotSource(private val context: Context) {
     }
 
     companion object {
+        fun requiredPermissions(sdkInt: Int = Build.VERSION.SDK_INT): Array<String> = when {
+            sdkInt >= 34 -> arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+            )
+            sdkInt >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+            else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+
         fun looksLikeScreenshot(name: String, relativePath: String): Boolean {
             val folder = relativePath.lowercase(java.util.Locale.ROOT)
             val file = name.lowercase(java.util.Locale.ROOT)
