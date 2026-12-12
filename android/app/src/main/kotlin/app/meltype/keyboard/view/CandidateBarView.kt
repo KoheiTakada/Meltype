@@ -29,6 +29,9 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     private var shownSelected: Int? = null
     private var clipboard: ClipboardPill? = null
     private var barContentWidthPx = 0
+    private var candidateMarginPx = (KeyboardHeights.forViewport(
+        resources.configuration.screenWidthDp.toFloat(), resources.configuration.screenHeightDp.toFloat(),
+    ).gapDp * density / 2).toInt()
 
     init {
         isFillViewport = true
@@ -44,6 +47,21 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         val metrics = KeyboardHeights.forViewport(widthDp, resources.configuration.screenHeightDp.toFloat())
         val side = (metrics.sideDp * density).toInt()
         row.setPadding(side, 0, side, 0)
+        // 候補どうしの間隔は、キー面の隙間と同じ幅にする。
+        val margin = (metrics.gapDp * density / 2).toInt()
+        if (margin != candidateMarginPx) {
+            candidateMarginPx = margin
+            for (i in 0 until row.childCount) {
+                val child = row.getChildAt(i)
+                val lp = child.layoutParams as? LinearLayout.LayoutParams ?: continue
+                // 候補だけが帯の高さいっぱい。履歴のチップは中央寄せで間隔を持たない。
+                if (lp.height != LinearLayout.LayoutParams.MATCH_PARENT) continue
+                lp.marginStart = margin
+                lp.marginEnd = margin
+                // 書き換えた余白は、LayoutParams を設定し直したときに左右の余白へ反映される。
+                child.layoutParams = lp
+            }
+        }
         layoutParams.height = (metrics.barDp * density).toInt()
     }
 
@@ -101,8 +119,8 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
                 }
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
-                lp.marginStart = (KeyboardHeights.GAP_DP * density / 2).toInt()
-                lp.marginEnd = (KeyboardHeights.GAP_DP * density / 2).toInt()
+                lp.marginStart = candidateMarginPx
+                lp.marginEnd = candidateMarginPx
                 row.addView(tv, lp)
             }
             if (candidates.isEmpty()) addClipboard()
