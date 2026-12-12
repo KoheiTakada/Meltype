@@ -103,8 +103,9 @@ class ClipboardHistoryCacheTest {
 
         val portrait = KeyboardHeights.forViewport(411f, 914f)
         val landscape = KeyboardHeights.forViewport(914f, 411f)
-        assertTrue(CLIPBOARD_LIST_TOP_MARGIN_DP < portrait.topDp)
-        assertTrue(CLIPBOARD_LIST_TOP_MARGIN_DP < landscape.topDp)
+        val halfGap = KeyboardHeights.GAP_DP / 2
+        assertTrue(CLIPBOARD_LIST_TOP_MARGIN_DP < portrait.edgeDp + halfGap)
+        assertTrue(CLIPBOARD_LIST_TOP_MARGIN_DP < landscape.edgeDp + halfGap)
     }
 
     @Test fun permissionRequiredModeTransitionsCleanlyToLoadingAndReady() {

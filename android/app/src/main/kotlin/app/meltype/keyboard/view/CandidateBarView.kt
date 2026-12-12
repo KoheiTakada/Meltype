@@ -14,7 +14,7 @@ import android.widget.TextView
 import app.meltype.keyboard.clipboard.ClipboardPill
 import app.meltype.keyboard.core.DisplayCandidate
 
-/** 変換候補を、履歴ボタンの手前まで横にスクロールできるように並べる。 */
+/** 変換候補を、履歴ボタンの手前まで横にスクロールできるように並べる。高さは候補が空でも変わらない。 */
 class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     var onPick: ((index: Int) -> Unit)? = null
     var onClipboardPick: (() -> Unit)? = null
@@ -24,8 +24,6 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
 
     private val row = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
-        // Also restores the 12dp leading/trailing inset visible on iOS.
-        setPadding((7*density).toInt(), 0, (7*density).toInt(), 0)
     }
     private var shown: List<DisplayCandidate> = emptyList()
     private var shownSelected: Int? = null
@@ -37,11 +35,16 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         isHorizontalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
         setBackgroundColor(Color.TRANSPARENT)
-        setPadding((10*density).toInt(), (10*density).toInt(),
-                   (10*density).toInt(), (8*density).toInt())
-        // 横に送る途中は、候補が左右の余白を通ってバーの端まで見えるようにする。
-        clipToPadding = false
         addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+    }
+
+    /** 履歴ボタンの表示にかかわらず、バーの高さと候補の左右余白はキーと同じ全幅を基準にする。 */
+    internal fun sizeForKeyboardWidth(widthPx: Int) {
+        val widthDp = if (widthPx > 0) widthPx / density else resources.configuration.screenWidthDp.toFloat()
+        val metrics = KeyboardHeights.forViewport(widthDp, resources.configuration.screenHeightDp.toFloat())
+        val side = (metrics.sideDp * density).toInt()
+        row.setPadding(side, 0, side, 0)
+        layoutParams.height = (metrics.barDp * density).toInt()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -98,8 +101,8 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
                 }
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
-                lp.marginStart = (3*density).toInt()
-                lp.marginEnd = (3*density).toInt()
+                lp.marginStart = (KeyboardHeights.GAP_DP * density / 2).toInt()
+                lp.marginEnd = (KeyboardHeights.GAP_DP * density / 2).toInt()
                 row.addView(tv, lp)
             }
             if (candidates.isEmpty()) addClipboard()
