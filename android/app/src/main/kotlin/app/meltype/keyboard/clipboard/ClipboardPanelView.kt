@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Outline
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.text.TextUtils
@@ -26,7 +27,6 @@ import app.meltype.keyboard.view.Palette
 private const val FILTER_GAP_DP = 7
 private const val SOURCE_ICON_DP = 18
 private const val SOURCE_ICON_CORNER_DP = 4f
-internal const val CLIPBOARD_LIST_TOP_MARGIN_DP = 5
 internal const val PLACEHOLDER_CARD_COUNT = 3
 private const val CARD_TOP_PADDING_DP = 8
 private const val CARD_BOTTOM_PADDING_DP = 6
@@ -35,10 +35,6 @@ private const val CARD_ACTIONS_HEIGHT_DP = 35
 private const val CARD_ACTIONS_GAP_DP = 2
 private const val CARD_BODY_GAP_DP = 4
 internal const val PERMISSION_BUTTON_MIN_HEIGHT_DP = 48
-
-/** フィルターチップ直下と先頭カードの間の余白を px で返す（縦横どちらも詰まりすぎない 5dp）。 */
-internal fun clipboardListTopMarginPx(density: Float): Int =
-    (CLIPBOARD_LIST_TOP_MARGIN_DP * density + 0.5f).toInt()
 
 private fun clipboardCardBodyHeightDp(kind: String): Int? = if (kind == "image") 112 else null
 
@@ -82,12 +78,11 @@ class ClipboardPanelView(
     private val filterScroll = HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
         overScrollMode = View.OVER_SCROLL_NEVER
-        addView(filters, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(filters, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
     private val tools = LinearLayout(context).apply {
         orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        addView(filterScroll, LayoutParams(0, dp(29), 1f))
+        addView(filterScroll, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
     }
     private val closeButton = ClipboardIconView(context, "close", palette.subText).apply {
         contentDescription = "履歴を閉じる"
@@ -160,18 +155,17 @@ class ClipboardPanelView(
         renderTabs()
     }
 
-    /** 計測済みの候補バーにフィルターと閉じるボタンを収め、一覧の左右をキー面に揃える。 */
-    internal fun alignToKeyboard(toolbarHeight: Int, sideInset: Int) {
+    /** 計測済みの候補バーにフィルターと閉じるボタンを収め、一覧の左端・右端・上端をキー面に揃える。 */
+    internal fun alignToKeyboard(toolbarHeight: Int, sideInset: Int, topInset: Int) {
         val toolbarLayout = toolbar.layoutParams as LayoutParams
         if (toolbarLayout.height != toolbarHeight) {
             toolbarLayout.height = toolbarHeight
             toolbar.layoutParams = toolbarLayout
         }
         if (tools.paddingLeft != sideInset) tools.setPadding(sideInset, 0, 0, 0)
-        val topMargin = clipboardListTopMarginPx(density)
         val listLayout = scroll.layoutParams as FrameLayout.LayoutParams
-        if (listLayout.leftMargin != sideInset || listLayout.topMargin != topMargin) {
-            listLayout.setMargins(sideInset, topMargin, sideInset, 0)
+        if (listLayout.leftMargin != sideInset || listLayout.topMargin != topInset) {
+            listLayout.setMargins(sideInset, topInset, sideInset, 0)
             scroll.layoutParams = listLayout
         }
     }
@@ -255,7 +249,11 @@ class ClipboardPanelView(
                 if (active) palette.onAccent else palette.text).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(13), 0, dp(13), 0)
-                background = shape(if (active) palette.accent else palette.functionKey, 14f)
+                // タップは帯の上下いっぱいで受け、背景だけを中央の 29dp に収める。
+                background = LayerDrawable(arrayOf(shape(if (active) palette.accent else palette.functionKey, 14f))).apply {
+                    setLayerHeight(0, dp(29))
+                    setLayerGravity(0, Gravity.FILL_HORIZONTAL or Gravity.CENTER_VERTICAL)
+                }
                 isClickable = true
                 setOnClickListener {
                     filter = id
@@ -263,7 +261,7 @@ class ClipboardPanelView(
                     scroll.scrollTo(0, 0)
                     renderList()
                 }
-            }, LayoutParams(LayoutParams.WRAP_CONTENT, dp(29)).apply {
+            }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
                 if (filters.childCount > 0) marginStart = dp(FILTER_GAP_DP)
             })
         }

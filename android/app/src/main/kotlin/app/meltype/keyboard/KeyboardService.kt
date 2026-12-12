@@ -720,7 +720,7 @@ class KeyboardService : InputMethodService(), KeyListener {
                 normal.measure(widthMeasureSpec, heightMeasureSpec)
                 setMeasuredDimension(normal.measuredWidthAndState, normal.measuredHeightAndState)
                 if (clipboard.visibility == View.VISIBLE) {
-                    clipboard.alignToKeyboard(row.measuredHeight, keys.keySideInsetPx)
+                    clipboard.alignToKeyboard(row.measuredHeight, keys.keySideInsetPx, keys.keyTopInsetPx)
                     clipboard.measure(
                         MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
                         MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),

@@ -3,7 +3,6 @@
 package app.meltype.keyboard
 
 import android.app.AppOpsManager
-import app.meltype.keyboard.clipboard.CLIPBOARD_LIST_TOP_MARGIN_DP
 import app.meltype.keyboard.clipboard.ClipboardAccessState
 import app.meltype.keyboard.clipboard.ClipboardHistoryCache
 import app.meltype.keyboard.clipboard.ClipboardPanelDisplayState
@@ -16,11 +15,9 @@ import app.meltype.keyboard.clipboard.isClipboardAppOpAllowed
 import app.meltype.keyboard.clipboard.HistoryClip
 import app.meltype.keyboard.clipboard.PERMISSION_BUTTON_MIN_HEIGHT_DP
 import app.meltype.keyboard.clipboard.PLACEHOLDER_CARD_COUNT
-import app.meltype.keyboard.clipboard.clipboardListTopMarginPx
 import app.meltype.keyboard.clipboard.computeClipboardPillGeometry
 import app.meltype.keyboard.clipboard.computeImageSampleSize
 import app.meltype.keyboard.clipboard.resolveClipboardAccessState
-import app.meltype.keyboard.view.KeyboardHeights
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -93,19 +90,6 @@ class ClipboardHistoryCacheTest {
         assertEquals(4, computeImageSampleSize(1600, 900))
         assertEquals(4, computeImageSampleSize(3200, 1600))
         assertEquals(1, computeImageSampleSize(0, 0))
-    }
-
-    @Test fun listTopMarginIsCompactAcrossDensitiesAndOrientations() {
-        assertTrue(CLIPBOARD_LIST_TOP_MARGIN_DP in 4..6)
-        assertEquals(5, clipboardListTopMarginPx(1.0f))
-        assertEquals(13, clipboardListTopMarginPx(2.625f))
-        assertEquals(15, clipboardListTopMarginPx(3.0f))
-
-        val portrait = KeyboardHeights.forViewport(411f, 914f)
-        val landscape = KeyboardHeights.forViewport(914f, 411f)
-        val halfGap = KeyboardHeights.GAP_DP / 2
-        assertTrue(CLIPBOARD_LIST_TOP_MARGIN_DP < portrait.edgeDp + halfGap)
-        assertTrue(CLIPBOARD_LIST_TOP_MARGIN_DP < landscape.edgeDp + halfGap)
     }
 
     @Test fun permissionRequiredModeTransitionsCleanlyToLoadingAndReady() {
