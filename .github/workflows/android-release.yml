@@ -95,6 +95,54 @@ jobs:
       - name: Record exact source commit
         id: source
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Android の配布版番号を決める
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR1149: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-pr1149]') }}
+        run: |
+          set -euo pipefail
+          # フォークにも v* タグがあり得るので、本家のタグだけを別の参照名に取得する。
+          git fetch --quiet --no-tags https://github.com/yksr-melt/Meltype.git 'refs/tags/v*:refs/upstream-tags/v*'
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          python3 - <<'PYTHON'
+          import json, os, pathlib, re, subprocess
+
+          def git_lines(*args):
+              return subprocess.check_output(["git", *args], text=True).splitlines()
+
+          tags = set(git_lines("tag", "--list", "android-*"))
+          releases = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "releases.json").read_text())
+          codes = []
+          for page in releases:
+              for release in page:
+                  tags.add(release["tag_name"])
+                  marker = re.search(r"^<!-- meltype-version-code: (\d+) -->\r?$", release["body"] or "", re.M)
+                  if marker:
+                      codes.append(int(marker[1]))
+          for tag in tags:
+              legacy = re.fullmatch(r"android-(?:pr1149-)?v0\.1\.(\d+)", tag)
+              if legacy:
+                  codes.append(int(legacy[1]))
+          code = int(os.environ["GITHUB_RUN_NUMBER"])
+          if code <= max(codes, default=0):
+              raise SystemExit("公開済みの versionCode を超えるには、新しい run から実行してください。")
+
+          if os.environ["PR1149"] == "true":
+              name = f"0.1.{code}"
+          else:
+              ancestors = git_lines("for-each-ref", "--merged=HEAD", "--format=%(refname:strip=2)", "refs/upstream-tags")
+              versions = [tuple(map(int, tag[1:].split("."))) for tag in ancestors
+                          if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag)]
+              if not versions:
+                  raise SystemExit("ソースの祖先に本家の正式版タグがありません。")
+              base = ".".join(map(str, max(versions)))
+              pattern = re.compile(rf"android-v{re.escape(base)}\.([1-9][0-9]*)")
+              numbers = [int(match[1]) for tag in tags if (match := pattern.fullmatch(tag))]
+              name = f"{base}.{max(numbers, default=0) + 1}"
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"name={name}", file=output)
+          PYTHON
       - name: Require passing full Android QA on this exact source commit
         if: inputs.qa_gate != 'unit'
         env:
@@ -146,7 +194,7 @@ jobs:
           MELTYPE_SIGNING_KEYSTORE: ${{ runner.temp }}/Meltype-signing.p12
           MELTYPE_SIGNING_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
           MELTYPE_VERSION_CODE: ${{ github.run_number }}
-          MELTYPE_VERSION_NAME: 0.1.${{ github.run_number }}
+          MELTYPE_VERSION_NAME: ${{ steps.version.outputs.name }}
         run: |
           chmod +x ./gradlew
           # The upstream PR removed the obsolete Kotlin :engine module.
@@ -181,6 +229,7 @@ jobs:
           fi
       - name: Verify package and signing certificate
         env:
+          EXPECTED_VERSION_NAME: ${{ steps.version.outputs.name }}
           EXPECTED_VERSION_CODE: ${{ github.run_number }}
           MELTYPE_SIGNING_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
         run: |
@@ -210,7 +259,7 @@ jobs:
               sys.exit(1)
           print("APK signer matches permanent key and prior releases: VERIFIED")
           PY
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/build/distribution/Meltype.apk | grep "package: name='app.meltype.keyboard' versionCode='$EXPECTED_VERSION_CODE'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/build/distribution/Meltype.apk | grep -F "package: name='app.meltype.keyboard' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
           sha256sum android/build/distribution/Meltype.apk > android/build/distribution/Meltype.sha256
           git rev-parse HEAD > android/build/distribution/source-commit.txt
       - name: Upload signed APK as build artifact
@@ -223,6 +272,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
           VERSION_NUMBER: ${{ github.run_number }}
           PUBLISH_PR1149: ${{ contains(github.event.head_commit.message, '[publish-pr1149]') }}
           QA_GATE: ${{ inputs.qa_gate || 'device' }}
@@ -237,7 +287,7 @@ jobs:
             printf 'Meltype upstream PR #1149 build from %s\nExact SHA passed Android 15 and Android 17 QA on the fork.\nSigned with the permanent Meltype key; installs with package app.meltype.keyboard (replaces the personal edition, not alongside it).\nThis is not an official release from yksr-melt/Meltype.\n' "$SOURCE_SHA" > android/build/distribution/RELEASE-NOTES.md
             gh release create "$tag" android/build/distribution/Meltype-upstream-PR1149.apk#Meltype-upstream-PR1149.apk android/build/distribution/Meltype.sha256#Meltype.sha256 --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "$title" --notes-file android/build/distribution/RELEASE-NOTES.md --prerelease
           else
-            tag="android-v0.1.$VERSION_NUMBER"
+            tag="android-v$VERSION_NAME"
             if [[ "$QA_GATE" == "unit" ]]; then
               verified='Source passed the JVM unit tests in this workflow; no device QA was run.'
             else
@@ -248,5 +298,6 @@ jobs:
             else
               printf 'Meltype Android personal edition from %s\nSigned with the permanent Meltype key (matches v0.1.10/v0.1.11).\nPackage ID: app.meltype.keyboard\n%s\n' "$SOURCE_SHA" "$verified" > android/build/distribution/RELEASE-NOTES.md
             fi
-            gh release create "$tag" android/build/distribution/Meltype.apk#Meltype.apk android/build/distribution/Meltype.sha256#Meltype.sha256 --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "Meltype Android 0.1.$VERSION_NUMBER" --notes-file android/build/distribution/RELEASE-NOTES.md --prerelease
+            printf '\n<!-- meltype-version-code: %s -->\n' "$VERSION_NUMBER" >> android/build/distribution/RELEASE-NOTES.md
+            gh release create "$tag" android/build/distribution/Meltype.apk#Meltype.apk android/build/distribution/Meltype.sha256#Meltype.sha256 --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "Meltype Android $VERSION_NAME" --notes-file android/build/distribution/RELEASE-NOTES.md --prerelease
           fi
