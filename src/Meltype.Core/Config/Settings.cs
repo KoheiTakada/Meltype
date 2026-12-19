@@ -445,10 +445,6 @@ public sealed class Settings
     [Category("動作する場面"), DisplayName("アプリ別設定"), Description("macOS は bundle ID、Linux はプログラム名で指定します。")]
     public List<AppRule> AppRules { get; set; } = [];
 
-    [Category("定型文"), DisplayName("記号"),
-     Description("空なら使いません。")]
-    public string SnippetMark { get; set; } = ";";
-
     [Category("学習"), DisplayName("学習する"),
      Description("OFF でも覚えた分は消えません。")]
     public bool LearningEnabled { get; set; } = true;
