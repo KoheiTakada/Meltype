@@ -51,8 +51,8 @@ jobs:
           set -euo pipefail
           sha=$(gh api repos/meltype/Meltype/commits/main --jq .sha)
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
-          # 本文の印は手で編集すると消えることがあるので、リリースの対象コミットでも照合する。
-          if jq -e --arg sha "$sha" 'any(.[][]; .target_commitish == $sha or ((.body // "") | contains("<!-- meltype-upstream-sha: " + $sha + " -->")))' "$RUNNER_TEMP/releases.json" >/dev/null; then
+          # 本文の印は手で編集すると消えることがあるので、添付ファイル名と対象コミットでも照合する。
+          if jq -e --arg sha "$sha" 'any(.[][]; .target_commitish == $sha or any(.assets[]?; .name == "upstream-" + $sha + ".txt") or ((.body // "") | contains("<!-- meltype-upstream-sha: " + $sha + " -->")))' "$RUNNER_TEMP/releases.json" >/dev/null; then
             echo "本家 main $sha は公開済みです。"
             publish=false
           else
@@ -333,7 +333,13 @@ jobs:
               verified='Source verified in exact-SHA Android 15/17 QA before release.'
             fi
             title="Meltype Android $VERSION_NAME"
+            target="$SOURCE_SHA"
+            extra=()
             if [[ -n "$UPSTREAM_SHA" ]]; then
+              # 本家のコミットにタグを付けるには workflows 権限が要るので、タグは fork の main に付ける。
+              target="$GITHUB_SHA"
+              echo "$UPSTREAM_SHA" > "android/build/distribution/upstream-$UPSTREAM_SHA.txt"
+              extra=("android/build/distribution/upstream-$UPSTREAM_SHA.txt")
               # 本家 main の自動公開。本文は機械的な情報だけにする。
               title="$title (upstream main)"
               printf 'upstream: meltype/Meltype@%s\nbase: %s\n\n<!-- meltype-upstream-sha: %s -->\n' "$UPSTREAM_SHA" "$BASE_TAG" "$UPSTREAM_SHA" > android/build/distribution/RELEASE-NOTES.md
@@ -343,5 +349,5 @@ jobs:
               printf 'Meltype Android personal edition from %s\nSigned with the permanent Meltype key (matches v0.1.10/v0.1.11).\nPackage ID: app.meltype.keyboard\n%s\n' "$SOURCE_SHA" "$verified" > android/build/distribution/RELEASE-NOTES.md
             fi
             printf '\n<!-- meltype-version-code: %s -->\n' "$VERSION_NUMBER" >> android/build/distribution/RELEASE-NOTES.md
-            gh release create "$tag" android/build/distribution/Meltype.apk#Meltype.apk android/build/distribution/Meltype.sha256#Meltype.sha256 --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "$title" --notes-file android/build/distribution/RELEASE-NOTES.md --prerelease
+            gh release create "$tag" android/build/distribution/Meltype.apk#Meltype.apk android/build/distribution/Meltype.sha256#Meltype.sha256 "${extra[@]}" --repo "$GITHUB_REPOSITORY" --target "$target" --title "$title" --notes-file android/build/distribution/RELEASE-NOTES.md --prerelease
           fi
