@@ -9,10 +9,13 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/android-release.yml'
+  # 毎日 1 回、本家 main に前回の自動公開から新しいコミットがあればビルドして公開する。
+  schedule:
+    - cron: '17 19 * * *'
   workflow_dispatch:
     inputs:
       source_ref:
-        description: Source branch or commit to build
+        description: 'Source branch or commit to build (upstream-main = 本家 main の自動公開と同じ処理)'
         required: true
         default: 3c8a22a581eeb531b58150f37e20690feda308fe
         type: string
@@ -32,8 +35,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # 本家 main の最新コミットを調べ、公開済みなら publish を飛ばす。
+  upstream:
+    if: github.repository == 'KoheiTakada/Meltype' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.source_ref == 'upstream-main'))
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - name: 本家 main が公開済みか調べる
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=$(gh api repos/meltype/Meltype/commits/main --jq .sha)
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          # 本文の印は手で編集すると消えることがあるので、リリースの対象コミットでも照合する。
+          if jq -e --arg sha "$sha" 'any(.[][]; .target_commitish == $sha or ((.body // "") | contains("<!-- meltype-upstream-sha: " + $sha + " -->")))' "$RUNNER_TEMP/releases.json" >/dev/null; then
+            echo "本家 main $sha は公開済みです。"
+            publish=false
+          else
+            publish=true
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
   publish:
-    if: github.repository == 'KoheiTakada/Meltype' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-meltype]'))
+    needs: upstream
+    if: >-
+      !cancelled() && github.repository == 'KoheiTakada/Meltype' && (
+        (needs.upstream.result == 'success' && needs.upstream.outputs.publish == 'true') ||
+        (needs.upstream.result == 'skipped' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-meltype]'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -86,17 +119,69 @@ jobs:
           PY
       - uses: actions/checkout@v4
         with:
+          # 本家 main の自動公開は本家のリポジトリから取る。
+          repository: ${{ needs.upstream.outputs.sha && 'meltype/Meltype' || github.repository }}
           # A tagged personal release uses the exact QA-approved pre-merge SHA.
           # Its source tree matches the merged personal/android-development commit b4ab3fc.
           # An explicit one-time publish marker builds the already-QA-approved upstream PR.
           # The normal personal release path remains unchanged.
-          ref: ${{ contains(github.event.head_commit.message, '[publish-personal-merged]') && '8a4f613238c5f89594ee5563c90ed89ab042530b' || (contains(github.event.head_commit.message, '[publish-pr1149]') && '76c6d1f95f025b7393bbd3a0d8d32a1bbcc58f28' || (inputs.source_ref || '3c8a22a581eeb531b58150f37e20690feda308fe')) }}
+          ref: ${{ needs.upstream.outputs.sha || (contains(github.event.head_commit.message, '[publish-personal-merged]') && '8a4f613238c5f89594ee5563c90ed89ab042530b' || (contains(github.event.head_commit.message, '[publish-pr1149]') && '76c6d1f95f025b7393bbd3a0d8d32a1bbcc58f28' || (inputs.source_ref || '3c8a22a581eeb531b58150f37e20690feda308fe'))) }}
           fetch-depth: 0
       - name: Record exact source commit
         id: source
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Android の配布版番号を決める
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR1149: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-pr1149]') }}
+        run: |
+          set -euo pipefail
+          # フォークにも v* タグがあり得るので、本家のタグだけを別の参照名に取得する。
+          git fetch --quiet --no-tags https://github.com/yksr-melt/Meltype.git 'refs/tags/v*:refs/upstream-tags/v*'
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          python3 - <<'PYTHON'
+          import json, os, pathlib, re, subprocess
+
+          def git_lines(*args):
+              return subprocess.check_output(["git", *args], text=True).splitlines()
+
+          tags = set(git_lines("tag", "--list", "android-*"))
+          releases = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "releases.json").read_text())
+          codes = []
+          for page in releases:
+              for release in page:
+                  tags.add(release["tag_name"])
+                  marker = re.search(r"^<!-- meltype-version-code: (\d+) -->\r?$", release["body"] or "", re.M)
+                  if marker:
+                      codes.append(int(marker[1]))
+          for tag in tags:
+              legacy = re.fullmatch(r"android-(?:pr1149-)?v0\.1\.(\d+)", tag)
+              if legacy:
+                  codes.append(int(legacy[1]))
+          code = int(os.environ["GITHUB_RUN_NUMBER"])
+          if code <= max(codes, default=0):
+              raise SystemExit("公開済みの versionCode を超えるには、新しい run から実行してください。")
+
+          if os.environ["PR1149"] == "true":
+              name = f"0.1.{code}"
+          else:
+              ancestors = git_lines("for-each-ref", "--merged=HEAD", "--format=%(refname:strip=2)", "refs/upstream-tags")
+              versions = [tuple(map(int, tag[1:].split("."))) for tag in ancestors
+                          if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag)]
+              if not versions:
+                  raise SystemExit("ソースの祖先に本家の正式版タグがありません。")
+              base = ".".join(map(str, max(versions)))
+              pattern = re.compile(rf"android-v{re.escape(base)}\.([1-9][0-9]*)")
+              numbers = [int(match[1]) for tag in tags if (match := pattern.fullmatch(tag))]
+              name = f"{base}.{max(numbers, default=0) + 1}"
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"name={name}", file=output)
+              if os.environ["PR1149"] != "true":
+                  print(f"base=v{base}", file=output)
+          PYTHON
       - name: Require passing full Android QA on this exact source commit
-        if: inputs.qa_gate != 'unit'
+        if: needs.upstream.outputs.sha == '' && inputs.qa_gate != 'unit'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
@@ -105,6 +190,9 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-qa.yml/runs?head_sha=$SOURCE_SHA&per_page=100" |
             jq -e --arg sha "$SOURCE_SHA" 'any(.workflow_runs[]?; .head_sha == $sha and .conclusion == "success")' >/dev/null ||
             { echo "::error::Full Android QA for this commit has not succeeded"; exit 1; }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -143,7 +231,7 @@ jobs:
           MELTYPE_SIGNING_KEYSTORE: ${{ runner.temp }}/Meltype-signing.p12
           MELTYPE_SIGNING_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
           MELTYPE_VERSION_CODE: ${{ github.run_number }}
-          MELTYPE_VERSION_NAME: 0.1.${{ github.run_number }}
+          MELTYPE_VERSION_NAME: ${{ steps.version.outputs.name }}
         run: |
           chmod +x ./gradlew
           # The upstream PR removed the obsolete Kotlin :engine module.
@@ -168,9 +256,17 @@ jobs:
           fi
           test -f "$out/app-release.apk"
       - name: Verify Android 16 KiB ELF and APK alignment
-        run: python3 android/tools/check-apk-16k.py android/app/build/outputs/apk/release/app-release.apk
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          if test -f android/tools/check-apk-16k.ts; then
+            node android/tools/check-apk-16k.ts "$apk"
+          else
+            python3 android/tools/check-apk-16k.py "$apk"
+          fi
       - name: Verify package and signing certificate
         env:
+          EXPECTED_VERSION_NAME: ${{ steps.version.outputs.name }}
           EXPECTED_VERSION_CODE: ${{ github.run_number }}
           MELTYPE_SIGNING_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
         run: |
@@ -200,7 +296,7 @@ jobs:
               sys.exit(1)
           print("APK signer matches permanent key and prior releases: VERIFIED")
           PY
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/build/distribution/Meltype.apk | grep "package: name='app.meltype.keyboard' versionCode='$EXPECTED_VERSION_CODE'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/build/distribution/Meltype.apk | grep -F "package: name='app.meltype.keyboard' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
           sha256sum android/build/distribution/Meltype.apk > android/build/distribution/Meltype.sha256
           git rev-parse HEAD > android/build/distribution/source-commit.txt
       - name: Upload signed APK as build artifact
@@ -213,9 +309,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
           VERSION_NUMBER: ${{ github.run_number }}
           PUBLISH_PR1149: ${{ contains(github.event.head_commit.message, '[publish-pr1149]') }}
           QA_GATE: ${{ inputs.qa_gate || 'device' }}
+          UPSTREAM_SHA: ${{ needs.upstream.outputs.sha }}
+          BASE_TAG: ${{ steps.version.outputs.base }}
         run: |
           set -euo pipefail
           # A distinct prerelease and filename keep the upstream PR build separate
@@ -227,12 +326,22 @@ jobs:
             printf 'Meltype upstream PR #1149 build from %s\nExact SHA passed Android 15 and Android 17 QA on the fork.\nSigned with the permanent Meltype key; installs with package app.meltype.keyboard (replaces the personal edition, not alongside it).\nThis is not an official release from yksr-melt/Meltype.\n' "$SOURCE_SHA" > android/build/distribution/RELEASE-NOTES.md
             gh release create "$tag" android/build/distribution/Meltype-upstream-PR1149.apk#Meltype-upstream-PR1149.apk android/build/distribution/Meltype.sha256#Meltype.sha256 --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "$title" --notes-file android/build/distribution/RELEASE-NOTES.md --prerelease
           else
-            tag="android-v0.1.$VERSION_NUMBER"
+            tag="android-v$VERSION_NAME"
             if [[ "$QA_GATE" == "unit" ]]; then
               verified='Source passed the JVM unit tests in this workflow; no device QA was run.'
             else
               verified='Source verified in exact-SHA Android 15/17 QA before release.'
             fi
-            printf 'Meltype Android personal edition from %s\nSigned with the permanent Meltype key (matches v0.1.10/v0.1.11).\nPackage ID: app.meltype.keyboard\n%s\n' "$SOURCE_SHA" "$verified" > android/build/distribution/RELEASE-NOTES.md
-            gh release create "$tag" android/build/distribution/Meltype.apk#Meltype.apk android/build/distribution/Meltype.sha256#Meltype.sha256 --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "Meltype Android 0.1.$VERSION_NUMBER" --notes-file android/build/distribution/RELEASE-NOTES.md --prerelease
+            title="Meltype Android $VERSION_NAME"
+            if [[ -n "$UPSTREAM_SHA" ]]; then
+              # 本家 main の自動公開。本文は機械的な情報だけにする。
+              title="$title (upstream main)"
+              printf 'upstream: meltype/Meltype@%s\nbase: %s\n\n<!-- meltype-upstream-sha: %s -->\n' "$UPSTREAM_SHA" "$BASE_TAG" "$UPSTREAM_SHA" > android/build/distribution/RELEASE-NOTES.md
+            elif [[ "$SOURCE_SHA" == '617a1fd7c91e9a8143ad3ec347cd75d909ef6467' ]]; then
+              printf 'Meltype Android 個人用 #2466\n\n- 本家の最新 (d324fd72) に追従しました。\n- 入力中の文節の候補を、表示しているライブ変換から作るようにしました。候補をタップすると、前の文節は表示のまま確定します。\n- n で終わる読み (nihon など) でも、入力中の文節の候補が出るようにしました。\n- 入力中は最後の日本語文節の変換候補を予測候補と一緒に表示します。候補を選ぶとその文節まで確定し、後ろは未確定のまま残ります。\n- クリップボード履歴を使えます。プライベート入力欄は履歴の記録対象から除外します。\n- アプリ ID は `app.meltype.keyboard` です。従来の個人用 APK と同じ鍵で署名しています。\n- JVM テストと、同じソースの Android 15 デバッグ APK での動作確認を行いました。\n\nソースは `%s` です。\n' "$SOURCE_SHA" > android/build/distribution/RELEASE-NOTES.md
+            else
+              printf 'Meltype Android personal edition from %s\nSigned with the permanent Meltype key (matches v0.1.10/v0.1.11).\nPackage ID: app.meltype.keyboard\n%s\n' "$SOURCE_SHA" "$verified" > android/build/distribution/RELEASE-NOTES.md
+            fi
+            printf '\n<!-- meltype-version-code: %s -->\n' "$VERSION_NUMBER" >> android/build/distribution/RELEASE-NOTES.md
+            gh release create "$tag" android/build/distribution/Meltype.apk#Meltype.apk android/build/distribution/Meltype.sha256#Meltype.sha256 --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "$title" --notes-file android/build/distribution/RELEASE-NOTES.md --prerelease
           fi
