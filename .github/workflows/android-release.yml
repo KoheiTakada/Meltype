@@ -26,33 +26,39 @@ on:
         type: choice
         options: [device, unit]
 
-permissions:
-  contents: write
-  actions: read
+permissions: {}
 
 concurrency:
   group: android-publish
   cancel-in-progress: false
 
 jobs:
-  # 本家 main の最新コミットを調べ、公開済みなら publish を飛ばす。
-  upstream:
-    if: github.repository == 'KoheiTakada/Meltype' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.source_ref == 'upstream-main'))
+  # 公開するソースと版番号を決める。ソースのコードは実行しない。
+  prepare:
+    if: github.repository == 'KoheiTakada/Meltype' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-meltype]'))
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     outputs:
-      sha: ${{ steps.check.outputs.sha }}
-      publish: ${{ steps.check.outputs.publish }}
+      go: ${{ steps.upstream.outputs.publish != 'false' }}
+      upstream_sha: ${{ steps.upstream.outputs.sha }}
+      repository: ${{ steps.upstream.outputs.sha && 'meltype/Meltype' || github.repository }}
+      sha: ${{ steps.source.outputs.sha }}
+      name: ${{ steps.version.outputs.name }}
+      base: ${{ steps.version.outputs.base }}
     steps:
       - name: 本家 main が公開済みか調べる
-        id: check
+        id: upstream
+        if: github.event_name == 'schedule' || inputs.source_ref == 'upstream-main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           sha=$(gh api repos/meltype/Meltype/commits/main --jq .sha)
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
-          # 本文の印は手で編集すると消えることがあるので、添付ファイル名と対象コミットでも照合する。
-          if jq -e --arg sha "$sha" 'any(.[][]; .target_commitish == $sha or any(.assets[]?; .name == "upstream-" + $sha + ".txt") or ((.body // "") | contains("<!-- meltype-upstream-sha: " + $sha + " -->")))' "$RUNNER_TEMP/releases.json" >/dev/null; then
+          # 公開済みの本家 main の版だけを数える。
+          if jq -e --arg sha "$sha" 'any(.[][]; (.draft | not) and (.name // "" | endswith(" (upstream main)")) and (any(.assets[]?; .name == "upstream-" + $sha + ".txt") or ((.body // "") | contains("<!-- meltype-upstream-sha: " + $sha + " -->"))))' "$RUNNER_TEMP/releases.json" >/dev/null; then
             echo "本家 main $sha は公開済みです。"
             publish=false
           else
@@ -60,78 +66,24 @@ jobs:
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
-
-  publish:
-    needs: upstream
-    if: >-
-      !cancelled() && github.repository == 'KoheiTakada/Meltype' && (
-        (needs.upstream.result == 'success' && needs.upstream.outputs.publish == 'true') ||
-        (needs.upstream.result == 'skipped' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-meltype]'))))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    steps:
-      - name: Require the permanent signing key
-        env:
-          KEY_BASE64: ${{ secrets.MELTYPE_SIGNING_KEYSTORE_BASE64 }}
-          KEY_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
-        run: |
-          if test -z "$KEY_BASE64" || test -z "$KEY_PASSWORD"; then
-            echo "::error::Configure MELTYPE_SIGNING_KEYSTORE_BASE64 and MELTYPE_SIGNING_PASSWORD in repository Actions secrets before publishing."
-            exit 1
-          fi
-      - name: Diagnose signing secrets without exposing their values
-        env:
-          KEY_BASE64: ${{ secrets.MELTYPE_SIGNING_KEYSTORE_BASE64 }}
-          KEY_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          python3 - <<'PY'
-          import base64, binascii, hashlib, os, pathlib, re, subprocess, sys
-          raw = os.environ["KEY_BASE64"]
-          candidates = [raw.strip(), "".join(raw.split())]
-          candidates += re.findall(r"[A-Za-z0-9+/=]{1000,}", raw)
-          expected = "216d1faf265da5c0c212bc6985b620eb8d34f7d8aa982b240c69601ff9cf9d97"
-          out = pathlib.Path(os.environ["RUNNER_TEMP"]) / "Meltype-signing.p12"
-          good = None
-          for item in candidates:
-              try:
-                  decoded = base64.b64decode(item, validate=True)
-              except (binascii.Error, ValueError):
-                  continue
-              if hashlib.sha256(decoded).hexdigest() == expected:
-                  good = decoded
-                  break
-          if good is None:
-              print("::error::Signing keystore secret does not match the generated key backup. Replace only the keystore Base64 secret with the complete 5732-character value.")
-              sys.exit(2)
-          out.write_bytes(good)
-          print("Signing keystore checksum: MATCH")
-          proc = subprocess.run(
-              ["keytool", "-list", "-storetype", "PKCS12", "-keystore", str(out),
-               "-storepass", os.environ["KEY_PASSWORD"], "-alias", "meltype"],
-              text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-          if proc.returncode:
-              print("::error::Signing password or key alias is invalid for the validated keystore. Re-register the signing password from the same backup.")
-              sys.exit(3)
-          print("Signing password and alias: VERIFIED")
-          PY
       - uses: actions/checkout@v4
+        if: steps.upstream.outputs.publish != 'false'
         with:
-          # 本家 main の自動公開は本家のリポジトリから取る。
-          repository: ${{ needs.upstream.outputs.sha && 'meltype/Meltype' || github.repository }}
+          repository: ${{ steps.upstream.outputs.sha && 'meltype/Meltype' || github.repository }}
           # A tagged personal release uses the exact QA-approved pre-merge SHA.
           # Its source tree matches the merged personal/android-development commit b4ab3fc.
           # An explicit one-time publish marker builds the already-QA-approved upstream PR.
           # The normal personal release path remains unchanged.
-          ref: ${{ needs.upstream.outputs.sha || (contains(github.event.head_commit.message, '[publish-personal-merged]') && '8a4f613238c5f89594ee5563c90ed89ab042530b' || (contains(github.event.head_commit.message, '[publish-pr1149]') && '76c6d1f95f025b7393bbd3a0d8d32a1bbcc58f28' || (inputs.source_ref || '3c8a22a581eeb531b58150f37e20690feda308fe'))) }}
+          ref: ${{ steps.upstream.outputs.sha || (contains(github.event.head_commit.message, '[publish-personal-merged]') && '8a4f613238c5f89594ee5563c90ed89ab042530b' || (contains(github.event.head_commit.message, '[publish-pr1149]') && '76c6d1f95f025b7393bbd3a0d8d32a1bbcc58f28' || (inputs.source_ref || '3c8a22a581eeb531b58150f37e20690feda308fe'))) }}
           fetch-depth: 0
+          persist-credentials: false
       - name: Record exact source commit
         id: source
+        if: steps.upstream.outputs.publish != 'false'
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Android の配布版番号を決める
         id: version
+        if: steps.upstream.outputs.publish != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           PR1149: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-pr1149]') }}
@@ -181,15 +133,31 @@ jobs:
                   print(f"base=v{base}", file=output)
           PYTHON
       - name: Require passing full Android QA on this exact source commit
-        if: needs.upstream.outputs.sha == '' && inputs.qa_gate != 'unit'
+        if: steps.upstream.outputs.sha == '' && inputs.qa_gate != 'unit'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-qa.yml/runs?head_sha=$SOURCE_SHA&per_page=100" |
             jq -e --arg sha "$SOURCE_SHA" 'any(.workflow_runs[]?; .head_sha == $sha and .conclusion == "success")' >/dev/null ||
             { echo "::error::Full Android QA for this commit has not succeeded"; exit 1; }
+
+  # ソースのコードを実行するジョブ。署名鍵と書き込み権限を持たせない。
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.prepare.outputs.repository }}
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -223,15 +191,12 @@ jobs:
           set -euo pipefail
           bash android/tools/build-mozc.sh
           bash android/tools/build-meltype-native.sh
-      # The signing keystore has already been restored and verified above.
-      - name: Run unit tests and build signed APK
+      - name: Run unit tests and build unsigned APK
         working-directory: android
         env:
           ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
-          MELTYPE_SIGNING_KEYSTORE: ${{ runner.temp }}/Meltype-signing.p12
-          MELTYPE_SIGNING_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
           MELTYPE_VERSION_CODE: ${{ github.run_number }}
-          MELTYPE_VERSION_NAME: ${{ steps.version.outputs.name }}
+          MELTYPE_VERSION_NAME: ${{ needs.prepare.outputs.name }}
         run: |
           chmod +x ./gradlew
           # The upstream PR removed the obsolete Kotlin :engine module.
@@ -241,38 +206,156 @@ jobs:
             tasks=(:engine:test "${tasks[@]}")
           fi
           ./gradlew --no-daemon "${tasks[@]}"
-      # 本家ベースの版は Gradle で署名せず app-release-unsigned.apk を作る。そのときだけ配布用の鍵で署名する。
-      - name: Sign an unsigned release APK with the permanent key
-        env:
-          MELTYPE_SIGNING_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
-        run: |
-          set -euo pipefail
-          out=android/app/build/outputs/apk/release
-          if test ! -f "$out/app-release.apk" && test -f "$out/app-release-unsigned.apk"; then
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
-              --ks "$RUNNER_TEMP/Meltype-signing.p12" --ks-type PKCS12 --ks-key-alias meltype \
-              --ks-pass env:MELTYPE_SIGNING_PASSWORD --key-pass env:MELTYPE_SIGNING_PASSWORD \
-              --out "$out/app-release.apk" "$out/app-release-unsigned.apk"
-          fi
-          test -f "$out/app-release.apk"
       - name: Verify Android 16 KiB ELF and APK alignment
         run: |
           set -euo pipefail
-          apk=android/app/build/outputs/apk/release/app-release.apk
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
           if test -f android/tools/check-apk-16k.ts; then
             node android/tools/check-apk-16k.ts "$apk"
           else
             python3 android/tools/check-apk-16k.py "$apk"
           fi
-      - name: Verify package and signing certificate
+      - name: Upload unsigned APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Meltype-Android-unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  # 署名して公開するジョブ。ソースを取得も実行もしない。
+  release:
+    needs: [prepare, build]
+    if: needs.build.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Require the permanent signing key
         env:
-          EXPECTED_VERSION_NAME: ${{ steps.version.outputs.name }}
+          KEY_BASE64: ${{ secrets.MELTYPE_SIGNING_KEYSTORE_BASE64 }}
+          KEY_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
+        run: |
+          if test -z "$KEY_BASE64" || test -z "$KEY_PASSWORD"; then
+            echo "::error::Configure MELTYPE_SIGNING_KEYSTORE_BASE64 and MELTYPE_SIGNING_PASSWORD in repository Actions secrets before publishing."
+            exit 1
+          fi
+      - name: Diagnose signing secrets without exposing their values
+        env:
+          KEY_BASE64: ${{ secrets.MELTYPE_SIGNING_KEYSTORE_BASE64 }}
+          KEY_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import base64, binascii, hashlib, os, pathlib, re, subprocess, sys
+          raw = os.environ["KEY_BASE64"]
+          candidates = [raw.strip(), "".join(raw.split())]
+          candidates += re.findall(r"[A-Za-z0-9+/=]{1000,}", raw)
+          expected = "216d1faf265da5c0c212bc6985b620eb8d34f7d8aa982b240c69601ff9cf9d97"
+          out = pathlib.Path(os.environ["RUNNER_TEMP"]) / "Meltype-signing.p12"
+          good = None
+          for item in candidates:
+              try:
+                  decoded = base64.b64decode(item, validate=True)
+              except (binascii.Error, ValueError):
+                  continue
+              if hashlib.sha256(decoded).hexdigest() == expected:
+                  good = decoded
+                  break
+          if good is None:
+              print("::error::Signing keystore secret does not match the generated key backup. Replace only the keystore Base64 secret with the complete 5732-character value.")
+              sys.exit(2)
+          out.write_bytes(good)
+          print("Signing keystore checksum: MATCH")
+          proc = subprocess.run(
+              ["keytool", "-list", "-storetype", "PKCS12", "-keystore", str(out),
+               "-storepass", os.environ["KEY_PASSWORD"], "-alias", "meltype"],
+              text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+          if proc.returncode:
+              print("::error::Signing password or key alias is invalid for the validated keystore. Re-register the signing password from the same backup.")
+              sys.exit(3)
+          print("Signing password and alias: VERIFIED")
+          PY
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'build-tools;36.0.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Meltype-Android-unsigned
+          path: ${{ runner.temp }}/unsigned
+      - name: 署名前の APK を確かめる
+        env:
+          EXPECTED_VERSION_NAME: ${{ needs.prepare.outputs.name }}
           EXPECTED_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/unsigned/app-release-unsigned.apk"
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          python3 -I - "$apk" <<'PY'
+          import sys, zipfile
+          path = sys.argv[1]
+          with open(path, "rb") as f:
+              data = f.read()
+          if b"APK Sig Block 42" in data[-(1 << 20):]:
+              sys.exit("::error::APK already has a signing block")
+          with zipfile.ZipFile(path) as z:
+              names = z.namelist()
+          if "AndroidManifest.xml" not in names or not any(n.startswith("classes") and n.endswith(".dex") for n in names):
+              sys.exit("::error::Not an APK")
+          if any(n.upper().startswith("META-INF/") and n.upper().rsplit(".", 1)[-1] in ("SF", "RSA", "DSA", "EC") for n in names):
+              sys.exit("::error::APK already has a JAR signature")
+          PY
+          "$bt/aapt" dump badging "$apk" | grep -F "package: name='app.meltype.keyboard' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
+      - name: 公開済みの APK より versionCode が大きいか確かめる
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p "$RUNNER_TEMP/published"
+          # 新しい順に 3 件の公開済み APK の versionCode を読む。
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -r '[.[][] | select(.draft | not) | select(any(.assets[]?; .name | endswith(".apk")))] | sort_by(.created_at) | reverse | .[:3][] | .tag_name' |
+            while read -r tag; do
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir "$RUNNER_TEMP/published/$tag"
+            done
+          floor=0
+          for apk in "$RUNNER_TEMP"/published/*/*.apk; do
+            test -f "$apk" || continue
+            code=$("$bt/aapt" dump badging "$apk" | sed -n "s/^package: .* versionCode='\([0-9]*\)'.*/\1/p")
+            echo "$apk: $code"
+            if (( code > floor )); then floor=$code; fi
+          done
+          if (( VERSION_NUMBER <= floor )); then
+            echo "::error::versionCode $VERSION_NUMBER は公開済みの $floor 以下です。"
+            exit 1
+          fi
+      - name: Sign the APK with the permanent key
+        env:
           MELTYPE_SIGNING_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
         run: |
           set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/36.0.0"
           mkdir -p android/build/distribution
-          cp android/app/build/outputs/apk/release/app-release.apk android/build/distribution/Meltype.apk
+          "$bt/zipalign" -f -P 16 4 "$RUNNER_TEMP/unsigned/app-release-unsigned.apk" "$RUNNER_TEMP/aligned.apk"
+          "$bt/apksigner" sign \
+            --ks "$RUNNER_TEMP/Meltype-signing.p12" --ks-type PKCS12 --ks-key-alias meltype \
+            --ks-pass env:MELTYPE_SIGNING_PASSWORD --key-pass env:MELTYPE_SIGNING_PASSWORD \
+            --out android/build/distribution/Meltype.apk "$RUNNER_TEMP/aligned.apk"
+          "$bt/zipalign" -c -P 16 4 android/build/distribution/Meltype.apk
+      - name: Verify package and signing certificate
+        env:
+          EXPECTED_VERSION_NAME: ${{ needs.prepare.outputs.name }}
+          EXPECTED_VERSION_CODE: ${{ github.run_number }}
+          MELTYPE_SIGNING_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
+          SOURCE_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs android/build/distribution/Meltype.apk
           python3 - <<'PY'
           import hashlib, os, pathlib, subprocess, sys
@@ -298,23 +381,36 @@ jobs:
           PY
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/build/distribution/Meltype.apk | grep -F "package: name='app.meltype.keyboard' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
           sha256sum android/build/distribution/Meltype.apk > android/build/distribution/Meltype.sha256
-          git rev-parse HEAD > android/build/distribution/source-commit.txt
+          echo "$SOURCE_SHA" > android/build/distribution/source-commit.txt
       - name: Upload signed APK as build artifact
         uses: actions/upload-artifact@v4
         with:
           name: Meltype-Android-signed
           path: android/build/distribution/
           retention-days: 30
+      - name: 中断した本家 main の公開の下書きを消す
+        if: needs.prepare.outputs.upstream_sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: android-v${{ needs.prepare.outputs.name }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -r --arg tag "$TAG" '.[][] | select(.draft and .tag_name == $tag and (.name // "" | endswith(" (upstream main)"))) | .id' |
+            while read -r id; do
+              echo "下書き $id を消します。"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+            done
       - name: Publish APK to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SOURCE_SHA: ${{ steps.source.outputs.sha }}
-          VERSION_NAME: ${{ steps.version.outputs.name }}
+          SOURCE_SHA: ${{ needs.prepare.outputs.sha }}
+          VERSION_NAME: ${{ needs.prepare.outputs.name }}
           VERSION_NUMBER: ${{ github.run_number }}
           PUBLISH_PR1149: ${{ contains(github.event.head_commit.message, '[publish-pr1149]') }}
           QA_GATE: ${{ inputs.qa_gate || 'device' }}
-          UPSTREAM_SHA: ${{ needs.upstream.outputs.sha }}
-          BASE_TAG: ${{ steps.version.outputs.base }}
+          UPSTREAM_SHA: ${{ needs.prepare.outputs.upstream_sha }}
+          BASE_TAG: ${{ needs.prepare.outputs.base }}
         run: |
           set -euo pipefail
           # A distinct prerelease and filename keep the upstream PR build separate
