@@ -212,9 +212,9 @@ internal static class WordDictionary
 
     /// <summary>
     /// 日英の判定に使う、語の辞書と <see cref="EngineFixNames"/> の語 (一度だけ作る。辞書は 12 万行あり、日英の判定は本文を 5 か所で読む)。
-    /// Common と Rare は日本語の語の読みの「読み&lt;TAB&gt;活用の種類」の行 (readings.txt の形)、Spellings は英字の綴りの行 (english-words.txt の形)。どれも先頭に改行を付ける。
+    /// Common と Rare は日本語の語の読みの「読み&lt;TAB&gt;活用の種類」の行 (readings.generated.txt の形)、Spellings は英字の綴りの行 (english-words.generated.txt の形)。どれも先頭に改行を付ける。
     /// <list type="bullet">
-    /// <item>RARE の読みは Rare (readings-rare.txt と同じ重い日本語の語) にする。分野の辞書 (人名・駅名など 6 万語) を Common にすると、英単語を日本語と読む (she → しぇ・babe → ばべ)</item>
+    /// <item>RARE の読みは Rare (readings-rare.generated.txt と同じ重い日本語の語) にする。分野の辞書 (人名・駅名など 6 万語) を Common にすると、英単語を日本語と読む (she → しぇ・babe → ばべ)</item>
     /// <item>絵文字の辞書 (dictionaries/special/emoji*.txt) の読み (あおいはーと) は打つ語でないので入れない (omen → おめん・pain → ぱいん になる)。英字の表記の語の読みとひらがなでない読みも入れない</item>
     /// <item>綴りは英小文字だけで 5 文字以上。4 文字以下には、ローマ字として読める綴り (mino・nisa: 日本人名を minoせき にする) と頭字語 (ip・hd・min: minnani を minなに にする) が多い</item>
     /// </list>
@@ -243,7 +243,7 @@ internal static class WordDictionary
         return (common.ToString(), rare.ToString(), spellings.ToString());
     });
 
-    /// <summary>readings.txt の活用の種類 (JMdict の品詞の記号)。活用しない語は空。</summary>
+    /// <summary>readings.generated.txt の活用の種類 (JMdict の品詞の記号)。活用しない語は空。</summary>
     private static string ConjugationKind(WordClass wordClass) => wordClass switch
     {
         WordClass.VerbIchidan => "v1",

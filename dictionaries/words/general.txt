@@ -123,7 +123,7 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 通る	CLASS VERB_GODAN_R	READING とうる
 通す	CLASS VERB_GODAN_S	READING とうす
 通り	CLASS NOUN	READING とうり
-# 日英の区切りで日本語の語として読む話し言葉・略した言い方・カタカナ語 (readings.txt に無い読み)。
+# 日英の区切りで日本語の語として読む話し言葉・略した言い方・カタカナ語 (readings.generated.txt に無い読み)。
 # Mozc が出せる語も書く。判定は RARE の読みを、よく使う語でない語として扱う (WordDictionary.JudgingTexts)
 ほんと	CLASS NOUN	READING ほんと
 ほんとに	CLASS NOUN	READING ほんとに

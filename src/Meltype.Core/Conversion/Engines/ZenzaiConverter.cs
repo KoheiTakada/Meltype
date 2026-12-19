@@ -386,7 +386,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         }
     }
 
-    // 英字の答えをかなの読みに当ててよい語: よく使う英単語 (english.txt) と英語の固有名詞 (propernouns.txt)。english-words.txt は MatchLetters で引く
+    // 英字の答えをかなの読みに当ててよい語: よく使う英単語 (english.txt) と英語の固有名詞 (propernouns.txt)。english-words.generated.txt は MatchLetters で引く
     private static readonly Lazy<FrozenSet<string>> KnownEnglish = new(() => [.. DictionarySource.Load("english.txt", null), .. DictionarySource.Load("propernouns.txt", null)]);
 
     private static bool IsSymbol(char c) => char.IsPunctuation(c) || char.IsSymbol(c) || char.IsWhiteSpace(c);

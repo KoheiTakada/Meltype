@@ -57,7 +57,7 @@ export interface Issue {
  */
 const dictionaries: Record<string, Config> = {
   // 英単語 カタカナ カタカナ …。Core は打った英字を小文字にして引く
-  "katakana-spellings.txt": {
+  "katakana-spellings.generated.txt": {
     format: spaced((word, rest) => [
       /^[a-z]+$/.test(word) ? null : `「${word}」が小文字の英単語でない`,
       rest.length === 0 ? "候補が無い" : null,
@@ -90,7 +90,7 @@ const dictionaries: Record<string, Config> = {
     keysOf: (line) => [[line.trim().toLowerCase(), line.trim().toLowerCase()]],
     sections: japaneseOriginSection,
   },
-  "english-words.txt": {
+  "english-words.generated.txt": {
     format: words((w) =>
       /^[a-z]{2,}$/.test(w) ? null : `「${w}」が小文字の英字の語でない`,
     ),
@@ -164,7 +164,7 @@ const dictionaries: Record<string, Config> = {
     },
   },
   // 綴り<Tab>かな (組み込みのローマ字の表)。綴りは英小文字だけ (RomajiDetector.ParseCustomTable と同じ決まり)
-  "romaji-azik.txt": {
+  "romaji-azik.generated.txt": {
     format: tabbed(2, 2, ([spelling, kana]) => [
       /^[a-z]+$/.test(spelling)
         ? null
@@ -205,33 +205,33 @@ const dictionaries: Record<string, Config> = {
       fields.map((f) => (kana.test(f) ? null : `「${f}」がかなでない`)),
     ),
   },
-  "translations.txt": {
+  "translations.generated.txt": {
     format: tabbed(3, 3, ([, kind]) => [
       ["n", "na", "i", "v", "adv"].includes(kind)
         ? null
         : `品詞「${kind}」が n / na / i / v / adv でない`,
     ]),
   },
-  "meanings.txt": {
+  "meanings.generated.txt": {
     format: tabbed(3, 3, ([, reading]) => [
       reading === "" || hiragana.test(reading)
         ? null
         : `読み「${reading}」がひらがなでない`,
     ]),
   },
-  "readings.txt": {
+  "readings.generated.txt": {
     format: tabbed(1, 2, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
     ]),
   },
-  "readings-rare.txt": {
+  "readings-rare.generated.txt": {
     format: tabbed(1, 2, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
       [...reading].length >= 3 ? null : `読み「${reading}」が 3 文字より短い`,
     ]),
   },
   // 通貨コード<Tab>1 ユーロあたりのレート (tools/make-exchange-rates.ts で作る。日付は「# 日付:」の行)
-  "exchange-rates.txt": {
+  "exchange-rates.generated.txt": {
     format: tabbed(2, 2, ([code, rate]) => [
       /^[A-Z]{3}$/.test(code)
         ? null
@@ -242,22 +242,22 @@ const dictionaries: Record<string, Config> = {
     ]),
   },
   // 証券コード<Tab>社名 (tools/make-stock-codes.ts で作る)。Core は打った数字 4 桁で引く
-  "stock-codes.txt": {
+  "stock-codes.generated.txt": {
     format: tabbed(2, 2, ([code]) => [
       /^[0-9]{4}$/.test(code) ? null : `証券コード「${code}」が数字 4 桁でない`,
     ]),
   },
-  "katakana.txt": {
+  "katakana.generated.txt": {
     format: tabbed(1, 1, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
     ]),
   },
-  "counters.txt": {
+  "counters.generated.txt": {
     format: tabbed(1, 1, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
     ]),
   },
-  "names.txt": {
+  "names.generated.txt": {
     format: tabbed(1, 1, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
     ]),
@@ -292,7 +292,7 @@ const dictionaries: Record<string, Config> = {
     },
   },
   // 漢字<Tab>要素 要素 … (tools/make-kanji-parts.ts で作る)
-  "kanji-parts.txt": {
+  "kanji-parts.generated.txt": {
     format: tabbed(2, 2, ([kanji, parts]) => [
       [...kanji].length === 1 ? null : `「${kanji}」が 1 文字でない`,
       parts.split(" ").every((p) => [...p].length === 1)
@@ -320,7 +320,7 @@ const dictionaries: Record<string, Config> = {
   },
 };
 // 国名の語 (tools/make-countries.ts で作る)。Core は propernouns.txt と同じく読む
-dictionaries["countries.txt"] = dictionaries["propernouns.txt"]!;
+dictionaries["countries.generated.txt"] = dictionaries["propernouns.txt"]!;
 
 function spaced(check: (reading: string, rest: string[]) => Problem[]): Format {
   return (line) => {

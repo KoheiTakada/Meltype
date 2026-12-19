@@ -140,7 +140,7 @@ public static class WordDictionaryTests
     [Fact]
     public static void SpelledWords_LeaveOutWordsWithOnlyRareReadings()
     {
-        // 分野の辞書の英字の固有名詞 (domain-names.txt の ITOH・domain-propernouns.txt の TIS) は、日英の判定と英字の名前の予測に入れない
+        // 分野の辞書の英字の固有名詞 (domain-names.generated.txt の ITOH・domain-propernouns.generated.txt の TIS) は、日英の判定と英字の名前の予測に入れない
         Assert.DoesNotContain(WordDictionary.SpelledWords, w => w.Spelling is "itoh" or "tis");
         Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "xiaomi");
     }

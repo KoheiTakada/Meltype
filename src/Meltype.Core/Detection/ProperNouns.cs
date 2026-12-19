@@ -44,7 +44,7 @@ internal sealed class ProperNouns
         }
         AddText(canonical, DictionarySource.ReadEmbedded("propernouns.txt"));
         // Unicode CLDR の国・地域名の語 (tools/make-countries.ts で作る。#1615)
-        AddText(canonical, DictionarySource.ReadEmbedded("countries.txt"), English);
+        AddText(canonical, DictionarySource.ReadEmbedded("countries.generated.txt"), English);
         return new ProperNouns(canonical);
     }
 
