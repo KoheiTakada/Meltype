@@ -584,13 +584,11 @@ if (isMain()) {
     encoding: "utf8",
   })) {
     if (!file.endsWith(".txt")) continue;
-    const head = fs
+    const lines = fs
       .readFileSync(path.join(dictionariesRoot, file), "utf8")
       .split("\n");
-    const comments = head.slice(
-      0,
-      head.findIndex((l) => !l.startsWith("#")),
-    );
+    const end = lines.findIndex((l) => !l.startsWith("#"));
+    const comments = end < 0 ? lines : lines.slice(0, end);
     const generated = comments.some((l) => /tools\/make-|--gen-/.test(l));
     if (generated === file.endsWith(".generated.txt")) continue;
     report.push(
