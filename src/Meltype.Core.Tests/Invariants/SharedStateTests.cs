@@ -18,12 +18,13 @@ public static class SharedStateTests
     // 書き換えるが共有してよい static (Field が null なら型の static すべて)。
     // Log: プロセスのログ。どこからでも書くので共有し、テストは Log.Capture で自分のログだけを読む。
     // TextReadings.Caches: 控え。外れても作り直すだけで、結果は同じ。
-    // GitHubIssueTitles.Client: HttpClient は並列に使え、プロセスで 1 つを共有する (作るたびに接続を作り直さない)
+    // GitHubIssueTitles.Client・ReleaseCheck.Client: HttpClient は並列に使え、プロセスで 1 つを共有する (作るたびに接続を作り直さない)
     private static readonly ImmutableArray<(Type Type, string? Field)> Allowed =
     [
         (typeof(Diagnostics.Log), null),
         (typeof(Conversion.TextReadings), "Caches"),
         (typeof(Conversion.Utility.GitHubIssueTitles), "Client"),
+        (typeof(Config.ReleaseCheck), "Client"),
     ];
 
     private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
