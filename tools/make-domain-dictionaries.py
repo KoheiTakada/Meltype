@@ -40,13 +40,13 @@ KANJI = re.compile(r'[\u3400-\u9fff々〆ヶ]')
 
 # よく使う語の読み。この読みは変換エンジンの候補で足りていて、分野の語 (きょう → 京・恭) を足すと、ふだんの語の候補 (ひらがな) が後ろに押される。
 # 分野の語は、よく使う語に無い読みだけにする。Core が日英の区切りでよく使う語として読むもの (WordDictionary.JudgingTexts の Common) と同じで、
-# dictionaries/tables/readings.generated.txt と、語の辞書と dictionaries/special/ の Mozc・Zenzai が誤変換する語の辞書 (WordDictionary.EngineFixNames) の、英字の表記でない語の RARE でないひらがなの読み
+# dictionaries/special/readings.generated.txt と、語の辞書と dictionaries/special/ の Mozc・Zenzai が誤変換する語の辞書 (WordDictionary.EngineFixNames) の、英字の表記でない語の RARE でないひらがなの読み
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def common_readings():
     readings = set()
-    for line in (ROOT / 'dictionaries' / 'tables' / 'readings.generated.txt').read_text(encoding='utf-8').splitlines():
+    for line in (ROOT / 'dictionaries' / 'special' / 'readings.generated.txt').read_text(encoding='utf-8').splitlines():
         if line and not line.startswith('#'):
             readings.add(line.split('\t')[0])
     engine_fixes = [ROOT / 'dictionaries' / 'special' / name for name in ('cheap-zenzai-clone.txt', 'zenzai-guesses-wrong.txt')]
