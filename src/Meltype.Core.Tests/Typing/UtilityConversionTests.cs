@@ -66,6 +66,10 @@ public static class UtilityConversionTests
         t.Settings.TimePatterns = "h:mm a|en-US;HH:mm:ss";
         t.Type("ima ");
         Assert.True(t.Host.View!.Candidates.Contains("8:05 PM") && t.Host.View.Candidates.Contains("20:05:00"), "時刻を指定した書式で出す");
+        var invalid = new Keyboard(now: () => Tuesday);
+        invalid.Settings.TodayPatterns = "bad|invalid|unknown;yyyy|ja-JP|unknown";
+        invalid.Type("kyou ");
+        Assert.True(invalid.Host.View!.Candidates.Contains("2026年11月10日"), "使える書式が無ければ既定の候補を出す: " + string.Join(", ", invalid.Host.View.Candidates));
     }
 
     [Fact]

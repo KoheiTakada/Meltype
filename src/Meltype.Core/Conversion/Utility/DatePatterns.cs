@@ -6,7 +6,7 @@ using System.Text;
 
 namespace Meltype.Conversion.Utility;
 
-/// <summary>「書式|言語タグ|暦」をセミコロンで区切った日付・時刻の候補。空欄なら組み込みを使う。</summary>
+/// <summary>「書式|言語タグ|暦」をセミコロンで区切った日付・時刻の候補。空欄か、使える項目が 1 つも無ければ組み込みを使う (null)。</summary>
 internal static class DatePatterns
 {
     public static UtilityCandidates? Custom(string id, string formats, DateTime now)
@@ -40,7 +40,8 @@ internal static class DatePatterns
                 // OS に無いロケールや、その言語で使えない暦の指定は、その候補だけを除く。
             }
         }
-        return UtilityCandidates.Rankable(id, candidates);
+        // すべての項目が誤っていても候補を 0 件にせず、既定の候補を出す。
+        return candidates.Count > 0 ? UtilityCandidates.Rankable(id, candidates) : null;
     }
 
     // LDML のうち日付と時刻の基本の記号。/ と : は地域の区切り文字に置換しない。
