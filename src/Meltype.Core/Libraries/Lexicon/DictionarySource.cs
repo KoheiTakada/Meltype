@@ -4,18 +4,15 @@
 namespace Meltype.Libraries.Lexicon;
 
 /// <summary>
-/// 組み込み辞書とユーザー辞書を読む。組み込み辞書は、語の辞書 (dictionaries/words/*.txt。<see cref="WordDictionary"/> の形式。どのファイルも同じに扱う)、
-/// ファイルごとに形式の違う表 (dictionaries/tables/*.txt)、ファイルごとに使い道の違う辞書 (dictionaries/special/*.txt。使う側がファイルの名前で読む) を、フォルダーごとに埋め込んである。
+/// 組み込み辞書とユーザー辞書を読む。組み込み辞書は、語の辞書 (dictionaries/words/*.txt。<see cref="WordDictionary"/> の形式。どのファイルも同じに扱う) と、
+/// ファイルごとに使い道と形式の違う辞書 (dictionaries/special/*.txt。使う側がファイルの名前で読む) を、フォルダーごとに埋め込んである。
 /// </summary>
 internal static class DictionarySource
 {
     /// <summary>語の辞書 (dictionaries/words/) の埋め込みリソースの名前の頭。</summary>
     public const string Words = "Meltype.dictionaries.words.";
 
-    /// <summary>表 (dictionaries/tables/) の埋め込みリソースの名前の頭。</summary>
-    public const string Tables = "Meltype.dictionaries.tables.";
-
-    /// <summary>ファイルごとに使い道の違う辞書 (dictionaries/special/) の埋め込みリソースの名前の頭。</summary>
+    /// <summary>ファイルごとに使い道と形式の違う辞書 (dictionaries/special/) の埋め込みリソースの名前の頭。</summary>
     public const string Special = "Meltype.dictionaries.special.";
 
     // 英単語の判定と予測は同じ一覧を引くため、本文と索引は一度だけ用意する。english-words.txt に、語の辞書の英字の綴り (kubernetes) を足す
@@ -26,8 +23,8 @@ internal static class DictionarySource
     /// <summary>空白区切りの辞書で欄を分ける空白文字 (半角空白・タブ・\r・全角空白)。</summary>
     public static bool IsSpaceSeparator(char c) => c is ' ' or '\t' or '\r' or '　';
 
-    /// <summary>組み込み辞書 name の本文。folder は <see cref="Tables"/> か <see cref="Words"/>。</summary>
-    public static string ReadEmbedded(string name, string folder = Tables)
+    /// <summary>組み込み辞書 name の本文。folder は <see cref="Special"/> か <see cref="Words"/>。</summary>
+    public static string ReadEmbedded(string name, string folder = Special)
     {
         var assembly = typeof(DictionarySource).Assembly;
         using var stream = assembly.GetManifestResourceStream(folder + name)
@@ -36,7 +33,7 @@ internal static class DictionarySource
         return reader.ReadToEnd();
     }
 
-    /// <summary>folder (<see cref="Tables"/> か <see cref="Words"/>) の組み込み辞書の名前。名前の順。</summary>
+    /// <summary>folder (<see cref="Special"/> か <see cref="Words"/>) の組み込み辞書の名前。名前の順。</summary>
     public static IEnumerable<string> EmbeddedNames(string folder) =>
         typeof(DictionarySource).Assembly.GetManifestResourceNames()
             .Where(n => n.StartsWith(folder, StringComparison.Ordinal))

@@ -43,13 +43,15 @@ test("空白を含むパスに置いても辞書を検査する", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "check dictionaries "));
   try {
     fs.mkdirSync(path.join(dir, "tools"));
-    fs.mkdirSync(path.join(dir, "dictionaries", "tables"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "dictionaries", "special"), {
+      recursive: true,
+    });
     fs.copyFileSync(
       fileURLToPath(new URL("./check-dictionaries.ts", import.meta.url)),
       path.join(dir, "tools", "check-dictionaries.ts"),
     );
     fs.writeFileSync(
-      path.join(dir, "dictionaries", "tables", "english-even-if-romaji.txt"),
+      path.join(dir, "dictionaries", "special", "english-even-if-romaji.txt"),
       "ab\n",
     );
     const run = spawnSync(
@@ -68,13 +70,15 @@ test("シンボリックリンク経由で起動しても辞書を検査する",
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "check-dictionaries-"));
   try {
     fs.mkdirSync(path.join(dir, "tools"));
-    fs.mkdirSync(path.join(dir, "dictionaries", "tables"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "dictionaries", "special"), {
+      recursive: true,
+    });
     fs.copyFileSync(
       fileURLToPath(new URL("./check-dictionaries.ts", import.meta.url)),
       path.join(dir, "tools", "check-dictionaries.ts"),
     );
     fs.writeFileSync(
-      path.join(dir, "dictionaries", "tables", "english-even-if-romaji.txt"),
+      path.join(dir, "dictionaries", "special", "english-even-if-romaji.txt"),
       "ab\n",
     );
     fs.symlinkSync(

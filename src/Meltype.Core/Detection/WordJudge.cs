@@ -181,7 +181,7 @@ internal sealed class WordJudge
         return Romaji.AnalyzeFragment(rest) is not { IsValid: true, Partial: "" } || IsListedEnglishWord(learning, rest);
     }
 
-    /// <summary>大文字 1 文字の後ろが小文字だけで、ローマ字で読むと日本人の姓・名の読み (dictionaries/tables/names.txt) になるか (Takahashi・Sato)。</summary>
+    /// <summary>大文字 1 文字の後ろが小文字だけで、ローマ字で読むと日本人の姓・名の読み (dictionaries/special/names.txt) になるか (Takahashi・Sato)。</summary>
     internal bool IsJapaneseName(ReadOnlySpan<char> span, ReadOnlySpan<char> lower)
     {
         for (var i = 1; i < span.Length; i++)

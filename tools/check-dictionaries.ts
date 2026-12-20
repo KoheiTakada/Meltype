@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// 表 (dictionaries/tables/*.txt) の形式を確かめる (Pull Request のチェック「辞書の形式」で使う)。
-// 語の辞書 (dictionaries/words/*.txt) は Core の WordDictionary が読めない行を例外にするので、Meltype.Core.Tests の WordDictionaryTests が検査する。
-//   node tools/check-dictionaries.ts [ファイル …]   … 省略するとすべての表
+// dictionaries/special/*.txt の形式を確かめる (Pull Request のチェック「辞書の形式」で使う)。
+// 語の辞書の形式のファイル (dictionaries/words/*.txt と wordDictionaries) は Core の WordDictionary が読めない行を例外にするので、
+// Meltype.Core.Tests の WordDictionaryTests が検査する。
+//   node tools/check-dictionaries.ts [ファイル …]   … 省略すると dictionaries/special/ のすべての辞書
 // 読み込めない行 (エラー) があれば終了コード 1。直した方がよい行 (警告) は表示だけ。
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const self = fileURLToPath(import.meta.url);
-const root = path.join(path.dirname(self), "..", "dictionaries", "tables");
+const root = path.join(path.dirname(self), "..", "dictionaries", "special");
+// dictionaries/special/ のうち語の辞書の形式のファイル (Core の WordDictionary.SpecialNames)
+const wordDictionaries = new Set([
+  "cheap-zenzai-clone.txt",
+  "zenzai-guesses-wrong.txt",
+  "emoji.txt",
+  "emoji-cldr.txt",
+]);
 const hiragana = /^[ぁ-ゖー゛゜ゔ]+$/;
 const kana = /^[ぁ-ゖァ-ヺー・ゔヴ]+$/;
 // Core (WordList.ParseWords・ProperNouns.AddText) の語の区切り。全角空白は区切りでない (含むトークンは語にならず捨てられる)
@@ -525,13 +533,11 @@ function isMain(): boolean {
 }
 
 if (isMain()) {
-  const files =
+  const files = (
     process.argv.slice(2).length > 0
-      ? process.argv
-          .slice(2)
-          .map((f) => path.basename(f))
-          .filter((f) => f.endsWith(".txt"))
-      : fs.readdirSync(root).filter((f) => f.endsWith(".txt"));
+      ? process.argv.slice(2).map((f) => path.basename(f))
+      : fs.readdirSync(root)
+  ).filter((f) => f.endsWith(".txt") && !wordDictionaries.has(f));
   let errors = 0,
     warnings = 0;
   const report = [];
@@ -540,7 +546,7 @@ if (isMain()) {
     if (!fs.existsSync(full)) continue; // 消した辞書
     const result = checkDictionary(file, fs.readFileSync(full, "utf8"));
     const where = (p: Issue): string =>
-      `file=dictionaries/tables/${file}${p.line ? `,line=${p.line}` : ""}`;
+      `file=dictionaries/special/${file}${p.line ? `,line=${p.line}` : ""}`;
     for (const p of result.errors)
       report.push(`::error ${where(p)}::${p.message}`);
     for (const p of result.warnings)
