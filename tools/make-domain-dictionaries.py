@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# 分野ごとの辞書 dictionaries/words/domain-*.txt を、外部の辞書から作る (#1650)。
+# 分野ごとの辞書 dictionaries/words/domain-*.generated.txt を、外部の辞書から作る (#1650)。
 # 出力は「読み<Tab>表記<Tab>CLASS」の行で、tools/to-word-dictionary.ts で語の辞書にする。出典とライセンスはファイルの先頭のコメントに書く。
 #
 #   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py medical JMED_DICT_mini_v1.1.2/ | node tools/to-word-dictionary.ts > dictionaries/words/domain-medical.generated.txt

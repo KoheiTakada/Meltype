@@ -5,12 +5,14 @@
 // 語の辞書 (dictionaries/words/*.txt) は Core の WordDictionary が読めない行を例外にするので、Meltype.Core.Tests の WordDictionaryTests が検査する。
 //   node tools/check-dictionaries.ts [ファイル …]   … 省略するとすべての表
 // 読み込めない行 (エラー) があれば終了コード 1。直した方がよい行 (警告) は表示だけ。
+// あわせて、dictionaries/ のすべての辞書の名前を確かめる: 先頭のコメントに生成元 (tools/make-*・DevTools の --gen-*) が書いてある辞書だけを *.generated.txt にする。
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const self = fileURLToPath(import.meta.url);
-const root = path.join(path.dirname(self), "..", "dictionaries", "tables");
+const dictionariesRoot = path.join(path.dirname(self), "..", "dictionaries");
+const root = path.join(dictionariesRoot, "tables");
 const hiragana = /^[ぁ-ゖー゛゜ゔ]+$/;
 const kana = /^[ぁ-ゖァ-ヺー・ゔヴ]+$/;
 // Core (WordList.ParseWords・ProperNouns.AddText) の語の区切り。全角空白は区切りでない (含むトークンは語にならず捨てられる)
@@ -576,6 +578,25 @@ if (isMain()) {
       report.push(`::warning ${where(p)}::${p.message}`);
     errors += result.errors.length;
     warnings += result.warnings.length;
+  }
+  for (const file of fs.readdirSync(dictionariesRoot, {
+    recursive: true,
+    encoding: "utf8",
+  })) {
+    if (!file.endsWith(".txt")) continue;
+    const head = fs
+      .readFileSync(path.join(dictionariesRoot, file), "utf8")
+      .split("\n");
+    const comments = head.slice(
+      0,
+      head.findIndex((l) => !l.startsWith("#")),
+    );
+    const generated = comments.some((l) => /tools\/make-|--gen-/.test(l));
+    if (generated === file.endsWith(".generated.txt")) continue;
+    report.push(
+      `::error file=dictionaries/${file}::${generated ? "生成元が先頭のコメントにある辞書は *.generated.txt にする" : "*.generated.txt は先頭のコメントに生成元 (tools/make-*・--gen-*) を書く"}`,
+    );
+    errors++;
   }
   console.log(report.join("\n"));
   console.log(
