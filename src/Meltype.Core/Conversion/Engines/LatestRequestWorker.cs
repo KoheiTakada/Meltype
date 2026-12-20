@@ -10,7 +10,8 @@ namespace Meltype.Conversion.Engines;
 /// 結果は process が変換エンジンのキャッシュに入れる (入力スレッドは次の問い合わせでキャッシュから読む)。
 /// </summary>
 /// <param name="process">1 件を処理する。ワーカーのスレッドで呼ぶ。</param>
-/// <param name="settle">打鍵が続く間の要求をまとめるために、予約してから処理を始めるまで待つ時間。予約を上書きしても延ばさない。答えを待たれている要求は待たない。</param>
+/// <param name="settle">打鍵が続く間の要求をまとめるために、予約してから処理を始めるまで待つ時間。予約を上書きしても延ばさない。答えを待たれている要求は待たない。
+/// 前の処理が終わった時刻からは数えない (数えると、処理の直後に打った打鍵をまとめずに推論する)。</param>
 /// <param name="time">settle を測る時計。</param>
 internal sealed class LatestRequestWorker<TRequest> : IDisposable
     where TRequest : struct, IEquatable<TRequest>
@@ -21,12 +22,11 @@ internal sealed class LatestRequestWorker<TRequest> : IDisposable
     private readonly TimeProvider _time;
     // 予約は 1 件だけ。上書きされた予約は処理せずに完了にする (待っている側は控えを読み、無ければ答えなし)
     private readonly Channel<Entry> _pending;
-    // 答えを待たれている要求が来たら Cancel して、settle の待ちを止める。処理を始めるときに作り直す
-    private CancellationTokenSource _flush = new();
     private Entry? _active;
 
-    // Since: 最初の予約の時刻 (予約を上書きしても引き継ぐ)。Done: 処理が終わった・捨てた
-    private sealed record Entry(TRequest Request, long Since, TaskCompletionSource Done);
+    // Since: 最初の予約の時刻。Hurry: 答えを待たれたら Cancel して settle の待ちを止める。どちらも予約を上書きしても引き継ぐ。
+    // Hurry を予約ごとに持つので、処理中の要求を急がせても次の予約の settle は飛ばさない。Done: 処理が終わった・捨てた
+    private sealed record Entry(TRequest Request, long Since, CancellationTokenSource Hurry, TaskCompletionSource Done);
 
     public LatestRequestWorker(Action<TRequest> process, TimeSpan settle, TimeProvider time)
     {
@@ -59,9 +59,12 @@ internal sealed class LatestRequestWorker<TRequest> : IDisposable
         lock (_gate)
         {
             _pending.Writer.TryComplete();
-            while (_pending.Reader.TryRead(out var pending)) pending.Done.TrySetResult();
+            while (_pending.Reader.TryRead(out var pending))
+            {
+                pending.Hurry.Cancel();
+                pending.Done.TrySetResult();
+            }
             _active?.Done.TrySetResult();
-            _flush.Cancel();
         }
     }
 
@@ -69,15 +72,19 @@ internal sealed class LatestRequestWorker<TRequest> : IDisposable
     {
         lock (_gate)
         {
-            if (urgent) _flush.Cancel();
             if (_active is { } active && active.Request.Equals(request))
             {
                 if (_pending.Reader.TryRead(out var stale)) stale.Done.TrySetResult();
                 return active.Done.Task;
             }
             var queued = _pending.Reader.TryPeek(out var pending);
-            if (queued && pending!.Request.Equals(request)) return pending.Done.Task;
-            var entry = new Entry(request, queued ? pending!.Since : _time.GetTimestamp(), new(TaskCreationOptions.RunContinuationsAsynchronously));
+            if (queued && pending!.Request.Equals(request))
+            {
+                if (urgent) pending.Hurry.Cancel();
+                return pending.Done.Task;
+            }
+            var entry = new Entry(request, queued ? pending!.Since : _time.GetTimestamp(), queued ? pending!.Hurry : new(), new(TaskCreationOptions.RunContinuationsAsynchronously));
+            if (urgent) entry.Hurry.Cancel();
             // 止めたあと (書き込みを閉じたあと) の要求は処理しない
             if (!_pending.Writer.TryWrite(entry)) entry.Done.TrySetResult();
             return entry.Done.Task;
@@ -95,7 +102,6 @@ internal sealed class LatestRequestWorker<TRequest> : IDisposable
                 if (!_pending.Reader.TryRead(out var next)) continue;
                 entry = next;
                 _active = entry;
-                if (_flush.IsCancellationRequested) _flush = new();
             }
             try
             {
@@ -118,21 +124,17 @@ internal sealed class LatestRequestWorker<TRequest> : IDisposable
     // 予約から settle が過ぎるまで待つ (答えを待たれたら・止めたら待たない)
     private async Task SettleAsync()
     {
-        CancellationToken flush;
+        CancellationToken hurry;
         TimeSpan remaining;
         lock (_gate)
         {
             if (!_pending.Reader.TryPeek(out var pending)) return;
-            flush = _flush.Token;
+            hurry = pending.Hurry.Token;
             remaining = _settle - _time.GetElapsedTime(pending.Since);
         }
         if (remaining <= TimeSpan.Zero) return;
-        try
-        {
-            await Task.Delay(remaining, _time, flush).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-        }
+        // ForceYielding: Cancel は入力スレッドが _gate の中で呼ぶ。続きをそのスレッドで動かすと、_gate に再入して
+        // process (Zenzai の推論) を入力スレッドで動かすので、必ず thread pool で動かす
+        await Task.Delay(remaining, _time, hurry).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ForceYielding);
     }
 }

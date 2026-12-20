@@ -132,6 +132,67 @@ public static class BackgroundConversionTests
     }
 
     [Fact]
+    public static void Worker_HurryingTheActiveRequestDoesNotSkipSettlingTheNextOne()
+    {
+        var time = new TimerWatch();
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var worker = new LatestRequestWorker<int>(n =>
+        {
+            if (n != 1) return;
+            started.Set();
+            release.Wait(10000);
+        }, TimeSpan.FromSeconds(5), time);
+        var first = Task.Run(() => worker.SubmitAndWait(1, Deadline.Unbounded));
+        try
+        {
+            Assert.True(started.Wait(5000), "1 は処理中");
+            // 処理中の 1 の答えをもう一度待つ (Space をもう一度押した)
+            Assert.True(!worker.SubmitAndWait(1, Deadline.After(TimeProvider.System, TimeSpan.FromMilliseconds(10))));
+        }
+        finally
+        {
+            release.Set();
+        }
+        Assert.True(first.Result);
+
+        time.Created.Reset();
+        worker.Submit(2);
+        Assert.True(time.Created.Wait(5000), "1 を急がせても、次の 2 は settle を待つ");
+    }
+
+    [Fact]
+    public static void Worker_SettlesFromTheReservation_AfterIdle()
+    {
+        var time = new TimerWatch();
+        var settle = TimeSpan.FromMilliseconds(60);
+        using var worker = new LatestRequestWorker<int>(_ => { }, settle, time);
+        Assert.True(worker.SubmitAndWait(1, Deadline.Unbounded));
+        // 処理を終えてから settle より短い間をおいて打っても、その打鍵から settle だけまとめる
+        time.Advance(TimeSpan.FromMilliseconds(50));
+        time.Created.Reset();
+        worker.Submit(2);
+        Assert.True(time.Created.Wait(5000), "2 は settle を待つ");
+        Assert.Equal(settle, time.LastDueTime);
+    }
+
+    /// <summary>タイマーを作ったことと、その待ち時間を見せる偽の時計。</summary>
+    private sealed class TimerWatch : FakeTimeProvider
+    {
+        public ManualResetEventSlim Created { get; } = new();
+
+        public TimeSpan LastDueTime { get; private set; }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            LastDueTime = dueTime;
+            Created.Set();
+            return timer;
+        }
+    }
+
+    [Fact]
     public static void Worker_SurvivesAnExceptionInProcess()
     {
         var calls = 0;
