@@ -138,7 +138,7 @@ text-input-v3 の `enable` はフォーカスのある入力欄が変わるた�
 
 | 経路 | アプリが出すもの | 端末が OS に送るもの |
 | --- | --- | --- |
-| T1 737769 | 独自の DECSET `CSI ? 737769 h`・`l` | foot: text-input-v3 の `enable` (purpose は terminal)・`disable` (L1)。DECRQM・XTSAVE・XTRESTORE にも対応する (`doc/foot-ctlseqs.7.scd`・`csi.c`)。CHANGELOG に用途として vim の挿入モードの出入りが書かれている。ほかの端末で実装したものは見つからなかった。kitty は PR kovidgoyal/kitty#11141 (Wayland の text-input-v3 と X11 の IBus)、Ghostty は Discussion ghostty-org/ghostty#15645 で提案した (2026-12)。Ghostty・Alacritty・WezTerm などは CSI の引数を 16 bit で持つので、737769 が届かない |
+| T1 737769 | 独自の DECSET `CSI ? 737769 h`・`l` | foot: text-input-v3 の `enable` (purpose は terminal)・`disable` (L1)。DECRQM・XTSAVE・XTRESTORE にも対応する (`doc/foot-ctlseqs.7.scd`・`csi.c`)。CHANGELOG に用途として vim の挿入モードの出入りが書かれている。ほかの端末で実装したものは見つからなかった。kitty は PR kovidgoyal/kitty#11141 (Wayland の text-input-v3 と X11 の IBus)、Ghostty は Discussion ghostty-org/ghostty#15645 で提案した (2026-12)。Ghostty・Alacritty は CSI の引数を 16 bit で持ち、WezTerm は引数を i64 で読むが DEC のモードの番号を 16 bit にする (`wezterm-escape-parser/src/csi.rs` の `dec`) ので、737769 が届かない |
 | T2 カーソルの形 | DECSCUSR | 送る端末は見つからなかった |
 
 | 端末を挟むもの | T1 | 根拠 |
