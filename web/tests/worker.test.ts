@@ -215,6 +215,8 @@ function report(extra: Record<string, unknown> = {}, ip = "203.0.113.5") {
       fields: {
         typed: "しゃおみ",
         expected: "Xiaomi",
+        zenzai: "使っていない",
+        version: "1.9.0",
         contact: "Discord: someone",
       },
       files: [],
@@ -638,9 +640,7 @@ describe("本文の上限 (readJson)", () => {
   });
 
   it("公開の報告 API でも、大きな本文は Turnstile の前に 413 になる", async () => {
-    const res = await report({
-      fields: { typed: "x".repeat(300 * 1024) },
-    });
+    const res = await report({ fields: { note: "x".repeat(300 * 1024) } });
     assert.equal(res.status, 413);
     assert.equal(turnstileRequests.length, 0);
   });
@@ -875,7 +875,7 @@ describe("報告の振り分け", async () => {
 
   function makeIssue(
     id: number,
-    title = "[変換] しゃおみ → Xiaomi",
+    title = "[誤判定] しゃおみ → Xiaomi",
     extra: Record<string, string> = {},
   ) {
     return headers(extra).then((h) =>
@@ -887,71 +887,29 @@ describe("報告の振り分け", async () => {
     );
   }
 
-  it("旧辞書フォームからの新規報告は受け付けない", async () => {
+  it("受け付けなくなった種類 (辞書) の新しい報告は送れない", async () => {
     const response = await report({
       form: "dictionary",
-      fields: {
-        kind: "そのほか",
-        words: "しゃおみ → Xiaomi",
-      },
+      fields: { kind: "そのほか", words: "しゃおみ → Xiaomi" },
     });
     assert.equal(response.status, 400);
     assert.deepEqual(await box("inbox"), []);
   });
 
-  it("実際の変換結果を省略した変換報告も Issue にできる", async () => {
+  it("保存済みの辞書の報告も Issue にできる", async () => {
     fakeGithubApp();
-    const response = await report({
-      fields: {
-        typed: "しゃおみ",
-        expected: "Xiaomi",
-      },
-    });
-    assert.ok(response.ok);
-    const { id } = await response.json();
-
-    assert.equal((await makeIssue(id)).status, 201);
-    assert.equal(created.length, 1);
-
-    const issue = created[0] ?? assert.fail("Issue を作っていない");
-    assert.deepEqual(issue.labels, ["誤判定"]);
-    assert.match(issue.body, /### 入力した文字列\n\nしゃおみ/);
-    assert.match(issue.body, /### 期待する変換結果\n\nXiaomi/);
-    assert.ok(!issue.body.includes("### 実際の変換結果"));
-  });
-
-  it("保存済みの旧辞書報告も Issue にできる", async () => {
-    fakeGithubApp();
-    const response = await report();
-    assert.ok(response.ok);
-    const { id } = await response.json();
-
-    await env.DB.prepare(
-      "UPDATE reports SET form = ?, title = ?, fields = ? WHERE id = ?",
-    )
+    const { id } = await (await report()).json();
+    await env.DB.prepare("UPDATE reports SET form = ?, fields = ? WHERE id = ?")
       .bind(
         "dictionary",
-        "[辞書] しゃおみ → Xiaomi",
-        JSON.stringify({
-          kind: "そのほか",
-          words: "しゃおみ → Xiaomi",
-          contact: "Discord: someone",
-        }),
+        JSON.stringify({ kind: "そのほか", words: "しゃおみ → Xiaomi" }),
         id,
       )
       .run();
-
-    assert.deepEqual(await box("inbox"), [id]);
     assert.equal((await makeIssue(id, "[辞書] しゃおみ → Xiaomi")).status, 201);
-    assert.equal(created.length, 1);
-
     const issue = created[0] ?? assert.fail("Issue を作っていない");
     assert.deepEqual(issue.labels, ["辞書"]);
-    assert.match(issue.body, /### 種類\n\nそのほか/);
     assert.match(issue.body, /### 語\n\nしゃおみ → Xiaomi/);
-    assert.ok(!issue.body.includes("Discord: someone"));
-    assert.deepEqual(await box("inbox"), []);
-    assert.deepEqual(await box("issue"), [id]);
   });
 
   it("アーカイブすると受信箱から外れ、戻すと受信箱に戻る", async () => {
@@ -1049,8 +1007,8 @@ describe("報告の振り分け", async () => {
     const issue = created[0] ?? assert.fail("Issue を作っていない");
     assert.equal(issue.title, "直したタイトル");
     assert.deepEqual(issue.labels, ["誤判定"]);
-    assert.match(issue.body, /### 入力した文字列\n\nしゃおみ/);
-    assert.match(issue.body, /### 期待する変換結果\n\nXiaomi/);
+    assert.match(issue.body, /### 打ったもの \(キーをそのまま\)\n\nしゃおみ/);
+    assert.ok(!issue.body.includes("### 出たもの"));
     assert.match(issue.body, /連絡先は公開しないため載せていません/);
     assert.ok(!issue.body.includes("Discord: someone"));
     assert.deepEqual(await box("inbox"), []);
@@ -1094,9 +1052,6 @@ describe("報告の振り分け", async () => {
 
   it("Issue のラベルは GitHub の Issue テンプレートのラベルと同じ", () => {
     for (const form of FORMS) {
-      // 旧辞書報告の定義は後方互換性のために残している。
-      if (form.id === "dictionary") continue;
-
       const template = readFileSync(
         new URL(
           `../../.github/ISSUE_TEMPLATE/${form.template}`,
