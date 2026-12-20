@@ -742,7 +742,7 @@ class MainActivity : Activity() {
         card(content) {
             setPadding(0, 0, 0, dp(8))
             reading = inputField(this, "読み", original?.reading.orEmpty(), "めるたいぷ (ローマ字でも可)")
-            // ローマ字で打ったら、登録する読み (ひらがな) を出す。設定アプリと同じ
+            // 英字を打ったら、登録する読み (ローマ字はひらがな、;ty は半角のまま) を出す。設定アプリと同じ
             val preview = text("", 13f, muted = true).apply { visibility = View.GONE }
             addView(preview, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(18) })
             reading.addTextChangedListener(object : TextWatcher {
@@ -768,7 +768,7 @@ class MainActivity : Activity() {
             error.visibility = View.VISIBLE
         }
         button(content, "保存", primary = true) {
-            // 英字の読みをひらがなにできなければ、登録しない (英字のまま残ると変換に出ない)
+            // 英字の読みを Core で登録する読みにできなければ (Core を読み込めない)、登録しない
             val kana = TypedReading.toHiragana(this@MainActivity, reading.text.toString())
             if (kana == null) {
                 failed(CoreUserDictionary.UNAVAILABLE)
