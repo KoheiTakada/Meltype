@@ -57,8 +57,10 @@ jobs:
           set -euo pipefail
           sha=$(gh api repos/meltype/Meltype/commits/main --jq .sha)
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
-          # 公開済みの本家 main の版だけを数える。
-          if jq -e --arg sha "$sha" 'any(.[][]; (.draft | not) and (.name // "" | endswith(" (upstream main)")) and (any(.assets[]?; .name == "upstream-" + $sha + ".txt") or ((.body // "") | contains("<!-- meltype-upstream-sha: " + $sha + " -->"))))' "$RUNNER_TEMP/releases.json" >/dev/null; then
+          # 直近に公開した本家 main の版と同じコミットなら公開しない。本家 main が過去のコミットに戻ったときは公開する。
+          last=$(jq -r '[.[][] | select((.draft | not) and (.name // "" | endswith(" (upstream main)")))] | sort_by(.published_at) | last // {} |
+            ([.assets[]?.name | capture("^upstream-(?<sha>[0-9a-f]{40})\\.txt$").sha] + [(.body // "") | capture("<!-- meltype-upstream-sha: (?<sha>[0-9a-f]{40}) -->").sha])[0] // ""' "$RUNNER_TEMP/releases.json")
+          if [[ "$sha" == "$last" ]]; then
             echo "本家 main $sha は公開済みです。"
             publish=false
           else
@@ -66,21 +68,25 @@ jobs:
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - name: ソースの履歴だけを取得する
+        id: source
         if: steps.upstream.outputs.publish != 'false'
-        with:
-          repository: ${{ steps.upstream.outputs.sha && 'meltype/Meltype' || github.repository }}
+        env:
+          REPOSITORY: ${{ steps.upstream.outputs.sha && 'meltype/Meltype' || github.repository }}
           # A tagged personal release uses the exact QA-approved pre-merge SHA.
           # Its source tree matches the merged personal/android-development commit b4ab3fc.
           # An explicit one-time publish marker builds the already-QA-approved upstream PR.
           # The normal personal release path remains unchanged.
-          ref: ${{ steps.upstream.outputs.sha || (contains(github.event.head_commit.message, '[publish-personal-merged]') && '8a4f613238c5f89594ee5563c90ed89ab042530b' || (contains(github.event.head_commit.message, '[publish-pr1149]') && '76c6d1f95f025b7393bbd3a0d8d32a1bbcc58f28' || (inputs.source_ref || '3c8a22a581eeb531b58150f37e20690feda308fe'))) }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Record exact source commit
-        id: source
-        if: steps.upstream.outputs.publish != 'false'
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          REF: ${{ steps.upstream.outputs.sha || (contains(github.event.head_commit.message, '[publish-personal-merged]') && '8a4f613238c5f89594ee5563c90ed89ab042530b' || (contains(github.event.head_commit.message, '[publish-pr1149]') && '76c6d1f95f025b7393bbd3a0d8d32a1bbcc58f28' || (inputs.source_ref || '3c8a22a581eeb531b58150f37e20690feda308fe'))) }}
+        run: |
+          set -euo pipefail
+          # 作業ツリーを作らず、ファイルの中身も取得しない。
+          git init --quiet --bare .
+          git fetch --quiet --no-tags --filter=blob:none "https://github.com/$REPOSITORY.git" "$REF"
+          sha=$(git rev-parse FETCH_HEAD)
+          git update-ref --no-deref HEAD "$sha"
+          git fetch --quiet --no-tags --filter=blob:none "https://github.com/$GITHUB_REPOSITORY.git" 'refs/tags/android-*:refs/tags/android-*'
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - name: Android の配布版番号を決める
         id: version
         if: steps.upstream.outputs.publish != 'false'
@@ -90,7 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           # フォークにも v* タグがあり得るので、本家のタグだけを別の参照名に取得する。
-          git fetch --quiet --no-tags https://github.com/yksr-melt/Meltype.git 'refs/tags/v*:refs/upstream-tags/v*'
+          git fetch --quiet --no-tags --filter=blob:none https://github.com/yksr-melt/Meltype.git 'refs/tags/v*:refs/upstream-tags/v*'
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
           python3 - <<'PYTHON'
           import json, os, pathlib, re, subprocess
@@ -280,10 +286,10 @@ jobs:
               sys.exit(3)
           print("Signing password and alias: VERIFIED")
           PY
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           packages: 'build-tools;36.0.0'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: Meltype-Android-unsigned
           path: ${{ runner.temp }}/unsigned
@@ -310,27 +316,94 @@ jobs:
               sys.exit("::error::APK already has a JAR signature")
           PY
           "$bt/aapt" dump badging "$apk" | grep -F "package: name='app.meltype.keyboard' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
-      - name: 公開済みの APK より versionCode が大きいか確かめる
+      - name: 公開済みのすべての APK より versionCode が大きいか確かめる
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
-          bt="$ANDROID_HOME/build-tools/36.0.0"
-          mkdir -p "$RUNNER_TEMP/published"
-          # 新しい順に 3 件の公開済み APK の versionCode を読む。
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
-            jq -r '[.[][] | select(.draft | not) | select(any(.assets[]?; .name | endswith(".apk")))] | sort_by(.created_at) | reverse | .[:3][] | .tag_name' |
-            while read -r tag; do
-              gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir "$RUNNER_TEMP/published/$tag"
-            done
-          floor=0
-          for apk in "$RUNNER_TEMP"/published/*/*.apk; do
-            test -f "$apk" || continue
-            code=$("$bt/aapt" dump badging "$apk" | sed -n "s/^package: .* versionCode='\([0-9]*\)'.*/\1/p")
-            echo "$apk: $code"
-            if (( code > floor )); then floor=$code; fi
-          done
+          # 各 APK の AndroidManifest.xml だけを範囲指定で取得して versionCode を読む。
+          floor=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | python3 -I -c "$(cat <<'PY'
+          import json, struct, sys, urllib.request, zlib
+
+          def fetch(url, start, end):
+              req = urllib.request.Request(url, headers={"Range": f"bytes={start}-{end}"})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  if r.status != 206:
+                      raise SystemExit(f"Range not supported: {url}")
+                  return r.read()
+
+          def version_code(url, size):
+              tail_len = min(size, 1 << 16)
+              tail = fetch(url, size - tail_len, size - 1)
+              e = tail.rfind(b"PK\x05\x06")
+              cd_size, cd_off = struct.unpack("<II", tail[e + 12:e + 20])
+              cd = fetch(url, cd_off, cd_off + cd_size - 1)
+              i = 0
+              while i < len(cd):
+                  method, csize, usize, nlen, xlen, clen = (struct.unpack("<H", cd[i + 10:i + 12])[0],
+                      *struct.unpack("<II", cd[i + 20:i + 28]), *struct.unpack("<HHH", cd[i + 28:i + 34]))
+                  off = struct.unpack("<I", cd[i + 42:i + 46])[0]
+                  name = cd[i + 46:i + 46 + nlen]
+                  i += 46 + nlen + xlen + clen
+                  if name == b"AndroidManifest.xml":
+                      break
+              else:
+                  raise SystemExit(f"No manifest: {url}")
+              head = fetch(url, off, off + 29)
+              lnlen, lxlen = struct.unpack("<HH", head[26:30])
+              raw = fetch(url, off + 30 + lnlen + lxlen, off + 30 + lnlen + lxlen + csize - 1)
+              data = zlib.decompress(raw, -15) if method == 8 else raw
+              return axml_version_code(data)
+
+          def axml_version_code(d):
+              strings, resmap = [], []
+              pos = 8
+              while pos < len(d):
+                  ctype, hsize, csize = struct.unpack("<HHI", d[pos:pos + 8])
+                  if ctype == 0x0001:
+                      count, _, flags, sstart = struct.unpack("<IIII", d[pos + 8:pos + 24])
+                      offs = struct.unpack(f"<{count}I", d[pos + hsize:pos + hsize + 4 * count])
+                      base = pos + sstart
+                      for o in offs:
+                          p = base + o
+                          if flags & 0x100:
+                              n = d[p + 1]; p += 2
+                              if n & 0x80: n = ((n & 0x7f) << 8) | d[p]; p += 1
+                              strings.append(d[p:p + n].decode("utf-8", "replace"))
+                          else:
+                              n = struct.unpack("<H", d[p:p + 2])[0]; p += 2
+                              strings.append(d[p:p + 2 * n].decode("utf-16le", "replace"))
+                  elif ctype == 0x0180:
+                      resmap = list(struct.unpack(f"<{(csize - 8) // 4}I", d[pos + 8:pos + csize]))
+                  elif ctype == 0x0102:
+                      name = strings[struct.unpack("<I", d[pos + 20:pos + 24])[0]]
+                      if name == "manifest":
+                          astart, asize, acount = struct.unpack("<HHH", d[pos + 24:pos + 30])
+                          a = pos + 16 + astart
+                          for k in range(acount):
+                              _, nidx, _, _, dtype, val = struct.unpack("<IIIHxBI", d[a + k * asize:a + k * asize + 20])
+                              if (nidx < len(resmap) and resmap[nidx] == 0x0101021B) or strings[nidx] == "versionCode":
+                                  return val
+                          raise SystemExit("No versionCode")
+                  pos += csize
+              raise SystemExit("No manifest element")
+
+          releases = json.load(sys.stdin)
+          best = 0
+          for page in releases:
+              for rel in page:
+                  if rel["draft"]:
+                      continue
+                  for asset in rel.get("assets", []):
+                      if asset["name"].endswith(".apk"):
+                          code = version_code(asset["browser_download_url"], asset["size"])
+                          print(f"{rel['tag_name']} {asset['name']}: {code}", file=sys.stderr)
+                          best = max(best, code)
+          print(best)
+          PY
+          )")
+          echo "公開済みの最大の versionCode: $floor"
           if (( VERSION_NUMBER <= floor )); then
             echo "::error::versionCode $VERSION_NUMBER は公開済みの $floor 以下です。"
             exit 1
@@ -383,7 +456,7 @@ jobs:
           sha256sum android/build/distribution/Meltype.apk > android/build/distribution/Meltype.sha256
           echo "$SOURCE_SHA" > android/build/distribution/source-commit.txt
       - name: Upload signed APK as build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Meltype-Android-signed
           path: android/build/distribution/
@@ -392,11 +465,10 @@ jobs:
         if: needs.prepare.outputs.upstream_sha != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: android-v${{ needs.prepare.outputs.name }}
         run: |
           set -euo pipefail
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
-            jq -r --arg tag "$TAG" '.[][] | select(.draft and .tag_name == $tag and (.name // "" | endswith(" (upstream main)"))) | .id' |
+            jq -r '.[][] | select(.draft and (.name // "" | endswith(" (upstream main)"))) | .id' |
             while read -r id; do
               echo "下書き $id を消します。"
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
@@ -447,3 +519,15 @@ jobs:
             printf '\n<!-- meltype-version-code: %s -->\n' "$VERSION_NUMBER" >> android/build/distribution/RELEASE-NOTES.md
             gh release create "$tag" android/build/distribution/Meltype.apk#Meltype.apk android/build/distribution/Meltype.sha256#Meltype.sha256 "${extra[@]}" --repo "$GITHUB_REPOSITORY" --target "$target" --title "$title" --notes-file android/build/distribution/RELEASE-NOTES.md --prerelease
           fi
+      - name: 公開に失敗したときに本家 main の版の下書きを消す
+        if: (failure() || cancelled()) && needs.prepare.outputs.upstream_sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -r '.[][] | select(.draft and (.name // "" | endswith(" (upstream main)"))) | .id' |
+            while read -r id; do
+              echo "下書き $id を消します。"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+            done
