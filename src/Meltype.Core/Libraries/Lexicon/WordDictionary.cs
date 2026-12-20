@@ -67,6 +67,12 @@ internal static class WordDictionary
     /// </summary>
     public static ImmutableArray<string> EngineFixNames { get; } = ["cheap-zenzai-clone.txt", "zenzai-guesses-wrong.txt"];
 
+    /// <summary>絵文字・顔文字の辞書 (dictionaries/special/ のファイル)。候補の一覧で語の辞書の候補の後ろに並べる (CandidateDictionary)。手で書いた emoji.txt を先に並べる。</summary>
+    public static ImmutableArray<string> EmojiNames { get; } = ["emoji.txt", "emoji-cldr.txt"];
+
+    /// <summary>dictionaries/special/ のうち、この形式で書いた辞書。</summary>
+    public static IEnumerable<string> SpecialNames => EngineFixNames.Concat(EmojiNames);
+
     /// <summary>
     /// 組み込みの辞書 name (folder は <see cref="DictionarySource.Words"/> か <see cref="DictionarySource.Special"/>) の語 (行の順)。
     /// 読む側はそれぞれの索引を作るので、語の一覧は持ち続けず、呼ぶたびに読む (語の辞書は 6 万語あり、持ち続けると常駐のメモリが 20 MB ほど増える)。
