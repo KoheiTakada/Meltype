@@ -56,6 +56,8 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 
 例外として、`domain-works2-vrchat.txt` は BOOTH の対応商品でアバターの名称を照合して独自に作成した辞書です (GPL-3.0-or-later)。画像・商品説明・モデルは含みません。
 
+`voice-synthesis.txt` のボカロP・ボカロ曲の節も、冒頭に示した Wikipedia の記事 (CC BY-SA 4.0) の投稿者によるデータから名前・曲名と読みを取り出し、並べ替えたものです。CC BY-SA 4.0 は GPLv3 と互換なので、GPL-3.0-or-later の語の辞書に含めています。
+
 ### 英訳の候補 (dictionaries/special/translations.txt)
 
 [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) (Japanese-Multilingual Dictionary) の英語版から、よく使う語 (ichi1・news1・spec1・spec2・gai1 の印が付いた語) の書き方・品詞・英訳の一部を `tools/make-translations.ts` で取り出して作りました。
@@ -79,6 +81,10 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 ### 英字で書く語の候補 (dictionaries/words/loanwords.txt)
 
 リナックス → Linux のように、カタカナで打った語の候補に英字の書き方を出すのに使います。JMdict の英字で書く語 (Ｌｉｎｕｘ、ＧＨＱ) の書き方とカタカナの読みを `tools/make-loanwords.ts` で取り出して作りました。著作権・ライセンスは英訳の候補と同じ (EDRDG、CC BY-SA 4.0) で、この派生データも CC BY-SA 4.0 です。
+
+### 略語と正式名の辞書 (dictionaries/words/abbreviations.txt)
+
+NATO(北大西洋条約機構) のように、英字の略語と日本語の正式名を括弧で添えた候補を出すのに使います。JMdict の英字の略語の見出し (ＮＡＴＯ) と、その略語を英訳に持つ正式名の見出し (北大西洋条約機構) の書き方と読みを `tools/make-abbreviations.ts` で取り出して作りました。著作権・ライセンスは英訳の候補と同じ (EDRDG、CC BY-SA 4.0) で、この派生データも CC BY-SA 4.0 です。
 
 ### 英単語のカタカナ表記 (dictionaries/special/katakana-spellings.txt)
 
