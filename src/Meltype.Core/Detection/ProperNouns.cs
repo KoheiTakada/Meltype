@@ -7,7 +7,7 @@ using Meltype.Libraries.Lexicon;
 namespace Meltype.Detection;
 
 /// <summary>
-/// 英語の固有名詞 (語の辞書の CLASS PROPER_NOUN で SPELLING のある語と、dictionaries/tables/propernouns-even-if-romaji.txt)。小文字で引き、正しい大文字小文字の形 (GitHub, iPhone) を返す。
+/// 英語の固有名詞 (語の辞書の CLASS PROPER_NOUN で SPELLING のある語と、dictionaries/special/propernouns-even-if-romaji.txt)。小文字で引き、正しい大文字小文字の形 (GitHub, iPhone) を返す。
 /// ローマ字としても読めてしまう固有名詞 (amazon, adobe) を英語として扱うのに使う。
 /// </summary>
 internal sealed class ProperNouns

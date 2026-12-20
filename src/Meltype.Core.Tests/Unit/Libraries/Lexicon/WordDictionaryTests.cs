@@ -7,10 +7,10 @@ namespace Meltype.Tests;
 
 public static class WordDictionaryTests
 {
-    // 語の辞書 (dictionaries/words/) と dictionaries/special/ の辞書。dictionaries/special/ の辞書も語の辞書の形式で書く
+    // 語の辞書 (dictionaries/words/) と、dictionaries/special/ のうち語の辞書の形式で書いた辞書
     private static IEnumerable<(string Name, IReadOnlyList<Word> Words)> Embedded() =>
         WordDictionary.EmbeddedNames.Select(name => (name, WordDictionary.ReadEmbedded(name)))
-            .Concat(DictionarySource.EmbeddedNames(DictionarySource.Special).Select(name => ($"special/{name}", WordDictionary.ReadEmbedded(name, DictionarySource.Special))));
+            .Concat(WordDictionary.SpecialNames.Select(name => ($"special/{name}", WordDictionary.ReadEmbedded(name, DictionarySource.Special))));
 
     [Fact]
     public static void EmbeddedDictionaries_AgreeOnTheSameWord()
