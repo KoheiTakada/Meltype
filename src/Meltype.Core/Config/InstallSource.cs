@@ -51,14 +51,17 @@ public static class InstallSources
         return InstallSource.Other;
     }
 
+    /// <summary>パッケージのデータベースでは、リポジトリから入れたかファイルから入れたかを見分けられない。ファイルから入れたときは、コマンドで更新されない。</summary>
+    private const string FromFile = "リポジトリを登録せずにファイルから入れたときは、リリースのページから新しいファイルを入れ直してください。";
+
     /// <summary>入れ方の更新のコマンドと、その後にすること (無ければ null)。Other は null (リリースのページを案内する)。</summary>
     public static UpdateGuide? Guide(InstallSource source) => source switch
     {
         InstallSource.Other => null,
         InstallSource.Homebrew => new("brew upgrade --cask meltype", null),
-        InstallSource.Apt => new("sudo apt update && sudo apt upgrade", null),
-        InstallSource.Dnf => new("sudo dnf upgrade", null),
-        InstallSource.Pacman => new("sudo pacman -Syu", null),
+        InstallSource.Apt => new("sudo apt update && sudo apt upgrade", FromFile),
+        InstallSource.Dnf => new("sudo dnf upgrade", FromFile),
+        InstallSource.Pacman => new("sudo pacman -Syu", FromFile),
         InstallSource.Flatpak => new("flatpak update", null),
         InstallSource.Nix => new("nix flake update meltype", "flake.nix のあるフォルダーで実行し、NixOS (home-manager) の設定を作り直してください。"),
         _ => throw new ArgumentOutOfRangeException(nameof(source), source, null),

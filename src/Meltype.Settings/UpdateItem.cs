@@ -80,7 +80,7 @@ internal static class UpdateItem
         {
             release = await ReleaseCheck.FindNewerAsync(current, prerelease);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidDataException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or InvalidDataException)
         {
             Pages.Show(message, $"更新を確認できませんでした: {ex.Message}", error: true);
             return;

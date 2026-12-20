@@ -37,6 +37,9 @@ public sealed class WindowsUpdate(string directory, string currentVersion)
     private string LockFile => Path.Combine(directory, "update.lock");
     public string InstallLog => Path.Combine(directory, "install.log");
 
+    /// <summary>インストーラーのダウンロードを打ち切るまでの時間 (インストーラーは数十 MB で、遅い回線でも数分で終わる)。</summary>
+    public TimeSpan DownloadTimeout { get; init; } = TimeSpan.FromMinutes(15);
+
     /// <summary>
     /// ダウンロード済みで、今より新しい版とそのインストーラー (無ければ null)。
     /// allowPrerelease は設定 Settings.UpdatePrerelease。OFF なら、ON の間にダウンロードしておいたプレリリース版は使わない。
@@ -64,11 +67,11 @@ public sealed class WindowsUpdate(string directory, string currentVersion)
     /// </summary>
     public async Task<UpdateResult> DownloadAsync(bool prerelease, bool wait, HttpClient? client = null, CancellationToken cancel = default)
     {
-        Directory.CreateDirectory(directory);
-        using var held = await Lock(wait, cancel).ConfigureAwait(false);
-        if (held is null) return new UpdateResult.Busy();
         try
         {
+            Directory.CreateDirectory(directory);
+            using var held = await Lock(wait, cancel).ConfigureAwait(false);
+            if (held is null) return new UpdateResult.Busy();
             if (await ReleaseCheck.FindNewerAsync(currentVersion, prerelease, client, cancel).ConfigureAwait(false) is not { } release) return new UpdateResult.UpToDate();
             if (release.WindowsSetup is not { } url) return new UpdateResult.Failed($"リリース {release.Version} にインストーラーがありません。");
             var setup = Path.Combine(directory, $"Meltype-{release.Version}-setup.exe");
@@ -76,11 +79,14 @@ public sealed class WindowsUpdate(string directory, string currentVersion)
             if (File.Exists(ReadyFile) && File.ReadAllText(ReadyFile).Trim() == ready && File.Exists(setup)) return new UpdateResult.Ready(release.Version);
 
             var download = setup + ".download";
-            using (var response = await (client ?? ReleaseCheck.Client).GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false))
+            // 途中で通信が止まっても (ダウンロード中にスリープした)、update.lock を持ったまま待ち続けないように打ち切る
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel))
             {
+                timeout.CancelAfter(DownloadTimeout);
+                using var response = await (client ?? ReleaseCheck.Client).GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
                 await using var file = File.Create(download);
-                await response.Content.CopyToAsync(file, cancel).ConfigureAwait(false);
+                await response.Content.CopyToAsync(file, timeout.Token).ConfigureAwait(false);
             }
             File.Move(download, setup, overwrite: true);
             // 前の版のインストーラーと、1.6.0 以前の Meltype が展開した zip を片付ける
@@ -101,7 +107,7 @@ public sealed class WindowsUpdate(string directory, string currentVersion)
             Log.Info($"Meltype {release.Version} をダウンロードしました。");
             return new UpdateResult.Ready(release.Version);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidDataException || DataFile.IsFileError(ex))
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or InvalidDataException || DataFile.IsFileError(ex))
         {
             Log.Warn($"更新を確認できませんでした: {ex.Message}");
             return new UpdateResult.Failed(ex.Message);

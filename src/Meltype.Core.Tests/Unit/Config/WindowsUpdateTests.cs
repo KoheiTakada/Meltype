@@ -75,6 +75,20 @@ public static class WindowsUpdateTests
     }
 
     [Fact]
+    public static async Task Download_GivesUpWhenTheDownloadStalls()
+    {
+        // ダウンロードの途中で通信が止まっても、update.lock を持ったまま待ち続けない (次の確認が Busy のままにならない)
+        using var directory = new TempDirectory();
+        var update = new WindowsUpdate(directory.Path, "1.8.0") { DownloadTimeout = TimeSpan.FromMilliseconds(200) };
+        var github = new FakeGitHub(new Release("v1.9.0", Assets: ["Meltype-1.9.0-setup.exe"])) { StallDownloads = true };
+        Assert.IsType<UpdateResult.Failed>(await Download(update, github));
+        Assert.Null(update.Staged(allowPrerelease: false));
+
+        github.StallDownloads = false;
+        Assert.Equal(new UpdateResult.Ready("1.9.0"), await Download(update, github, wait: false));
+    }
+
+    [Fact]
     public static void ApplyStagedAtStartup_DoesNotRetryAFailedVersion()
     {
         // 前回の更新で同じ版のまま起動した (インストーラーが失敗した・Meltype IME の更新の UAC を断った) ら、繰り返さずに知らせる

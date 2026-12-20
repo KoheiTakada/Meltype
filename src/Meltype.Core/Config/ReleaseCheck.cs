@@ -16,21 +16,22 @@ public static partial class ReleaseCheck
     /// <summary>新しい版を見に行く GitHub のリポジトリ (公開されている必要がある)。</summary>
     public const string Repository = "meltype/Meltype";
 
-    /// <summary>リリースの一覧を読むのを待つ時間。インストーラーのダウンロードは数分かかるので、HttpClient の Timeout はそちらに合わせる。</summary>
+    /// <summary>リリースの一覧を読むのを待つ時間。</summary>
     private static readonly TimeSpan ApiTimeout = TimeSpan.FromSeconds(30);
 
     internal static readonly HttpClient Client = CreateClient();
 
     private static HttpClient CreateClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        // 上限は呼ぶ側が CancelAfter で付ける (HttpClient.Timeout は ResponseHeadersRead のとき本文を読む間に効かない)
+        var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Meltype-Updater", "1"));
         return client;
     }
 
     /// <summary>
     /// current より新しい版のリリース (無ければ null)。prerelease なら、プレリリース版 (1.3.1-pre.4) も含めて一番新しい版を見る。
-    /// 通信できない・GitHub が答えない・答えを読めないときは例外 (HttpRequestException・TaskCanceledException・JsonException・InvalidDataException) にする。
+    /// 通信できない・GitHub が答えない・答えを読めないときは例外 (HttpRequestException・OperationCanceledException・JsonException・InvalidDataException) にする。
     /// </summary>
     public static async Task<Release?> FindNewerAsync(string current, bool prerelease, HttpClient? client = null, CancellationToken cancel = default)
     {
