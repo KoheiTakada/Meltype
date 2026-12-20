@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// JMdict (EDRDG、CC BY-SA 4.0) から、英字の略語と日本語の正式名を括弧で添えた語の辞書 dictionaries/words/abbreviations.txt を作る
-// (なとー → NATO(北大西洋条約機構)、きたたいせいようじょうやくきこう → 北大西洋条約機構(NATO) の候補)。
+// JMdict (EDRDG、CC BY-SA 4.0) から、英字の略語に日本語の正式名を括弧で添えた語の辞書 dictionaries/words/abbreviations.txt を作る
+// (なとー → NATO(北大西洋条約機構) の候補)。正式名の読みに略語を添える向き (北大西洋条約機構(NATO)) は出さない。
+// 正式名はふつうの語として打つことが多く、略語を添えて書く場面は少ない。
 //   node tools/make-abbreviations.ts JMdict_e.xml
 // 日本語の辞書が載せている略語と正式名だけにするため、略語も正式名も JMdict の見出しから取る。
 // 組にするのは、次をすべて満たすもの。
@@ -38,8 +39,6 @@ interface Entry {
   senses: number;
   /** 略語の印 (&abbr;) があるか */
   abbreviated: boolean;
-  /** よく使う語の印 (ke_pri・re_pri。ichi1・news1 など) があるか */
-  common: boolean;
 }
 const entries: Entry[] = [];
 for (const [, body] of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
@@ -65,7 +64,6 @@ for (const [, body] of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
     noun: /<pos>&n(-pr)?;<\/pos>/.test(body!),
     senses: (body!.match(/<sense>/g) ?? []).length,
     abbreviated: body!.includes("<misc>&abbr;</misc>"),
-    common: /<(ke|re)_pri>/.test(body!),
   });
 }
 
@@ -111,8 +109,8 @@ for (const entry of entries.filter((e) => e.noun))
     abbreviations.set(surface, a);
   }
 
-// [略語, 正式名, 正式名の読み, 正式名がよく使う語なら "common"]。正式名は、見出しの最初の表記で、漢字かカタカナを含み英字を含まないもの
-type Pair = [string, string, string, string];
+// [略語, 正式名]。正式名は、見出しの最初の表記で、漢字かカタカナを含み英字を含まないもの
+type Pair = [string, string];
 const pairs: Pair[] = [];
 for (const entry of entries) {
   const name = entry.surfaces[0];
@@ -124,13 +122,11 @@ for (const entry of entries) {
     !/[\p{Script=Han}\p{Script=Katakana}]/u.test(name)
   )
     continue;
-  const reading = entry.readings(name)[0];
-  if (!reading) continue;
   const names = fullNames(entry);
   for (const abbreviation of new Set(entry.glosses.filter(isAbbreviation))) {
     const a = abbreviations.get(abbreviation);
     if (a && names.some((n) => a.names.has(n) && isInitialism(abbreviation, n)))
-      pairs.push([abbreviation, name, reading, entry.common ? "common" : ""]);
+      pairs.push([abbreviation, name]);
   }
 }
 
@@ -140,15 +136,9 @@ const sorted = [...new Set(pairs.map((p) => p.join("\t")))]
   .map((s) => s.split("\t") as Pair);
 // 略語の見出しに語義が 2 つ以上ある略語 (BS: 放送衛星・衛星放送、COD: 代金引換・化学的酸素要求量) は、
 // 日本語でどの意味の略語か決められないので、どちらの向きも出さない。
-// 1 つの略語に正式名が 2 つ以上ある向き (ADHD: 注意欠如多動症・注意欠陥多動性障害) と、
-// 1 つの正式名に略語が 2 つ以上ある向き (性病: STD・VD) も、どれを添えるか決められないので出さない
-const tally = (keys: string[]) => {
-  const counts = new Map<string, number>();
-  for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1);
-  return counts;
-};
-const namesOf = tally(sorted.map(([a]) => a));
-const abbreviationsOf = tally(sorted.map(([, n]) => n));
+// 1 つの略語に正式名が 2 つ以上ある略語 (ADHD: 注意欠如多動症・注意欠陥多動性障害) も、どれを添えるか決められないので出さない
+const namesOf = new Map<string, number>();
+for (const [a] of sorted) namesOf.set(a, (namesOf.get(a) ?? 0) + 1);
 
 // 読みは、変換で打てるひらがな (と ー) だけのもの。
 // 読みは SHORTENED (ライブ変換で出さず、Space の候補の後ろにだけ出す。Mozc に渡さない) と RARE (日英の判定で重い語にし、読みで文節をまとめない) にする。
@@ -157,23 +147,18 @@ const typeable = /^[ぁ-ゖー]+$/;
 const line = (surface: string, readings: string[]) =>
   `${surface}\tCLASS PROPER_NOUN\t${readings.map((reading) => `READING ${reading} RARE SHORTENED`).join("\t")}`;
 const words: string[] = [];
-// 正式名に略語を添える向きは、正式名がよく使う語 (広報(PR)・人事(HR)) なら出さない。
-// 括弧を添えた形は Space の候補の 2 番目に出るので、ふつうの語として打つ人に Mozc の 2 番目の候補 (公報) より前に出てしまう
-for (const [abbreviation, name, reading, common] of sorted) {
+for (const [abbreviation, name] of sorted) {
   const a = abbreviations.get(abbreviation)!;
-  if (a.senses !== 1) continue;
+  if (a.senses !== 1 || namesOf.get(abbreviation) !== 1) continue;
   const short = [...a.readings].filter((r) => typeable.test(r));
-  if (namesOf.get(abbreviation) === 1 && short.length > 0)
-    words.push(line(`${abbreviation}(${name})`, short));
-  if (!common && abbreviationsOf.get(name) === 1 && typeable.test(reading))
-    words.push(line(`${name}(${abbreviation})`, [reading]));
+  if (short.length > 0) words.push(line(`${abbreviation}(${name})`, short));
 }
 if (!words.includes(line("NATO(北大西洋条約機構)", ["なとー"])))
   throw new Error("NATO(北大西洋条約機構) がありません");
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const lines = [
-  "# Meltype 語の辞書: 英字の略語と正式名 (略語に正式名を、正式名に略語を括弧で添えた語)",
+  "# Meltype 語の辞書: 英字の略語と正式名 (略語に正式名を括弧で添えた語)",
   "# JMdict (Electronic Dictionary Research and Development Group) の英字の略語の見出しと、それを英訳に持つ正式名の見出しから tools/make-abbreviations.ts で作成。",
   "# JMdict は Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0) で公開されている: https://www.edrdg.org/edrdg/licence.html",
   ...words,
