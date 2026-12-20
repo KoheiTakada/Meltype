@@ -289,9 +289,9 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         private void CountJapaneseLinks(LatticeNode from, LatticeState state, LatticeEdge edge, Span<int> counts)
         {
             // 子音を重ねて打った っ は、前後をかなに挟まれているときだけ軽い (excelとっpt・cwっで にしない。ltu・xtu で打った っ と、Goって の って は除く)
-            // 大きい あ行の頭は、母音 1 音だけ残る (get|う) か、英語が english.txt の語でない (tow|いる) ときだけ切り間違いとして数える。
+            // 大きい あ行の頭は、母音 1 音だけ残る (get|う) か、英語が知っている英単語 (DictionarySource.LoadEnglish) と固有名詞の語でない (tow|いる) ときだけ切り間違いとして数える。
             // 母音から読み直した日本語は語になりやすい (いる・いきかえった) ので、語かどうかでは切り間違いと区別できない。
-            // english.txt の語 (bot・log) は日本語の文の中で打つので、後ろに あ行の語 (bot|いきかえった) が続いてよい
+            // 知っている英単語 (bot・log) は日本語の文の中で打つので、後ろに あ行の語 (bot|いきかえった) が続いてよい
             if (state.PreviousEnglish && edge.Start > 0 && char.IsAsciiLetterLower(text[edge.Start - 1]) && edge.Kana is [var head, ..] &&
                 ("ぁぃぅぇぉ".Contains(head) || "あいうえお".Contains(head) && !"aeiou".Contains(text[edge.Start - 1]) &&
                  (edge.Kana.Length == 1 || !IsDictionaryEnglish(from.Edge)))) counts[(int)LinkFeature.VowelAfterEnglish]++;
