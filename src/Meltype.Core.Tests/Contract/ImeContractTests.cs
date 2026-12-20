@@ -182,6 +182,7 @@ public static class ImeContractTests
 
     /// <summary>入力欄にフォーカスが入った (caret の出来事に付ける)。</summary>
     private const string Entered = ",\"caret\":{\"moved\":true,\"passedKey\":0,\"focusEntered\":true}";
+    private const string LeftField = ",\"caret\":{\"moved\":true,\"passedKey\":0,\"focusLeft\":true}";
 
     private static bool Consumed(JsonElement output) => output.GetProperty("result").GetProperty("consumed").GetBoolean();
 
@@ -778,10 +779,13 @@ public static class ImeContractTests
         Assert.Equal("か", front.Composition["t1"], front.Trace);
         front.Key('\n');
         Assert.Equal("か", front.Document, front.Trace);
-        front.Traits.Remove("ImeContext");
-        Assert.True(!Japanese(front.Event("CaretMoved", extra: Entered)), "チャット欄を閉じたら英数\n" + front.Trace);
-        front.Traits.Add("ImeContext");
+        // 閉じたときは、入力欄の無い出来事だけが届く
+        front.Event("CaretMoved", extra: LeftField, omitField: true);
         Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "もう一度開いても日本語\n" + front.Trace);
+        front.Key(ToggleShortcut.Hankaku);
+        Assert.False(front.Open, "チャット欄で英数に切り替えられる\n" + front.Trace);
+        front.Event("CaretMoved", extra: LeftField, omitField: true);
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "英数に切り替えて閉じても、開き直したら日本語\n" + front.Trace);
     }
 
     [Fact]

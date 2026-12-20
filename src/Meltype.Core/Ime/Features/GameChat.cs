@@ -23,8 +23,9 @@ internal sealed class GameChat : SessionMiddleware<GameChat.State, SessionCore>
         var game = ImeFields.IsGame(core.State.Field);
         var chat = ImeFields.IsGameChat(core.State.Field);
         if (game && !state.Game) CompositionController.SetDirect(core.State.Composition, true);
-        // Meltype IME は、チャット欄が閉じている間はキーも出来事も届かないので、ゲームの外から入ったようにも見える
-        else if (chat && !state.Chat) CompositionController.SetDirect(core.State.Composition, false);
+        // Meltype IME は、チャット欄が閉じている間はキーも出来事も届かないので、ゲームの外から入ったようにも見える。
+        // 閉じたときも入力欄の無い出来事しか送らず、前の出来事がチャット欄のまま残るので、チャット欄に入るたびにも日本語にする
+        else if (chat && (!state.Chat || ImeFields.AnnouncesFocus(turn.Event))) CompositionController.SetDirect(core.State.Composition, false);
         var composing = core.IsComposing;
         var output = next(turn);
         // ゲーム (Minecraft 26.2 までの GLFW など) はチャットを閉じたことを知らせてこないので、日本語のままだと閉じたあとの移動のキー (WASD) が変換中の文字になる。
