@@ -245,7 +245,7 @@ Meltype キーボードが、ゲームでチャット欄が開いている間だ
 <a name="ゲームの判定"></a>
 
 ゲームかは、Windows のフロントが、実行ファイルの場所 (Steam などのゲームのフォルダー) とウィンドウのクラス (ゲームエンジン) から推測する (`ForegroundTracker.LooksLikeGame`・`IsGameWindowClass`)。設定では変えない。
-Linux では、Core が X の前面のウィンドウ (`_NET_ACTIVE_WINDOW`) の WM_CLASS が `steam_app_` で始まればゲームとする (`LinuxGameWindow`)。実測 (2026-12-20、GNOME Shell 50・Proton Experimental): Proton のゲームのウィンドウは WM_CLASS が `steam_app_<appid>` で、ゲームのプロセスには `XMODIFIERS=@im=ibus` があった。Wayland のウィンドウ (gnome-calculator) が前面のとき、`_NET_ACTIVE_WINDOW` は mutter の WM_CLASS の無い 1x1 のウィンドウになる。Linux のネイティブのゲームと Wayland のゲームは判定しない。1.8.0-pre.3 までは、設定「全画面アプリでは無効」(既定 ON) が全画面のゲーム (Warframe など) で Meltype を止める。この設定は main で削除された (#1032)。
+Linux では、Core が X の前面のウィンドウ (`_NET_ACTIVE_WINDOW`) の WM_CLASS が `steam_app_` で始まればゲームとする (`LinuxGameWindow`)。実測 (2026-12-20、GNOME Shell 50・Proton Experimental): Proton のゲームのウィンドウは WM_CLASS が `steam_app_<appid>` で、ゲームのプロセスには `XMODIFIERS=@im=ibus` があった。Wayland のウィンドウ (gnome-calculator) が前面のとき、`_NET_ACTIVE_WINDOW` は mutter の WM_CLASS の無い 1x1 のウィンドウになる。Linux のネイティブのゲームと Wayland のゲームは判定しない。Core は最初の出来事で X につなぎ、つないだままにするので、Xwayland を必要になったときに起動する compositor では、IME が Xwayland を起動する。X との接続が切れたら (Xwayland が終わったら)、次の出来事でつなぎ直す。つなげなかったら、IME を起動し直すまで判定しない。1.8.0-pre.3 までは、設定「全画面アプリでは無効」(既定 ON) が全画面のゲーム (Warframe など) で Meltype を止める。この設定は main で削除された (#1032)。
 
 結び付いたことを送るのは Windows の Meltype キーボードだけで、Windows の Meltype IME・Linux・macOS のフロントエンドは送らない。
 

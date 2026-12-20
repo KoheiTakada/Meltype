@@ -19,7 +19,7 @@ public static unsafe class LinuxGameWindow
     private static volatile bool s_foreground;
     private static int s_started;
 
-    /// <summary>前面のウィンドウがゲームなら、入力欄に ImeTrait.Game を付ける。初めて呼ばれたときに見張りを始める。</summary>
+    /// <summary>前面のウィンドウがゲームなら、入力欄に ImeTrait.Game を付ける。初めて呼ばれたときと、X との接続が切れた後に見張りを始める。</summary>
     public static ImeField WithFacts(ImeField field)
     {
         if (Interlocked.Exchange(ref s_started, 1) == 0 && Environment.GetEnvironmentVariable("DISPLAY") is { Length: > 0 })
@@ -51,8 +51,11 @@ public static unsafe class LinuxGameWindow
             {
                 if ((e[0] & 0x7F) == XcbPropertyNotify && *(uint*)(e + 8) == activeWindow) Update(connection, root, activeWindow);
             }
-            Diagnostics.Log.Info("X との接続が切れたので、Proton のゲームの判定をやめます");
+            xcb_disconnect(connection);
             s_foreground = false;
+            // Xwayland は compositor が起動し直すことがあるので、次の出来事でつなぎ直す。つなげなかったときは始め直さない (出来事のたびにスレッドを作らない)
+            Diagnostics.Log.Info("X との接続が切れたので、次の出来事でつなぎ直します");
+            Volatile.Write(ref s_started, 0);
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
