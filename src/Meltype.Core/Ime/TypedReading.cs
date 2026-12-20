@@ -6,7 +6,7 @@ using Meltype.Detection;
 namespace Meltype.Ime;
 
 /// <summary>
-/// 設定アプリのユーザー辞書の登録で打った読みを、ひらがなにする。読みはローマ字で打ってもよい (kigoutou → きごうとう)。
+/// 設定アプリのユーザー辞書の登録で打った読みを、登録する読みにする。ローマ字はひらがなにし (kigoutou → きごうとう)、全体がかなにならない読みは半角のまま残す (ast・;ty)。
 /// ユーザーのローマ字の表 (dataDirectory/dictionaries/romaji.txt) も使う。
 /// </summary>
 public sealed class TypedReading(string dataDirectory)
