@@ -207,18 +207,53 @@ internal static class WordDictionary
     /// <summary>
     /// native/mozc/make-meltype-dictionary.py が Mozc のデータ (mozc.data) に入れる読みか (words_for_mozc と同じ条件)。
     /// 入れるのは、活用しない日本語の語の読み。英字の語・VARIANT と SHORTENED と MISSPELLED の読み・記号は、
-    /// かなで打っても最初の候補にしないので入れない。
+    /// かなで打っても最初の候補にしないので入れない。英字とかなが混ざる読み (<see cref="IsLetterKana"/>) は、英字の語も入れる。
     /// </summary>
     internal static bool ReachesMozcData(WordClass wordClass, ReadOnlySpan<char> surface, bool variant, ReadOnlySpan<char> reading, bool shortened, bool misspelled) =>
         wordClass is WordClass.Noun or WordClass.ProperNoun or WordClass.SuruNoun or WordClass.Number or WordClass.Interjection &&
-        !variant && !surface.ContainsAny(AsciiLetters) && !shortened && !misspelled &&
-        !reading.IsEmpty && !reading.ContainsAnyExcept(MozcHiragana);
+        !variant && !shortened && !misspelled && !reading.IsEmpty &&
+        (IsLetterKana(reading) || !surface.ContainsAny(AsciiLetters) && !reading.ContainsAnyExcept(MozcHiragana));
+
+    /// <summary>
+    /// 英字とかなが混ざる読み (IgGそがいやく・みとうjr・iphone15けーす)。ASCII の部分は打った文字と照らす (Detection の ReadingLattice)。
+    /// 読みのとおりの大文字・小文字か、英字をすべて小文字で打てば当たる (IgGsogaiyaku・iggsogaiyaku。IGGsogaiyaku は当たらない)。
+    /// </summary>
+    internal static bool IsLetterKana(ReadOnlySpan<char> reading) =>
+        reading.ContainsAny(AsciiLetters) && reading.ContainsAny(Hiragana) && !reading.ContainsAnyExcept(MozcHiraganaOrAscii);
+
+    /// <summary>
+    /// Mozc のデータに入れる読み。英字とかなが混ざる読み (<see cref="IsLetterKana"/>) は、英字を小文字にした読みも入れる
+    /// (Meltype は打った大文字・小文字のまま Mozc に頼み、Mozc は大文字・小文字を区別して引く)。
+    /// </summary>
+    internal static IEnumerable<string> MozcReadings(string reading) =>
+        IsLetterKana(reading) ? new[] { reading, reading.ToLowerInvariant() }.Distinct() : [reading];
 
     private static readonly System.Buffers.SearchValues<char> LowerLetters = System.Buffers.SearchValues.Create("abcdefghijklmnopqrstuvwxyz");
     private static readonly System.Buffers.SearchValues<char> AsciiLetters = System.Buffers.SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
     private static readonly System.Buffers.SearchValues<char> Hiragana = System.Buffers.SearchValues.Create("ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖー");
     // make-meltype-dictionary.py の HIRAGANA ([ぁ-ゖゝゞー])
     private static readonly System.Buffers.SearchValues<char> MozcHiragana = System.Buffers.SearchValues.Create("ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖゝゞー");
+    // make-meltype-dictionary.py の LETTER_KANA ([ぁ-ゖゝゞー!-~])
+    private static readonly System.Buffers.SearchValues<char> MozcHiraganaOrAscii = System.Buffers.SearchValues.Create(
+        "ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖゝゞー" +
+        string.Concat(Enumerable.Range('!', '~' - '!' + 1).Select(c => (char)c)));
+
+    /// <summary>語の辞書の、英字とかなが混ざる読み (<see cref="IsLetterKana"/>)。日本語の語の読み (<see cref="JudgingTexts"/>) には入らない。</summary>
+    public static ImmutableArray<string> LetterKanaReadings()
+    {
+        var readings = ImmutableArray.CreateBuilder<string>();
+        foreach (var name in EmbeddedNames)
+        {
+            Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, _, found) =>
+            {
+                foreach (var reading in found)
+                {
+                    if (IsLetterKana(line[reading.Text])) readings.Add(line[reading.Text].ToString());
+                }
+            });
+        }
+        return readings.ToImmutable();
+    }
 
     /// <summary>
     /// 日英の判定に使う、語の辞書と <see cref="EngineFixNames"/> の語 (一度だけ作る。辞書は 12 万行あり、日英の判定は本文を 5 か所で読む)。
