@@ -7,7 +7,6 @@ using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Ime;
 using Meltype.Libraries.CodeText;
-using Meltype.Libraries.Lexicon;
 
 namespace Meltype.DevTools;
 
@@ -431,7 +430,7 @@ internal static class Quality
         ("Windows PowerShell", false),
     ];
 
-    /// <summary>よく使う英単語 (英数状態の検知で日本語と誤判定しないか)。</summary>
+    /// <summary>よく使う英単語 (かな入力の文に混ぜて、英語のまま確定するか)。</summary>
     internal static readonly ImmutableArray<string> CommonEnglish =
     [
         "the", "this", "that", "with", "from", "have", "what", "when", "where", "which", "there", "their", "would", "could", "should",
@@ -513,20 +512,6 @@ Dictionary<string, (int Pass, int Total)> ByCategory, List<string> Failures, Lis
         {
             var actual = LineContext.IsDocumentTitle(title);
             Score("文章ファイル", actual == expected, $"「{title}」→ {actual} (期待: {expected})");
-        }
-
-        // 英数状態の検知 (打ち始めの数文字がローマ字なら日本語入力に戻すか): 日本語の辞書の語は英語と決めつけない、よく使う英単語は日本語にしない。
-        var scoreEngine = TestSupport.CreateEngine();
-        var japaneseWords = DictionarySource.ParseWords(DictionarySource.ReadEmbedded("treat-as-japanese.txt")).Where(w => w.Length >= 4).Distinct().ToList();
-        foreach (var word in japaneseWords)
-        {
-            var result = TestSupport.Classify(scoreEngine, word);
-            Score("英数状態の検知: 日本語", result.Verdict != Verdict.English, $"{word} → {result.Verdict} ({result.Summary})");
-        }
-        foreach (var word in CommonEnglish)
-        {
-            var result = TestSupport.Classify(scoreEngine, word);
-            Score("英数状態の検知: 英語", result.Verdict != Verdict.Japanese, $"{word} → {result.Verdict} ({result.Summary})");
         }
 
         // 絵文字・顔文字の候補

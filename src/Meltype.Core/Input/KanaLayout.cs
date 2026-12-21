@@ -3,7 +3,6 @@
 
 using System.Collections.Frozen;
 using System.Collections.Immutable;
-using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Input;
@@ -261,33 +260,6 @@ internal sealed record KanaLayoutEngine(KanaLayout Layout)
         }
         if (plain is null) return (this, KanaStroke.NotHandled);
         return (this with { HeldKeys = HeldKeys.Add(new Held(vk, time, plain.Length)), LastOutput = new Press(vk, time) }, new KanaStroke(true, 0, plain, KeyLabel(vk)));
-    }
-
-    /// <summary>
-    /// Shift なしで 1 つずつ押して離したキー列 vks を、layout で読んだかな (濁点・半濁点のキーは直前のかなに付ける)。
-    /// 配列のキーでないキー・付けられない濁点があれば null。英数状態で打った英字を、かな入力として判定するときに使う。
-    /// </summary>
-    public static string? Read(KanaLayout layout, IEnumerable<int> vks)
-    {
-        var engine = new KanaLayoutEngine(layout);
-        var kana = new System.Text.StringBuilder();
-        foreach (var vk in vks)
-        {
-            (engine, var stroke) = engine.Down(vk, shift: false, time: 0);
-            if (!stroke.Handled) return null;
-            kana.Remove(kana.Length - stroke.RemoveLast, stroke.RemoveLast);
-            foreach (var c in stroke.Kana)
-            {
-                if (c is '゛' or '゜')
-                {
-                    if (kana.Length == 0 || KanaChars.Combine(kana[^1], c) is not { } combined) return null;
-                    kana[^1] = combined;
-                }
-                else kana.Append(c);
-            }
-            (engine, _) = engine.Up(vk);
-        }
-        return kana.ToString();
     }
 
     /// <summary>キーを離した。</summary>
