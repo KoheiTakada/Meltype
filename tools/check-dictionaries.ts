@@ -6,18 +6,20 @@
 // Meltype.Core.Tests の WordDictionaryTests が検査する。
 //   node tools/check-dictionaries.ts [ファイル …]   … 省略すると dictionaries/special/ のすべての辞書
 // 読み込めない行 (エラー) があれば終了コード 1。直した方がよい行 (警告) は表示だけ。
+// あわせて、dictionaries/ のすべての辞書の名前を確かめる: 先頭のコメントに生成元 (tools/make-*・DevTools の --gen-*) が書いてある辞書だけを *.generated.txt にする。
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const self = fileURLToPath(import.meta.url);
-const root = path.join(path.dirname(self), "..", "dictionaries", "special");
+const dictionariesRoot = path.join(path.dirname(self), "..", "dictionaries");
+const root = path.join(dictionariesRoot, "special");
 // dictionaries/special/ のうち語の辞書の形式のファイル (Core の WordDictionary.SpecialNames)
 const wordDictionaries = new Set([
   "cheap-zenzai-clone.txt",
   "zenzai-guesses-wrong.txt",
   "emoji.txt",
-  "emoji-cldr.txt",
+  "emoji-cldr.generated.txt",
 ]);
 const hiragana = /^[ぁ-ゖー゛゜ゔ]+$/;
 const kana = /^[ぁ-ゖァ-ヺー・ゔヴ]+$/;
@@ -72,7 +74,7 @@ const englishWords: Config = {
  */
 const dictionaries: Record<string, Config> = {
   // 英単語 カタカナ カタカナ …。Core は打った英字を小文字にして引く
-  "katakana-spellings.txt": {
+  "katakana-spellings.generated.txt": {
     format: spaced((word, rest) => [
       /^[a-z]+$/.test(word) ? null : `「${word}」が小文字の英単語でない`,
       rest.length === 0 ? "候補が無い" : null,
@@ -101,7 +103,7 @@ const dictionaries: Record<string, Config> = {
   "english-before-suru.txt": englishWords,
   "math-functions.txt": englishWords,
   "romanized-japanese.txt": englishWords,
-  "english-words.txt": {
+  "english-words.generated.txt": {
     format: words((w) =>
       /^[a-z]{2,}$/.test(w) ? null : `「${w}」が小文字の英字の語でない`,
     ),
@@ -175,7 +177,7 @@ const dictionaries: Record<string, Config> = {
     },
   },
   // 綴り<Tab>かな (組み込みのローマ字の表)。綴りは英小文字だけ (RomajiDetector.ParseCustomTable と同じ決まり)
-  "romaji-azik.txt": {
+  "romaji-azik.generated.txt": {
     format: tabbed(2, 2, ([spelling, kana]) => [
       /^[a-z]+$/.test(spelling)
         ? null
@@ -216,33 +218,33 @@ const dictionaries: Record<string, Config> = {
       fields.map((f) => (kana.test(f) ? null : `「${f}」がかなでない`)),
     ),
   },
-  "translations.txt": {
+  "translations.generated.txt": {
     format: tabbed(3, 3, ([, kind]) => [
       ["n", "na", "i", "v", "adv"].includes(kind)
         ? null
         : `品詞「${kind}」が n / na / i / v / adv でない`,
     ]),
   },
-  "meanings.txt": {
+  "meanings.generated.txt": {
     format: tabbed(3, 3, ([, reading]) => [
       reading === "" || hiragana.test(reading)
         ? null
         : `読み「${reading}」がひらがなでない`,
     ]),
   },
-  "readings.txt": {
+  "readings.generated.txt": {
     format: tabbed(1, 2, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
     ]),
   },
-  "readings-rare.txt": {
+  "readings-rare.generated.txt": {
     format: tabbed(1, 2, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
       [...reading].length >= 3 ? null : `読み「${reading}」が 3 文字より短い`,
     ]),
   },
   // 通貨コード<Tab>1 ユーロあたりのレート (tools/make-exchange-rates.ts で作る。日付は「# 日付:」の行)
-  "exchange-rates.txt": {
+  "exchange-rates.generated.txt": {
     format: tabbed(2, 2, ([code, rate]) => [
       /^[A-Z]{3}$/.test(code)
         ? null
@@ -253,22 +255,22 @@ const dictionaries: Record<string, Config> = {
     ]),
   },
   // 証券コード<Tab>社名 (tools/make-stock-codes.ts で作る)。Core は打った数字 4 桁で引く
-  "stock-codes.txt": {
+  "stock-codes.generated.txt": {
     format: tabbed(2, 2, ([code]) => [
       /^[0-9]{4}$/.test(code) ? null : `証券コード「${code}」が数字 4 桁でない`,
     ]),
   },
-  "katakana.txt": {
+  "katakana.generated.txt": {
     format: tabbed(1, 1, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
     ]),
   },
-  "counters.txt": {
+  "counters.generated.txt": {
     format: tabbed(1, 1, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
     ]),
   },
-  "names.txt": {
+  "names.generated.txt": {
     format: tabbed(1, 1, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
     ]),
@@ -303,7 +305,7 @@ const dictionaries: Record<string, Config> = {
     },
   },
   // 漢字<Tab>要素 要素 … (tools/make-kanji-parts.ts で作る)
-  "kanji-parts.txt": {
+  "kanji-parts.generated.txt": {
     format: tabbed(2, 2, ([kanji, parts]) => [
       [...kanji].length === 1 ? null : `「${kanji}」が 1 文字でない`,
       parts.split(" ").every((p) => [...p].length === 1)
@@ -551,6 +553,23 @@ if (isMain()) {
       report.push(`::warning ${where(p)}::${p.message}`);
     errors += result.errors.length;
     warnings += result.warnings.length;
+  }
+  for (const file of fs.readdirSync(dictionariesRoot, {
+    recursive: true,
+    encoding: "utf8",
+  })) {
+    if (!file.endsWith(".txt")) continue;
+    const lines = fs
+      .readFileSync(path.join(dictionariesRoot, file), "utf8")
+      .split("\n");
+    const end = lines.findIndex((l) => !l.startsWith("#"));
+    const comments = end < 0 ? lines : lines.slice(0, end);
+    const generated = comments.some((l) => /tools\/make-|--gen-/.test(l));
+    if (generated === file.endsWith(".generated.txt")) continue;
+    report.push(
+      `::error file=dictionaries/${file}::${generated ? "生成元が先頭のコメントにある辞書は *.generated.txt にする" : "*.generated.txt は先頭のコメントに生成元 (tools/make-*・--gen-*) を書く"}`,
+    );
+    errors++;
   }
   console.log(report.join("\n"));
   console.log(

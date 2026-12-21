@@ -382,7 +382,7 @@ public static class IssueReproTests
     {
         // 知っている英単語 (DictionarySource.LoadEnglish) の後ろの、大きい あ行で始まる語 (bot|いきかえった・log|あったらしい) を、英単語の子音の切り間違いとして重くしていた
         AssertCommitted(("botikikaetta", "botいきかえった"), ("logattarasii", "logあったらしい"), ("webiketa", "webいけた"),
-            // 母音 1 音だけ残る切り間違い (get|う)・english-words.txt にしかない語の切り間違い (tow|いる)・小書きのかな (rate|ぃす) と、日本語の語に読める入力は日本語のまま
+            // 母音 1 音だけ残る切り間違い (get|う)・english-words.generated.txt にしかない語の切り間違い (tow|いる)・小書きのかな (rate|ぃす) と、日本語の語に読める入力は日本語のまま
             ("getu", "げつ"), ("towiru", "とうぃる"), ("ratelisu", "らてぃす"), ("tenisu", "てにす"),
             ("botiniiku", "ぼちにいく"), ("manaita", "まないた"), ("netaosiete", "ねたおしえて"), ("sakanaoisii", "さかなおいしい"));
     }
