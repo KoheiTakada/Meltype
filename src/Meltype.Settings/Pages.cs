@@ -25,7 +25,7 @@ internal static class Pages
         new(LearningPage.Title, () => LearningPage.Build(owner, settings(LearningPage.Title))),
         new(KeyCountPage.Title, () => KeyCountPage.Build(owner, settings(KeyCountPage.Title)), ShowsSettings: true),
         new("バックアップ", () => BackupPage.Build(owner)),
-        // 有効 / 一時停止と動作モードは、トレイ・Ctrl + 半角/全角 でも変わるので、config.json が書き換わったら作り直す
+        // 動作モードは Meltype.exe (Meltype IME を登録したとき) でも変わるので、config.json が書き換わったら作り直す
         new(AboutPage.Title, () => AboutPage.Build(owner, store, settings(AboutPage.Title)), ShowsSettings: true),
     ];
 
@@ -131,7 +131,7 @@ internal static class Pages
     /// <summary>キーの名前 1 つを、キーキャップの形で出す。</summary>
     public static Border Keycap(string key) => new() { Classes = { "keycap" }, Child = new TextBlock { Text = key } };
 
-    /// <summary>「Ctrl + 半角/全角」のようなキー操作を、キーキャップを + でつないで出す。読み上げには元の文字を読ませる。</summary>
+    /// <summary>「Shift + Space」のようなキー操作を、キーキャップを + でつないで出す。読み上げには元の文字を読ませる。</summary>
     public static Control Keys(string description)
     {
         var row = new WrapPanel { ItemSpacing = 4, LineSpacing = 4, VerticalAlignment = VerticalAlignment.Center };

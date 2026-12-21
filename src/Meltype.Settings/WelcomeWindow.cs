@@ -25,8 +25,6 @@ internal static class WelcomeWindow
             ("Space", "変換 (英単語で終わっていれば、確定して空白)"),
             ("Enter", "確定"),
             ("← →", "変換する区切り (文節) を選ぶ"),
-            // 一時停止のキーは Windows だけ
-            .. (OperatingSystem.IsWindows() ? [("Ctrl + 半角/全角", "Meltype を一時停止 / 再開")] : Array.Empty<(string, string)>()),
         ])));
         body.Children.Add(Section("思いどおりにならないとき", ref section));
         body.Children.Add(Pages.Card(
