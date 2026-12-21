@@ -238,49 +238,6 @@ public static class ZenzaiConverterTests
         Assert.Equal("水域,推移|記録|上,錠", string.Join("|", zenzai.ConvertClauses("すいいきろくじょう", null)!.Select(c => string.Join(",", c.Candidates!))), "文節ごとに Mozc の候補を選び直せる");
         Assert.Equal("きろくじょ|きろくじ|きろく|じょう", string.Join("|", engine.Requests.Select(r => r.Split('\t')).Where(f => f[0] == "C" && f[2] != "すいいきろくじょう").Select(f => f[2])),
             "作れない文節 (きろくじょう) の読みを Mozc の幅に近い順に切って変換させ、作れた幅の残りを変換させる");
-        Assert.True(new HybridConverter(mozc).IsBuiltFromMozcCandidatesNow("すいいきろくじょう", "推移記録錠") == true, "前の版が学習した Zenzai の答えを消すかの判定でも、区切りを変えて作れる答えは消さない");
-    }
-
-    [Fact]
-    public static void LearnedHallucinations_AreForgottenWithMozcCandidates()
-    {
-        // 前の版が学習した Zenzai の壊れた答えは消し、表記が読みと違う Mozc の候補・ユーザー辞書の語・敬語の候補は残す (issue #1779)。
-        // 偽の Mozc は、きずくのがはやい の文節ごとの候補に 気づくのが・早い があり、ほかの読みは読みのまま返す
-        using var directory = new TempDirectory();
-        string[][] conversions =
-        [
-            ["はーどうぇ", "ハードウェアウェア"], ["きょうはで", "今日はでで"],
-            ["きずくのがはやい", "気づくのが早い"], ["おせわ", "お世話になっております"], ["はーどうぇあ", "ハードウェア"], ["ほし", "☆"],
-            ["いう", "おっしゃる"],
-        ];
-        directory.Write("conversions.json",
-            "{" + string.Join(",", conversions.Select(e => $"\"{e[0]}\":{{\"Text\":\"{e[1]}\",\"Used\":\"2026-11-01T00:00:00Z\"}}")) + "}");
-        File.WriteAllLines(directory.File("phrases.txt"),
-        [
-            "なまえは\t名前は魚のは\t3\t0", "なまえは\t名前は\t3\t0", "きずくのがはやい\t気づくのが早い\t3\t0",
-            "おせわに\tお世話になっております\t3\t0", "おせわになっております\tお世話になっております\t3\t0",
-            "わたしは、いく\t私は，行く\t3\t0",
-        ]);
-        directory.Write("userdict.txt", "おせわ\tお世話になっております\n");
-        using var runtime = new MeltypeRuntime(directory.Path);
-        using var mozc = FakeMozc.Converter();
-        var hybrid = new HybridConverter(mozc);
-
-        // 裏のスレッドで Mozc に聞き終えると、全部まとめて消す (予測変換の語句は最後に消す)
-        runtime.ForgetZenzaiHallucinations(hybrid);
-        // (時間の上限は、壊れて終わらないときに止めるため)
-        Assert.True(SpinWait.SpinUntil(() => !runtime.Phrases.Entries().Any(e => e is ("なまえは", "名前は魚のは") or ("おせわに", "お世話になっております")), 15000), "消し終えない");
-        foreach (var e in conversions.Take(2)) Assert.True(runtime.History.Get(e[0]) is null, $"{e[0]} → {e[1]} は消す");
-        foreach (var e in conversions.Skip(2)) Assert.Equal(e[1], runtime.History.Get(e[0]), $"{e[0]} → {e[1]} は残す");
-        Assert.Equal("名前は", string.Join(",", runtime.Phrases.StartingWith("なま")), "予測変換の語句も消す");
-        Assert.Equal("気づくのが早い", string.Join(",", runtime.Phrases.StartingWith("きず")), "Mozc の候補で作れる語句は残す");
-        Assert.Equal("私は，行く", string.Join(",", runtime.Phrases.StartingWith("わたし")), "設定の句読点で覚えた語句は残す");
-        Assert.Equal("おせわになっております", string.Join(",", runtime.Phrases.Entries().Where(e => e.Text == "お世話になっております").Select(e => e.Reading)),
-            "壊れた答えと同じ語句を正しい読みで覚えたものは残す");
-
-        // Mozc が答えないときは、Mozc の候補で作れるか分からないので消さない
-        using var missing = new MozcConverter(new MozcServer(directory.File("missing-server"), directory.File("profile")));
-        Assert.True(new HybridConverter(missing).IsBuiltFromMozcCandidatesNow("きょうはで", "今日はでで") is null, "Mozc が無い");
     }
 
     [Fact]
