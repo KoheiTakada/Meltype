@@ -5,8 +5,8 @@
 #   winget              … winget-pkgs に新しい版の PR を出す (winget.yml)
 #   packages            … apt・dnf・pacman・Flatpak のリポジトリを https://pkg.meltype.moe に公開する (packages.yml)
 # homebrew・winget・packages は publish のあと (どれかの配布物が失敗したら、どこにも公開しない)。
-# プレリリース (版に - が入るタグ) は、プレリリースのチャンネル (Homebrew の meltype@pre と、packages.yml の pre) にだけ出す。
-# winget にはチャンネルが無いので出さない (Windows のインストール版は、Meltype の設定「プレリリース版も含める」でプレリリースに更新する)。
+# プレリリース (版に - が入るタグ) は、プレリリースのチャンネル (Homebrew の meltype@pre と、packages.yml の pre) にだけ公開する。
+# winget にはチャンネルが無いので、プレリリースを公開しない (Windows のインストール版は、設定「プレリリース版も含める」で Meltype がプレリリースに更新する)。
 # タグでなく手動実行したときは、テスト版の配布物を Artifacts に置くだけ。
 # 呼ぶワークフローには書き込みの権限を渡さない。書き込みはこのファイルのジョブだけがする。
 # 秘密は、呼ぶワークフローが on.workflow_call.secrets に宣言したものだけを渡す (secrets: inherit にしない)。

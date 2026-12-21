@@ -107,7 +107,7 @@ ManifestVersion: 1.6.0
 // 警告にする (Homebrew は失敗した installer script が置いたアプリを戻さないため。くわしくは install.sh)。
 // 設定アプリ (Meltype Settings.app) は Launchpad に出すので、app で /Applications に入れる (--homebrew の install.sh は入れない)。
 // cask は 2 つ: meltype は正式版だけ、meltype@pre はプレリリースも含めて一番新しい版 (apt などのチャンネルと同じ。.github/workflows/packages.yml)。
-// どちらも同じ場所に入れるので、互いに conflicts_with にする。
+// どちらも同じパスにインストールするので、互いに conflicts_with にする。
 const casks = (version.includes("-") ? [] : ["meltype"]).concat("meltype@pre");
 for (const cask of macZip ? casks : []) {
   const macName = path.basename(macZip!);
