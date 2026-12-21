@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Meltype Contributors
 #
 # リリースの .deb・.rpm・.pkg.tar.zst・.flatpak から署名付きの apt・dnf・pacman・Flatpak リポジトリを作り、Cloudflare R2 の bucket meltype-packages
-# (https://pkg.meltype.moe) の /apt・/rpm・/arch・/flatpak に公開する。
+# (https://pkg.meltype.moe) の /apt・/rpm・/arch・/flatpak と、プレリリースのチャンネルの /pre/apt・/pre/rpm・/pre/arch・/pre/flatpak に公開する。
 #
 # 使う人が登録する URL。登録した人の手元に残るので変えない:
 #   https://pkg.meltype.moe/apt                          meltype.sources の URIs (Suites: stable・Components: main も変えない)
@@ -14,15 +14,19 @@
 #   https://pkg.meltype.moe/arch/meltype-archive-key.asc 登録の手順で pacman-key に取り込む公開鍵
 #   https://pkg.meltype.moe/flatpak/meltype.flatpakrepo 登録の手順で flatpak remote-add に渡す .flatpakrepo
 #   https://pkg.meltype.moe/flatpak                      meltype.flatpakrepo の Url
+#   https://pkg.meltype.moe/pre/...                      プレリリースのチャンネル。上と同じ並びで、.repo は meltype-pre.repo
 # dnf は登録のときに meltype.repo を /etc/yum.repos.d/ に一度コピーするだけなので、meltype.repo の中身を変えても登録済みの人には届かない。
 # flatpak remote-add も meltype.flatpakrepo の Url と公開鍵を一度読むだけなので、同じく届かない。
 # ほかのパス (apt の pool/・rpm の packages/) は索引からたどるので、変えてよい。
 # 置き場所 (R2) を移すときは、pkg.meltype.moe の向き先を新しい置き場所に変える (github.io で配っていたときは、org の移管で URL が変わり、登録した人全員に書き換えてもらうことになった)。
-# パッケージの種類を足すときは、同じドメインの /<種類> に置き、上の一覧に足す。
+# パッケージの種類を足すときは、同じドメインの /<種類> と /pre/<種類> に置き、上の一覧に足す。
 #
-# release.yml が正式版の publish のあとに呼ぶ。手動実行すると、指定したタグのリリースから作り直す (失敗した種類だけ再実行するときなど)。
+# チャンネルは 2 つ (linux/repository-channel.sh): stable (/) は正式版だけ、pre (/pre/) はプレリリースも含めて一番新しい版。
+# pre に正式版も出すので、pre を登録した人は正式版が出れば正式版に上がり、次のプレリリースにも上がる。
+# プレリリースを stable に出すと、正式版を使っている人に入り、apt では正式版を入れ直すこともできなくなる。
+# release.yml が publish のあとに呼ぶ。手動実行すると、指定したタグのリリースから作り直す (失敗した種類だけ再実行するときなど)。
 # リポジトリは最後に公開した版しか持たないので、手動実行で古いタグを指定すると、その版に戻る。
-# ジョブは種類ごとに分け、自分の prefix だけを書き換える。片方が失敗しても、もう片方は更新され、失敗した方は前の版のまま残る。
+# ジョブは種類とチャンネルごとに分け、自分の prefix だけを書き換える。片方が失敗しても、もう片方は更新され、失敗した方は前の版のまま残る。
 # 署名鍵は apt・dnf・pacman・Flatpak で共通 (APT_SIGNING_KEY_B64)。鍵を変えると、登録済みの人の keyring で検証できなくなる。
 # 公開は、登録した人全員が root で入れるものを置き換えるので、ジョブは environment packages (main と v* のタグだけが使える) で動かす。
 # R2 の資格情報 (R2_ENDPOINT・R2_PACKAGES_ACCESS_KEY_ID・R2_PACKAGES_SECRET_ACCESS_KEY) はその environment の secret に置く。
@@ -51,7 +55,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 公開するリリースのタグ (v1.8.0 など)。プレリリースは指定できない
+        description: 公開するリリースのタグ (v1.8.0 など)。プレリリースは pre のチャンネルにだけ出す
         required: true
 
 permissions:
@@ -70,20 +74,38 @@ env:
   AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
 
 jobs:
+  # 正式版は stable と pre に、プレリリースは pre にだけ出す
+  channels:
+    runs-on: ubuntu-24.04
+    outputs:
+      channels: ${{ steps.channels.outputs.channels }}
+    steps:
+      - id: channels
+        run: |
+          if [[ "$TAG" != v* ]]; then
+            echo "::error::リリースのタグ (v1.8.0 など) を指定してください: $TAG"
+            exit 1
+          fi
+          if [[ "$TAG" == *-* ]]; then
+            echo 'channels=["pre"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'channels=["stable","pre"]' >> "$GITHUB_OUTPUT"
+          fi
+
   apt:
     runs-on: ubuntu-24.04
     environment: packages
+    needs: channels
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJSON(needs.channels.outputs.channels) }}
+    env:
+      CHANNEL: ${{ matrix.channel }}
     concurrency:
-      group: packages-apt
+      group: packages-apt-${{ matrix.channel }}
       cancel-in-progress: false
     steps:
-      # プレリリースを出すと、正式版を使っている人に入り、apt では正式版を入れ直すこともできなくなる (release.yml)
-      - name: Check tag
-        run: |
-          if [[ "$TAG" != v* || "$TAG" == *-* ]]; then
-            echo "::error::正式版のタグ (v1.8.0 など) を指定してください: $TAG"
-            exit 1
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -97,7 +119,7 @@ jobs:
           APT_SIGNING_KEY_PASSPHRASE: ${{ secrets.APT_SIGNING_KEY_PASSPHRASE }}
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'meltype_*_amd64.deb' --pattern 'meltype_*_arm64.deb' --dir "$RUNNER_TEMP/release"
-          bash linux/build-apt-repository.sh "$RUNNER_TEMP"/release/meltype_*_amd64.deb "$RUNNER_TEMP"/release/meltype_*_arm64.deb "$RUNNER_TEMP/pkg"
+          bash linux/build-apt-repository.sh "$CHANNEL" "$RUNNER_TEMP/pkg" "$RUNNER_TEMP"/release/meltype_*_amd64.deb "$RUNNER_TEMP"/release/meltype_*_arm64.deb
       # 先に新しい .deb を置き、次に索引 (dists/) を置き換え、最後に古い .deb を消す。
       # 逆の順だと、索引だけ新しい間に apt update した人が、まだ無い .deb を取りに行って失敗する。
       # 索引は no-cache で置く: pkg.meltype.moe は Cloudflare のキャッシュを通り、Cache-Control の無い .gz は既定でエッジに残る。
@@ -112,24 +134,26 @@ jobs:
             echo "::error::environment packages に R2_ENDPOINT・R2_PACKAGES_ACCESS_KEY_ID・R2_PACKAGES_SECRET_ACCESS_KEY を登録してください (docs/dev/RELEASE.md の apt)"
             exit 1
           fi
-          aws s3 sync "$RUNNER_TEMP/pkg/apt" s3://meltype-packages/apt --exclude 'dists/*'
-          aws s3 sync "$RUNNER_TEMP/pkg/apt/dists" s3://meltype-packages/apt/dists --delete --cache-control no-cache
-          aws s3 sync "$RUNNER_TEMP/pkg/apt" s3://meltype-packages/apt --exclude 'dists/*' --delete
+          source linux/repository-channel.sh "$CHANNEL"
+          d="${channel_path}apt"
+          aws s3 sync "$RUNNER_TEMP/pkg/$d" "s3://meltype-packages/$d" --exclude 'dists/*'
+          aws s3 sync "$RUNNER_TEMP/pkg/$d/dists" "s3://meltype-packages/$d/dists" --delete --cache-control no-cache
+          aws s3 sync "$RUNNER_TEMP/pkg/$d" "s3://meltype-packages/$d" --exclude 'dists/*' --delete
 
   rpm:
     runs-on: ubuntu-24.04
     environment: packages
+    needs: channels
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJSON(needs.channels.outputs.channels) }}
+    env:
+      CHANNEL: ${{ matrix.channel }}
     concurrency:
-      group: packages-rpm
+      group: packages-rpm-${{ matrix.channel }}
       cancel-in-progress: false
     steps:
-      # apt と同じ理由で、プレリリースは出さない
-      - name: Check tag
-        run: |
-          if [[ "$TAG" != v* || "$TAG" == *-* ]]; then
-            echo "::error::正式版のタグ (v1.8.0 など) を指定してください: $TAG"
-            exit 1
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -143,7 +167,7 @@ jobs:
           APT_SIGNING_KEY_PASSPHRASE: ${{ secrets.APT_SIGNING_KEY_PASSPHRASE }}
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'meltype-*.rpm' --dir "$RUNNER_TEMP/release"
-          bash linux/build-rpm-repository.sh "$RUNNER_TEMP/pkg" "$RUNNER_TEMP"/release/meltype-*.rpm
+          bash linux/build-rpm-repository.sh "$CHANNEL" "$RUNNER_TEMP/pkg" "$RUNNER_TEMP"/release/meltype-*.rpm
       # apt と同じ理由で、repomd.xml (索引の入口) を最後に no-cache で置き換え、最後に古いものを消す。
       # repodata/ のほかのファイルは名前にハッシュが入るので、キャッシュされても食い違わない。
       - name: Upload dnf repository to R2
@@ -153,11 +177,13 @@ jobs:
             echo "::error::environment packages に R2_ENDPOINT・R2_PACKAGES_ACCESS_KEY_ID・R2_PACKAGES_SECRET_ACCESS_KEY を登録してください (docs/dev/RELEASE.md の apt)"
             exit 1
           fi
-          aws s3 sync "$RUNNER_TEMP/pkg/rpm" s3://meltype-packages/rpm --exclude 'repodata/repomd.xml*'
+          source linux/repository-channel.sh "$CHANNEL"
+          d="${channel_path}rpm"
+          aws s3 sync "$RUNNER_TEMP/pkg/$d" "s3://meltype-packages/$d" --exclude 'repodata/repomd.xml*'
           for f in repomd.xml.asc repomd.xml; do
-            aws s3 cp "$RUNNER_TEMP/pkg/rpm/repodata/$f" "s3://meltype-packages/rpm/repodata/$f" --cache-control no-cache
+            aws s3 cp "$RUNNER_TEMP/pkg/$d/repodata/$f" "s3://meltype-packages/$d/repodata/$f" --cache-control no-cache
           done
-          aws s3 sync "$RUNNER_TEMP/pkg/rpm" s3://meltype-packages/rpm --exclude 'repodata/repomd.xml*' --delete
+          aws s3 sync "$RUNNER_TEMP/pkg/$d" "s3://meltype-packages/$d" --exclude 'repodata/repomd.xml*' --delete
 
   # repo-add は Arch Linux の pacman に入っているので、Arch Linux のコンテナで作る。
   # コンテナの中は root で動き、sudo が環境変数を消す区切りが無いので、secret は使う step の env にだけ渡す
@@ -165,17 +191,17 @@ jobs:
     runs-on: ubuntu-24.04
     container: docker.io/library/archlinux:latest
     environment: packages
+    needs: channels
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJSON(needs.channels.outputs.channels) }}
+    env:
+      CHANNEL: ${{ matrix.channel }}
     concurrency:
-      group: packages-pacman
+      group: packages-pacman-${{ matrix.channel }}
       cancel-in-progress: false
     steps:
-      # apt と同じ理由で、プレリリースは出さない
-      - name: Check tag
-        run: |
-          if [[ "$TAG" != v* || "$TAG" == *-* ]]; then
-            echo "::error::正式版のタグ (v1.8.0 など) を指定してください: $TAG"
-            exit 1
-          fi
       - name: Install repository tools
         run: pacman -Syu --noconfirm --needed git gnupg github-cli aws-cli
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -187,8 +213,8 @@ jobs:
           APT_SIGNING_KEY_PASSPHRASE: ${{ secrets.APT_SIGNING_KEY_PASSPHRASE }}
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'meltype-*.pkg.tar.zst' --dir "$RUNNER_TEMP/release"
-          bash linux/build-pacman-repository.sh "$RUNNER_TEMP/pkg" "$RUNNER_TEMP"/release/meltype-*.pkg.tar.zst
-      # dnf と同じ理由で、索引 (meltype.db・meltype.files とその署名) を新しいパッケージの後に no-cache で置き換え、最後に古いものを消す
+          bash linux/build-pacman-repository.sh "$CHANNEL" "$RUNNER_TEMP/pkg" "$RUNNER_TEMP"/release/meltype-*.pkg.tar.zst
+      # dnf と同じ理由で、索引 (<チャンネルの名前>.db・.files とその署名) を新しいパッケージの後に no-cache で置き換え、最後に古いものを消す
       - name: Upload pacman repository to R2
         env: *r2
         run: |
@@ -196,30 +222,33 @@ jobs:
             echo "::error::environment packages に R2_ENDPOINT・R2_PACKAGES_ACCESS_KEY_ID・R2_PACKAGES_SECRET_ACCESS_KEY を登録してください (docs/dev/RELEASE.md の apt)"
             exit 1
           fi
-          aws s3 sync "$RUNNER_TEMP/pkg/arch" s3://meltype-packages/arch --exclude '*/meltype.db*' --exclude '*/meltype.files*'
-          for dir in "$RUNNER_TEMP"/pkg/arch/*/; do
+          source linux/repository-channel.sh "$CHANNEL"
+          d="${channel_path}arch"
+          n="$channel_name"
+          aws s3 sync "$RUNNER_TEMP/pkg/$d" "s3://meltype-packages/$d" --exclude "*/$n.db*" --exclude "*/$n.files*"
+          for dir in "$RUNNER_TEMP/pkg/$d"/*/; do
             a="$(basename "$dir")"
-            for f in meltype.db.sig meltype.db meltype.files.sig meltype.files; do
-              aws s3 cp "$dir$f" "s3://meltype-packages/arch/$a/$f" --cache-control no-cache
+            for f in "$n.db.sig" "$n.db" "$n.files.sig" "$n.files"; do
+              aws s3 cp "$dir$f" "s3://meltype-packages/$d/$a/$f" --cache-control no-cache
             done
           done
-          aws s3 sync "$RUNNER_TEMP/pkg/arch" s3://meltype-packages/arch --exclude '*/meltype.db*' --exclude '*/meltype.files*' --delete
+          aws s3 sync "$RUNNER_TEMP/pkg/$d" "s3://meltype-packages/$d" --exclude "*/$n.db*" --exclude "*/$n.files*" --delete
 
   # fcitx5 の Flatpak (org.fcitx.Fcitx5) の extension の OSTree リポジトリ。リリースの x86_64 と aarch64 の bundle を取り込む
   flatpak:
     runs-on: ubuntu-24.04
     environment: packages
+    needs: channels
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJSON(needs.channels.outputs.channels) }}
+    env:
+      CHANNEL: ${{ matrix.channel }}
     concurrency:
-      group: packages-flatpak
+      group: packages-flatpak-${{ matrix.channel }}
       cancel-in-progress: false
     steps:
-      # apt と同じ理由で、プレリリースは出さない
-      - name: Check tag
-        run: |
-          if [[ "$TAG" != v* || "$TAG" == *-* ]]; then
-            echo "::error::正式版のタグ (v1.8.0 など) を指定してください: $TAG"
-            exit 1
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -233,7 +262,7 @@ jobs:
           APT_SIGNING_KEY_PASSPHRASE: ${{ secrets.APT_SIGNING_KEY_PASSPHRASE }}
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'meltype-*.flatpak' --dir "$RUNNER_TEMP/release"
-          bash linux/build-flatpak-repository.sh "$RUNNER_TEMP/pkg" "$RUNNER_TEMP"/release/meltype-*.flatpak
+          bash linux/build-flatpak-repository.sh "$CHANNEL" "$RUNNER_TEMP/pkg" "$RUNNER_TEMP"/release/meltype-*.flatpak
       # dnf と同じ理由で、索引 (summary・summary.idx とその署名) を新しい objects/ の後に no-cache で置き換え、最後に古いものを消す。
       # objects/ と summaries/ のファイルは名前にハッシュが入るので、キャッシュされても食い違わない
       - name: Upload Flatpak repository to R2
@@ -243,8 +272,10 @@ jobs:
             echo "::error::environment packages に R2_ENDPOINT・R2_PACKAGES_ACCESS_KEY_ID・R2_PACKAGES_SECRET_ACCESS_KEY を登録してください (docs/dev/RELEASE.md の apt)"
             exit 1
           fi
-          aws s3 sync "$RUNNER_TEMP/pkg/flatpak" s3://meltype-packages/flatpak --exclude 'summary*'
+          source linux/repository-channel.sh "$CHANNEL"
+          d="${channel_path}flatpak"
+          aws s3 sync "$RUNNER_TEMP/pkg/$d" "s3://meltype-packages/$d" --exclude 'summary*'
           for f in summary.sig summary summary.idx.sig summary.idx; do
-            aws s3 cp "$RUNNER_TEMP/pkg/flatpak/$f" "s3://meltype-packages/flatpak/$f" --cache-control no-cache
+            aws s3 cp "$RUNNER_TEMP/pkg/$d/$f" "s3://meltype-packages/$d/$f" --cache-control no-cache
           done
-          aws s3 sync "$RUNNER_TEMP/pkg/flatpak" s3://meltype-packages/flatpak --exclude 'summary*' --delete
+          aws s3 sync "$RUNNER_TEMP/pkg/$d" "s3://meltype-packages/$d" --exclude 'summary*' --delete
