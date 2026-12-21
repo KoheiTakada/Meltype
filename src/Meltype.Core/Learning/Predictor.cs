@@ -136,12 +136,6 @@ internal sealed class PhraseHistory
         return matches.OrderByDescending(m => m.Count).ThenByDescending(m => m.Used).ThenBy(m => m.Order);
     }
 
-    /// <summary>覚えている語句 (読みと語句) の一覧。</summary>
-    public IReadOnlyList<(string Reading, string Text)> Entries()
-    {
-        lock (_gate) return _entries.Keys.ToList();
-    }
-
     /// <summary>覚えている語句の読みのうち、typed で始まるもの (予測の候補を確定したときに、同じ読みで覚え直すため)。</summary>
     public string? ReadingOf(string text, string typed) =>
         Matches(typed, 1).FirstOrDefault(m => m.Text == text).Reading;
