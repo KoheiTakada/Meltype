@@ -182,6 +182,7 @@ public static class ImeContractTests
 
     /// <summary>入力欄にフォーカスが入った (caret の出来事に付ける)。</summary>
     private const string Entered = ",\"caret\":{\"moved\":true,\"passedKey\":0,\"focusEntered\":true}";
+    private const string LeftField = ",\"caret\":{\"moved\":true,\"passedKey\":0,\"focusLeft\":true}";
 
     private static bool Consumed(JsonElement output) => output.GetProperty("result").GetProperty("consumed").GetBoolean();
 
@@ -763,6 +764,28 @@ public static class ImeContractTests
         front.Traits.Remove("ImeContext");
         var closed = front.Event("StateRequested");
         Assert.True(!Active(closed) && !Japanese(closed), "チャット欄が閉じたら止めて英数に戻す\n" + front.Trace);
+    }
+
+    [Fact]
+    public static void TipGame_ChatStartsJapanese()
+    {
+        // Meltype IME は、ゲームがチャット欄を閉じている間 (入力コンテキストを外している間) はキーも出来事も届かず、開くと結び付いた入力欄に入る
+        var front = new Front { InputMethod = InputMode.Tsf };
+        front.Traits.Add("Game");
+        Assert.True(!Japanese(front.Event("CaretMoved", extra: Entered)) && !front.Open, "ゲームは英数で始める\n" + front.Trace);
+        front.Traits.Add("ImeContext");
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "チャット欄に入ったら、IME が閉じていても日本語\n" + front.Trace);
+        front.Type("ka");
+        Assert.Equal("か", front.Composition["t1"], front.Trace);
+        front.Key('\n');
+        Assert.Equal("か", front.Document, front.Trace);
+        // 閉じたときは、入力欄の無い出来事だけが届く
+        front.Event("CaretMoved", extra: LeftField, omitField: true);
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "もう一度開いても日本語\n" + front.Trace);
+        front.Key(ToggleShortcut.Hankaku);
+        Assert.False(front.Open, "チャット欄で英数に切り替えられる\n" + front.Trace);
+        front.Event("CaretMoved", extra: LeftField, omitField: true);
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "英数に切り替えて閉じても、開き直したら日本語\n" + front.Trace);
     }
 
     [Fact]
