@@ -665,7 +665,19 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             Kill(process);
             process.Dispose();
         }
+        // 起動の途中 (記録を書いてから _pidFile・_process に入れるまで) なら、ここでは記録を消せず、起動するスレッドが _disposed を見て llama-server を終わらせ、記録を消す。
+        // Dispose はキーを処理するスレッド (ZenzaiHolder.Get が設定の変更で止める) からも呼ぶので、それを待たない。終了するときは WaitForStart で待つ
         DeletePidFile();
         _http.Dispose();
+    }
+
+    /// <summary>
+    /// Dispose した後に、起動するスレッドが終わるまで待つ (上限 5 秒)。Dispose が起動の途中だったときは、起動するスレッドが llama-server を終わらせて記録を消すので、
+    /// Meltype を終了するときに呼ぶ (Mac・Linux にはジョブオブジェクトが無く、終了した後に llama-server を終わらせるプロセスが無い)。起動するスレッドは _disposed を見てすぐ終わるので、長く待たない。
+    /// </summary>
+    internal void WaitForStart()
+    {
+        // 起動するスレッドの例外は投げない (Wait は投げる。投げるとほかの変換エンジンを解放しない)
+        if (_starting is { } starting) Task.WaitAny([starting], TimeSpan.FromSeconds(5));
     }
 }
