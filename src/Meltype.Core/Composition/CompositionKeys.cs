@@ -7,7 +7,7 @@ using Meltype.Notation;
 
 namespace Meltype.Composition;
 
-/// <summary>キーを場面ごとの処理に振り分ける。英数状態の自動判定、変換ボックスを開く最初の打鍵、かな配列。</summary>
+/// <summary>キーを場面ごとの処理に振り分ける。変換ボックスを開く最初の打鍵、かな配列。</summary>
 internal static class CompositionKeys
 {
     /// <summary>キーを 1 つ処理する。アプリに通さないなら true。</summary>
