@@ -1,7 +1,7 @@
 # Zenzai の llama-server をランナーの CPU 向けにビルドして native/zenzai/bin/linux-<版>/ に、zenz のモデルを native/zenzai/cache/ に置き、
 # 環境変数 MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL に設定する。
 # コンテナ (NATIVE_ASSET・NATIVE_MANYLINUX_IMAGE) は linux-mozc が設定するので、linux-mozc の後に使う。
-# linux-native・core.yml (Zenzai のテスト) が使う。
+# linux-native・core.yml (core) が使う。
 name: linux-zenzai
 description: Build llama-server for Linux and fetch the zenz model
 
