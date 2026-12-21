@@ -9,19 +9,7 @@ runs:
   steps:
     # NATIVE_ASSET・NATIVE_MANYLINUX_IMAGE も設定する
     - uses: ./.github/actions/linux-mozc
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      id: llama-cache
-      with:
-        path: native/zenzai/bin
-        key: llama-server-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles('native/zenzai/zenzai.env', 'native/zenzai/build-llama-server.sh') }}
-    # Zenzai の llama-server も、Mozc (mozc_server) と同じ manylinux のコンテナでビルドする (llama.cpp の Ubuntu 向けのビルドは RHEL 9 系・Debian 12 で動かない)
-    - name: Build llama-server
-      if: steps.llama-cache.outputs.cache-hit != 'true'
-      shell: bash
-      run: |
-        docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD:/repo" -w /repo \
-          "$NATIVE_MANYLINUX_IMAGE" \
-          native/zenzai/build-llama-server.sh
+    - uses: ./.github/actions/linux-zenzai
     # NativeAOT (本体・設定アプリ) は、同じ manylinux のコンテナの中身を sysroot にしてリンクする (MELTYPE_SYSROOT は src/Directory.Build.props が読む)。
     # ランナーの glibc (Ubuntu 24.04 は 2.39) に対してリンクすると、RHEL 9 系で動かない (設定アプリが fmod@GLIBC_2.38 を要求した)。
     # 展開するのは、リンクに要るヘッダーとライブラリのフォルダーだけ。clang は --sysroot の中の gcc-toolset (/opt/rh) を探さず、

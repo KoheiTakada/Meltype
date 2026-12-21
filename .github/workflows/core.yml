@@ -6,6 +6,7 @@
 #                  ベースの側も統合結果の Mozc (mozc_server) を使う (MOZC_COMMIT を変えた影響は比べない)。Mozc のデータ (mozc.data) は
 #                  語の辞書を入れるので、ベースの側はベースの語の辞書で作る (語の辞書を変えた影響は比べる)
 #                  関連する変更が無いときだけ計測を省略する。変更の調査に失敗した場合は必須チェックを失敗にする。
+#   Zenzai のテスト … 精度の比較と同じ変更があるとき: 本物の Mozc・llama-server・zenz のモデルで動かすテスト (RealZenz_*)
 # 本文を読む「報告の再現」は pr-expectations.yml。ここは本文の編集 (edited) では流さない
 # (承認待ちのフォークの Pull Request で、編集のたびに run が積まれて取り消し合い、必須チェックが報告されないまま残るため)。
 # pull_request なので、フォークからの Pull Request でも書き込みの権限は持たない (結果は Summary とチェックの成否で返す)。
@@ -53,7 +54,33 @@ jobs:
       - name: Test Meltype dictionary for Mozc
         run: python3 native/mozc/tests/test_make_meltype_dictionary.py
 
-  # 統合したコミットとそのベースの差分から、辞書の形式・精度の比較を流すか決める
+  zenzai:
+    name: Zenzai のテスト
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    # Mozc・llama-server のキャッシュが無ければ、初めからビルドする
+    timeout-minutes: 90
+    env:
+      MELTYPE_MOZC: ${{ github.workspace }}/native/mozc/bin/linux/mozc_server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - uses: ./.github/actions/linux-mozc
+      - uses: ./.github/actions/linux-zenzai
+      - name: Test
+        run: |
+          # RealZenz_* は、環境変数の指すファイルが無くても何もせずに通るので、先に確かめる
+          test -x "$MELTYPE_MOZC"
+          test -x "$MELTYPE_ZENZAI_SERVER"
+          test -f "$MELTYPE_ZENZAI_MODEL"
+          dotnet test --project src/Meltype.Core.Tests -c Release --filter-method '*RealZenz_*'
+
+  # 統合したコミットとそのベースの差分から、辞書の形式・精度の比較・Zenzai のテストを流すか決める
   changes:
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
@@ -84,7 +111,7 @@ jobs:
           echo "$files"
           if grep -qE '^(dictionaries|tools)/' <<< "$files"; then echo "dictionaries=true" >> "$GITHUB_OUTPUT"; else echo "dictionaries=false" >> "$GITHUB_OUTPUT"; fi
           # 比べ方 (このワークフローと pr-checks.ts・それが読む markdown.ts と依存の package.json) を変えたときも流す。流さないと、変えた比べ方を確かめないままマージになる (#1842)
-          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Core\.Tests/|src/Meltype\.Core\.DevTools/|native/mozc/|\.github/actions/linux-mozc/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$|((src/)?Directory\.(Build\.(props|targets)|Packages\.props)|global\.json|nuget\.config|pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json)$)' <<< "$files"; then echo "core=true" >> "$GITHUB_OUTPUT"; else echo "core=false" >> "$GITHUB_OUTPUT"; fi
+          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Core\.Tests/|src/Meltype\.Core\.DevTools/|native/(mozc|zenzai)/|\.github/actions/linux-(mozc|zenzai)/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$|((src/)?Directory\.(Build\.(props|targets)|Packages\.props)|global\.json|nuget\.config|pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json)$)' <<< "$files"; then echo "core=true" >> "$GITHUB_OUTPUT"; else echo "core=false" >> "$GITHUB_OUTPUT"; fi
 
   dictionaries:
     name: 辞書の形式
