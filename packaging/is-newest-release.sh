@@ -25,7 +25,8 @@ deb_version() {
   echo "${version//-/\~}"
 }
 # Read the list first: a failure inside a process substitution would not stop the script, and the tag would look the newest.
-releases="$(gh release list --repo "${GITHUB_REPOSITORY:-meltype/Meltype}" --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName | select(startswith("v"))')"
+# gh exits 1 on failure, which would read as "not the newest", so failures exit 2.
+releases="$(gh release list --repo "${GITHUB_REPOSITORY:-meltype/Meltype}" --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName | select(startswith("v"))')" || exit 2
 newest="$tag"
 while read -r release; do
   if dpkg --compare-versions "$(deb_version "$release")" gt "$(deb_version "$newest")"; then newest="$release"; fi
