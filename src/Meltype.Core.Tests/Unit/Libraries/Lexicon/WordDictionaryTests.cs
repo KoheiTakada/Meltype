@@ -35,8 +35,9 @@ public static class WordDictionaryTests
     {
         // 読みは打ったかなと完全一致で引くので、打って作れる文字列だけ: ひらがな、記号の読み (/ @ . ast)、
         // ローマ字入力で全角になる記号 (-> の読みは ー＞)。全角の英数字は打っても出てこない
+        // 英字とかなが混ざる読み (IgGそがいやく・iphone15けーす) は、ASCII の部分を打った文字と照らす (ReadingLattice)
         static bool Typeable(string reading) =>
-            reading.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー' or 'ゔ' or '゛' or '゜') ||
+            reading.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー' or 'ゔ' or '゛' or '゜' || c is > ' ' and <= '~') ||
             reading.All(c => c is > ' ' and <= '~') ||
             reading.All(c => c is 'ー' or (>= '！' and <= '／') or (>= '：' and <= '＠') or (>= '［' and <= '｀') or (>= '｛' and <= '～'));
         var untypeable = Embedded()
@@ -98,10 +99,13 @@ public static class WordDictionaryTests
             "墜とす\tCLASS VERB_GODAN_S\tREADING おとす",
             "ー＞\tCLASS NOUN\tREADING ー＞",
             "々\tCLASS NOUN\tREADING ゝ",
+            "IgG阻害薬\tCLASS NOUN\tREADING IgGそがいやく",
+            "C++入門\tCLASS NOUN\tREADING c++にゅうもん",
+            "IgG\tCLASS NOUN\tREADING IgG",
         ];
         var csharp = WordDictionary.Parse("test.txt", string.Join('\n', lines))
             .SelectMany(w => w.Readings.Where(r => WordDictionary.ReachesMozcData(w.Class, w.Surface, w.Variant, r.Text, r.Shortened, r.Misspelled))
-                .Select(r => $"{r.Text}\t{w.Surface}"));
+                .SelectMany(r => WordDictionary.MozcReadings(r.Text).Select(reading => $"{reading}\t{w.Surface}")));
         var python = WordsForMozc("test.txt", lines).Select(line => string.Join('\t', line.Split('\t')[..2]));
         Assert.Equal(python.Order(StringComparer.Ordinal), csharp.Order(StringComparer.Ordinal));
     }

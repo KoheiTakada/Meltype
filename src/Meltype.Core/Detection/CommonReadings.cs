@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Text;
 using Meltype.Detection;
 using Meltype.Libraries.Lexicon;
@@ -67,6 +68,14 @@ internal static class CommonReadings
 
     /// <summary>英字の固有名詞 (CLASS PROPER_NOUN で SPELLING のある語) の読み (GitHub の ぎっとはぶ)。</summary>
     public static PackedWordSet Brands => SharedBrands.Value;
+
+    private static readonly Lazy<ImmutableArray<string>> SharedLetterKana = new(() => [.. WordDictionary.LetterKanaReadings().SelectMany(WordDictionary.MozcReadings).Distinct()]);
+
+    /// <summary>
+    /// 語の辞書の、英字とかなが混ざる読み (IgGそがいやく・みとうjr) と、英字を小文字にした読み (iggそがいやく)。Mozc のデータにある読みと同じ。
+    /// 日英の区切りで、打った英字とかなにまたがる日本語の語にする。
+    /// </summary>
+    public static ImmutableArray<string> LetterKana => SharedLetterKana.Value;
 
     private static readonly Lazy<PackedWordSet> SharedRare = new(() => PackedWordSet.FromLines(RareText(), firstField: true));
 
