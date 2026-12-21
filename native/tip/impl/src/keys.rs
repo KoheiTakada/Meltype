@@ -94,7 +94,6 @@ pub fn fallback_capture() -> Capture {
     let shortcut = |vk, modifiers| Shortcut { vk, modifiers };
     Capture {
         printable_ascii: true,
-        printable_ascii_except: String::new(),
         kana_keys: Vec::new(),
         shortcuts: vec![
             shortcut(VK_HANKAKU, Modifiers::NONE),
@@ -271,7 +270,7 @@ pub fn idle(capture: &Capture, server: Server, key: &KeyFacts, document: Documen
         return Idle::Pass(Pass::Numpad);
     }
     let kana = capture.kana_keys.contains(&key.vk);
-    let text = capture.printable_ascii && key.ch.is_some_and(|c| c.is_ascii_graphic() && !capture.printable_ascii_except.contains(c));
+    let text = capture.printable_ascii && key.ch.is_some_and(|c| c.is_ascii_graphic());
     if kana || text { Idle::Text } else { Idle::Pass(Pass::NotCaptured) }
 }
 
@@ -299,7 +298,6 @@ mod tests {
     fn capture() -> Capture {
         Capture {
             printable_ascii: true,
-            printable_ascii_except: "l".into(),
             kana_keys: vec![0xBF],
             shortcuts: vec![Shortcut { vk: VK_SPACE, modifiers: Modifiers::NONE }, Shortcut { vk: VK_SPACE, modifiers: CTRL }],
             ctrl_keys_while_composing: vec![Shortcut { vk: 0x48, modifiers: CTRL }],
@@ -311,9 +309,8 @@ mod tests {
     }
 
     #[test]
-    fn captures_printable_text_except_listed() {
+    fn captures_printable_text() {
         assert_eq!(idle_in_field(&key(0x41, Some('a'))), Idle::Text);
-        assert_eq!(idle_in_field(&key(0x4C, Some('l'))), Idle::Pass(Pass::NotCaptured));
         assert_eq!(idle_in_field(&key(0x0D, Some('\r'))), Idle::Pass(Pass::NotCaptured));
     }
 

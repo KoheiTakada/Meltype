@@ -237,107 +237,6 @@ public static class IssueReproTests
         Assert.True(CandidateDictionary.Load(null).Lookup("いめ").Contains("IME"), "いめ → IME");
     }
     [Fact]
-    public static void Issue2219_DirectModeConvertsFromTheFirstKey()
-    {
-        foreach (var (keys, expected) in new[]
-        {
-            ("temotonopurojekuto", "てもとのぷろじぇくと"),
-            ("makuro-rinn", "まくろーりん"),
-            ("memorigatarinai", "めもりがたりない"),
-        })
-        {
-            var k = new Keyboard(direct: true, directAutoDetect: true);
-            k.Type(keys);
-            Assert.True(!k.Direct, $"{keys}: 日本語に切り替わる");
-            Assert.Equal("", k.Host.Document, $"{keys}: 先に送った英字が入力欄に残らない");
-            k.Type(" \n");
-            Assert.Equal(expected, k.Host.Document, keys);
-        }
-
-        // 最初に報告された綴りでも、末尾とは独立に「てもと」まで変換欄に入る。
-        var reported = new Keyboard(direct: true, directAutoDetect: true);
-        reported.Type("temotonopuroject");
-        Assert.Equal("", reported.Host.Document);
-        Assert.True(reported.Showing?.StartsWith("てもと", StringComparison.Ordinal) == true, reported.Showing ?? "");
-    }
-    [Fact]
-    public static void Issue2219_DirectModeKeepsEnglishWordsWhileTyping()
-    {
-        foreach (var word in new[]
-        {
-            "template", "memorial", "memories", "matches", "baggage", "bachelor", "authority", "bedding", "biggest", "bending",
-            "home-made", "data-driven", "use-case", "meta-analysis", "name-based", "time-zone",
-            "bare-bones", "bare-bone", "bare-metal", "bare-minimum", "meme-based", "meme-themed",
-            "bare-bones?", "bare-bones!", "pure-data", "pure-demo@example.com", "bare-no@example.com", "pure-demo_config",
-            "domesticates", "forbearance", "prohibitions", "restore",
-        })
-        {
-            var k = new Keyboard(direct: true, directAutoDetect: true);
-            for (var i = 0; i < word.Length; i++)
-            {
-                k.Type(word[i].ToString());
-                Assert.True(k.Direct, $"{word[..(i + 1)]}: 英数のまま");
-                Assert.Equal(word[..(i + 1)], k.Host.Document, "打った文字はすぐ入力欄に届く");
-            }
-
-            k.Type("\n");
-            Assert.Equal($"{word}\n", k.Host.Document, "英単語の後の Enter は改行する");
-            k.Type("konnnichiha\n");
-            Assert.Equal($"{word}\nこんにちは", k.Host.Document);
-        }
-    }
-    [Fact]
-    public static void Issue2219_DirectModeKeepsEnglishAfterAPause()
-    {
-        foreach (var (prefix, suffix) in new[] { ("acc", "ommodate"), ("mem", "orandum") })
-        {
-            var k = new Keyboard(direct: true, directAutoDetect: true);
-            k.Type(prefix);
-            k.Wait(950);
-            k.Type(suffix + "\n");
-            Assert.True(k.Direct, prefix + suffix);
-            Assert.Equal(prefix + suffix + "\n", k.Host.Document);
-        }
-    }
-    [Fact]
-    public static void Issue2219_DirectModeAllowsExplicitSwitchAfterEnglishVerdict()
-    {
-        var k = new Keyboard(direct: true, directAutoDetect: true);
-        k.Type("temo");
-        k.Press(ToggleShortcut.Hankaku);
-        Assert.True(!k.Direct, "半角/全角 で日本語になる");
-        Assert.Equal("temo", k.Host.Document, "すでに入力した英字はそのまま");
-    }
-    [Fact]
-    public static void Issue2219_DirectModeDetectsJapaneseAfterPunctuation()
-    {
-        foreach (var prefix in new[] { "home-", "data,", "home.", "off-" })
-        {
-            var k = new Keyboard(direct: true, directAutoDetect: true);
-            k.Type(prefix);
-            Assert.Equal(prefix, k.Host.Document);
-            Assert.True(k.Direct, prefix);
-            k.Type("konnnichiha\n");
-            Assert.Equal(prefix + "こんにちは", k.Host.Document);
-        }
-    }
-    [Fact]
-    public static void Issue2219_DirectModeKeepsJapaneseDictionaryMatches()
-    {
-        foreach (var (keys, expected) in new[]
-        {
-            ("inu", "いぬ"),
-            ("inuga", "いぬが"),
-            ("inuwo", "いぬを"),
-            ("inuwokau", "いぬをかう"),
-        })
-        {
-            var k = new Keyboard(direct: true, directAutoDetect: true);
-            k.Type(keys + "\n");
-            Assert.Equal(expected, k.Host.Document, keys);
-        }
-    }
-    [Fact]
     public static void Issue1650_DomainWordsComeFromMozcOrder()
     {
         // #1650: 分野の辞書の語は Mozc のデータに入れ、Mozc の候補の順 (同じ読みの Mozc の語より後ろ) で出す。
@@ -1591,27 +1490,6 @@ public static class IssueReproTests
         var env = TestSupport.Env(Detection.CompositionDetector.CreateDefault());
         foreach (var c in "suityoku") text = text.Append(c);
         Assert.Equal("JA:suityoku", string.Join(" | ", TypedText.Of(text, env).Segments().Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
-    }
-    [Fact]
-    public static void Issue1945_DirectModeLogHidesTypedKeyUnlessRecordTextIsOn()
-    {
-        // 英数状態の判定を数字で打ち切ったログに、打った数字のキーコード (kana1 の 1 で 0x31) が設定に関係なく残っていた。
-        // 数字のほか、記号 (, は 0xBC)  で打ち切ったときも同じ。
-        // 逆向き: OFF でもログ自体は残し (判定を打ち切ったことは調べるときに要る)、ON ならキーを残す。
-        foreach (var (keys, code) in new[] { ("kana1", "0x31"), ("kana,", "0xBC") })
-        {
-            foreach (var withText in new[] { false, true })
-            {
-                var keyboard = new Keyboard(direct: true, directAutoDetect: true);
-                keyboard.Settings.LogTypedText = withText;
-                var logged = Meltype.Diagnostics.Log.Capture(() => keyboard.Type(keys)).Select(e => e.Message).ToList();
-                var entry = logged.LastOrDefault(m => m.StartsWith("英数状態の判定を打ち切り", StringComparison.Ordinal));
-                Assert.True(entry is not null, $"{keys}: 設定に関係なく打ち切りのログは残す");
-                Assert.Equal(withText, entry!.Contains(code), $"{keys}: 打ったキーは設定どおり: " + entry);
-                // OFF なら、この打鍵で出たどのログにも打った英字が出ない
-                if (!withText) Assert.True(!logged.Any(m => m.Contains("kana")), $"{keys}: 打った英字を残さない: " + string.Join(" / ", logged));
-            }
-        }
     }
     [Fact]
     public static void Issue1644_CommitLogsSegmentReason()

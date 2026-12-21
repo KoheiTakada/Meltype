@@ -15,7 +15,7 @@ internal sealed class KeyNormalization : StatelessMiddleware<SessionCore>
         var settings = turn.Core.Settings;
         var key = CapsLockApplied(original, settings);
         var vk = key.Vk != 0 ? ToggleShortcut.NormalizeKey(key.Vk) : InputModes.VirtualKeyOf(key.Ch);
-        return next(turn with { Key = new SessionKey(key, vk, KeyPosition(vk, key, settings), original.Ch) });
+        return next(turn with { Key = new SessionKey(key, vk, KeyPosition(vk, key, settings)) });
     }
 
     /// <summary>

@@ -281,8 +281,6 @@ public sealed record ImeCaret
     public bool Moved { get; init; }
     /// <summary>キャレットを動かした、フロントがアプリに通したキー。0 はキーなし (クリックなど)。null は文字が変わっただけ。</summary>
     public int? PassedKey { get; init; }
-    /// <summary>キャレット通知に対応する印字文字のコード。文字の事実が無ければ 0。</summary>
-    public int PassedChar { get; init; }
     /// <summary>PassedKey のとき Ctrl を押していたか。</summary>
     public bool Ctrl { get; init; }
     /// <summary>フォーカスが入力欄に入った (設定によっては入力モードを表示する)。</summary>
@@ -324,7 +322,7 @@ public sealed record ImeState
 /// 受け取ったキーを本体が使わなければ SendInput でアプリに送り直すしかなく、送り直したキーは届かない (ストアアプリ・管理者として動くアプリ)、
 /// 後から打ったキーと順番が入れ替わる、押したままの repeat として届くことがある (docs/dev/TSF_DESIGN.md の「キーの流れ」)。
 /// そのため本体は状態が変わるたびに使うキーを先に知らせ、フロントはそれ以外のキーを受け取らずにアプリに通す。
-/// PrintableAscii は、Ctrl・Alt・Command を押さずに打った ASCII の文字 (! から ~ まで。空白は含まない) を受け取るか。PrintableAsciiExcept はそのうち受け取らない文字。
+/// PrintableAscii は、Ctrl・Alt・Command を押さずに打った ASCII の文字 (! から ~ まで。空白は含まない) を受け取るか。
 /// テンキー (仮想キーコード 0x60〜0x6F) の文字は、PrintableAscii でも受け取らない (変換していないときの本体はテンキーをそのまま通すので、
 /// 受け取ってからアプリに入れ直すと、入れ直しが届かない入力欄でテンキーが効かなくなる: issue #2388)。
 /// Shortcuts は文字に関係なく受け取るキー (Space・Shift+Space・入力モードのキーなど。TSF は修飾キー付きのものを PreserveKey で登録する)。
@@ -332,7 +330,6 @@ public sealed record ImeState
 public sealed record ImeCapture
 {
     public bool PrintableAscii { get; init; }
-    public string PrintableAsciiExcept { get; init; } = "";
     /// <summary>
     /// かな入力のキー (仮想キーコード)。Ctrl・Alt・Command を押さずに打ったら、文字によらず受け取る (Shift と一緒でも)。
     /// かなは文字でなくキーの位置で決まり、ASCII の文字を出さないキーもある (JIS 配列の Shift+0 の を。PrintableAscii では受け取れない: #2703)。
