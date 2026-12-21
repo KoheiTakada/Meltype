@@ -423,7 +423,7 @@ internal class HardwareCompositionPopup(
                 maxW = maxOf(maxW, baseOverhead + numberOverhead + swatchW + labelW + noteW)
             }
         }
-        // 意味が遅れて表示される前に横幅を確保する。右端で幅が変わると候補窓が左へ動く。
+        // 意味の分の横幅も含める。右端で幅が変わると候補窓が左へ動く。
         val meaning = this.meaning
         val mPaint = meaningLabel?.paint
         if (meaning != null && mPaint != null) {
