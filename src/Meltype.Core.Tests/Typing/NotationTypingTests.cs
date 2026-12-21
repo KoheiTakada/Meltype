@@ -651,7 +651,7 @@ public static class NotationTypingTests
         sub.Type("google.github ");
         Assert.Equal("github", sub.Host.View!.Clauses![2], "ドメインの後ろも小文字が第1候補");
 
-        // ユーザー辞書に登録した読み (HasRegisteredReading) でも、登録語の次の英語候補は iPhone → iphone の順
+        // ユーザー辞書に登録した読み (RegisteredReadingConversion) でも、登録語の次の英語候補は iPhone → iphone の順
         var userDict = new UserDictionary(null);
         userDict.Add("iphone", "アイフォーン");
         var reg = new Keyboard(userDictionary: userDict);
