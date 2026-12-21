@@ -57,6 +57,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     private const double KnownEnglishCost = 1;
     // english-even-if-romaji.txt の語 (open・feature): ローマ字としても読めるが、英語で打つことの多い語
     private const double ReadableEnglishCost = 0.7;
+    // 綴りが RARE の固有名詞 (DeNA・Oman・分野の辞書の ITOH)。RARE の読みの日本語の語 (RareWordCost) と同じ重さで、普通の日本語の語に譲る
+    private const double RareEnglishCost = 2.5;
     // ユーザーが英字に直して覚えた語。同じ読みの日本語の語 (sushi = すし、重み 1) より軽くする
     private const double LearnedEnglishCost = 0.7;
     // 小文字の 2 文字以下の知っている英単語 (be・pa・on) に足す。ローマ字の 1 音と同じ綴りなので、辞書にない日本語の語 (すべ・ろんぱ) が
@@ -895,6 +897,9 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         else if (learning?.Get(lower) == false)
             // かなに直して覚えた語 (google を ごおgぇ に) は、日本語の語として読む
             edges.Add((new LatticeEdge(start, end, false, Words.Romaji.ConvertLenient(lower.ToString(), final: true), true, false), JapaneseWordCost));
+        else if (!kanaInput && span.Length > 1 && Words.IsWordCasing(span, lower) && Words.ProperNouns.IsRare(lower))
+            // かな入力では足さない。キーの英字の並びが RARE の綴りに一致しても、その語を打ったとは限らない (英単語の頭・知らない英字の辺と同じ)
+            edges.Add((new LatticeEdge(start, end, true, "", false, false), RareEnglishCost));
         else if (!kanaInput && end == text.Length && span.Length >= 4 && IsAllAsciiLower(span) &&
                  unknown[Math.Max(start, Math.Min(end, prepared.Raw.Length))] > unknown[start] && Words.IsEnglishPrefix(span))
             // 入力の最後の、英単語の頭 (insta|ll)。入力途中の子音より前に、ローマ字で読めない英字があるときだけ (mala は まぁ、mits は みつ の途中)
