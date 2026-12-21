@@ -4,7 +4,7 @@
 //! 候補の一覧。Windows 11 の Microsoft IME に寄せた見た目:
 //!   角丸 (DWM)、ライト / ダークは Windows の設定に合わせる、縦 1 列で番号 + 候補、
 //!   選んでいる行は背景を薄く塗って左端にアクセントの縦線、9 個ずつのページ。
-//! 打ったキーと「もしかして」は一覧の上に、候補の意味は少し止まったら一覧の右に出す。
+//! 打ったキーと「もしかして」は一覧の上に、選んでいる候補の意味は一覧の右に出す。
 //! Meltype キーボードの変換ボックス (src/Meltype.Windows の CompositionWindow) は別の実装なので、見た目を変えたら両方を直す。
 //!
 //! 候補の一覧は、TSF の UI Element (ITfCandidateListUIElement) として ITfUIElementMgr にも知らせる。
