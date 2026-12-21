@@ -42,9 +42,7 @@ function kanaReadingOf(name: string): string | null {
 interface Config {
   format: Format;
   commentAt?: (line: string) => number;
-  untrimmed?: boolean;
   keysOf?: (line: string) => [string, string][];
-  allowRepeats?: boolean;
   sections?: () => (line: string) => string[];
 }
 /** 問題の場所と内容。line は無いこともある */
@@ -64,10 +62,8 @@ const englishWords: Config = {
  * 辞書ごとの扱い。各辞書には既定 (checkDictionary) と違う項目だけを書く。
  *   format    … # 以降を除いた行を渡すと、エラーの並び (null は問題なし) を返す。必須
  *   commentAt … コメントの始まり (無ければ -1)。Core の読み方に合わせる。既定は # から行末まで
- *   untrimmed … 前後の空白を除かずに format に渡すか。既定は除く
  *   keysOf    … 重複を見る単位 ([キー, 中身] の並び)。既定は行全体。
  *               キーが同じで中身が違えば、後の行が前の行を上書きするか、どちらが効くか決まらないのでエラー。中身まで同じなら警告
- *   allowRepeats … 中身まで同じ重複を警告しないか。既定は警告する
  *   sections  … 節で決まりが変わる辞書の検査を作る関数。作った検査に 1 行ずつ (\r を除いた行全体) 渡すとエラーの並びを返す。既定は無し
  */
 const dictionaries: Record<string, Config> = {
@@ -80,21 +76,6 @@ const dictionaries: Record<string, Config> = {
         .filter((w) => !/^[ァ-ヺー]+$/.test(w))
         .map((w) => `「${w}」がカタカナでない`),
     ]),
-  },
-  "propernouns-even-if-romaji.txt": {
-    // Core (ProperNouns) は空白・タブ・, で区切った語のうち、ASCII の図形文字だけの語を登録し、それ以外は黙って捨てる。
-    // 英字を含まない語は、判定で固有名詞として区切らない
-    format: words((w) =>
-      /^[!-~]*[A-Za-z][!-~]*$/.test(w)
-        ? null
-        : `「${w}」が英字を含む ASCII の図形文字だけの語でない (Core は登録しない)`,
-    ),
-    // Core は行を trim せず半角空白・タブ・, で区切るので、行頭・行末の全角空白は隣の語に付いたまま残り、その語は登録されない
-    untrimmed: true,
-    // Core は小文字で引き、先に出た綴りを正規形として表示する。小文字で同じ語に違う綴りがあると、後の綴りは使われない
-    keysOf: (line) => coreTokens(line).map((w) => [w.toLowerCase(), w]),
-    // 分類ごとに同じ語を置いてよい (同じ綴りなら正規形は変わらない)
-    allowRepeats: true,
   },
   // Core は小文字にして読むので、大文字を含んでも同じ語
   "treat-as-english.txt": englishWords,
@@ -467,9 +448,7 @@ export function checkDictionary(
   const {
     format,
     commentAt = (line) => line.indexOf("#"),
-    untrimmed = false,
     keysOf = (line) => [[line.trim(), line.trim()]],
-    allowRepeats = false,
     sections,
   } = config;
   const sectionCheck = sections?.();
@@ -487,9 +466,7 @@ export function checkDictionary(
     if (line.trim() === "") return;
     if (/[ \t]$/.test(raw.replace(/\r$/, "")) && hash < 0)
       warnings.push({ line: lineNo, message: "行の終わりに空白がある" });
-    const problems = format(untrimmed ? line : line.trim()).filter(
-      (p): p is string => Boolean(p),
-    );
+    const problems = format(line.trim()).filter((p): p is string => Boolean(p));
     for (const problem of problems)
       errors.push({ line: lineNo, message: problem });
     if (problems.length > 0) return; // 読めない行は重複を見ない
@@ -501,7 +478,7 @@ export function checkDictionary(
           line: lineNo,
           message: `「${key}」が ${first.lineNo} 行目と食い違う (「${first.value}」と「${value}」)`,
         });
-      else if (!allowRepeats)
+      else
         warnings.push({
           line: lineNo,
           message:

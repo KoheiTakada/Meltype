@@ -6,8 +6,11 @@
 //   node tools/make-countries.ts en.xml dictionaries/special/english-words.txt > dictionaries/words/countries.txt
 // en.xml は https://github.com/unicode-org/cldr の common/main/en.xml。
 // 英語と判定されるかは日英判別の重みで変わるので、いま英語になる国名も含めてすべての語を書く (#1615)。
-// ただし今は、ローマ字として最後まで読める語 (Oman・San) を日英の判定に使わない (ProperNouns のワークアラウンド。#1869)。
 import fs from "node:fs";
+
+// 日本語の語のローマ字と同じ綴りで、日本語を割る語 (omanjuu が omanじゅう、marinochan が marinoちゃん、jan が jan になる)。
+// Jan (Jan Mayen)・Marino (San Marino) は国名の一部で、単独で英字で打つことはまず無い
+const breaksJapanese = new Set(["Jan", "Marino", "Oman"]);
 
 const xml = fs.readFileSync(process.argv[2]!, "utf8");
 // よく使う英単語 (Republic・Island・South・City) は英語として既に知っている。固有名詞にすると候補に大文字の形が出るので入れない
@@ -32,7 +35,11 @@ for (const name of [...names].sort()) {
   for (const word of name.split(/[\s,.&()-]+/)) {
     // 大文字で始まる英字だけの語。小文字の語 (da・and・of) は日本語のローマ字 (だ) を英語にしてしまうので入れない。
     // アクセント付き (Côte・Réunion) は打った英字と一致しないので入れない
-    if (!/^[A-Z][A-Za-z]+$/.test(word) || common.has(word.toLowerCase()))
+    if (
+      !/^[A-Z][A-Za-z]+$/.test(word) ||
+      common.has(word.toLowerCase()) ||
+      breaksJapanese.has(word)
+    )
       continue;
     words.add(word);
   }
