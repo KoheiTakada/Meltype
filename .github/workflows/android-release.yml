@@ -174,7 +174,7 @@ jobs:
   # ソースのコードを実行するジョブ。署名鍵と書き込み権限を持たせない。
   build:
     needs: prepare
-    if: needs.prepare.outputs.go == 'true'
+    if: "!cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.go == 'true'"
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -254,7 +254,7 @@ jobs:
   # 署名して公開するジョブ。ソースを取得も実行もしない。
   release:
     needs: [prepare, build]
-    if: needs.build.result == 'success'
+    if: "!cancelled() && needs.prepare.result == 'success' && needs.build.result == 'success'"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
