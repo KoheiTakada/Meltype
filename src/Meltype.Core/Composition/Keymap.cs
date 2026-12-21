@@ -36,30 +36,25 @@ internal sealed record Keymap(
             .Where(chord => chord.Modifiers == ShortcutModifiers.Control && chord.Vk != SemicolonOrColon)
             .Select(chord => chord.Vk);
 
-    /// <summary>キーの働きを決める設定。表はこの値だけから作る。</summary>
+    /// <summary>キーの働きを決める設定の値。表はこの値だけから作る。</summary>
     private sealed record KeySettings(
         bool SeparateKeyRoles, bool NonConvertCyclesKana, bool AlphanumericKeyStartsAsTyped, bool TabConversion, bool EscStepsBack,
         bool AtokConversionKeys, bool PartialCommit, bool FunctionKeysAffectSelectedClause, bool EscRevertsSelectedClause,
-        bool ContinueAfterConversion, bool NumberKeysSelectCandidates, ControlKeyLayout ControlKeys, string ControlKeyBindings);
-
-    private sealed record Built(KeySettings Settings, Keymap Keymap);
-
-    // 控え: キーを処理するたびに表を作ると、1 キーあたりの一時メモリが 3 割ほど増える (--perf)。設定が同じ間は、前に作った表を使う。
-    // 設定の値ごとに作り直すので、外れても結果は同じ
-    private static Built? last;
-
-    /// <summary>キーの働きを決める設定から作った表。</summary>
-    internal static Keymap FromSettings(Settings settings)
+        bool ContinueAfterConversion, bool NumberKeysSelectCandidates, ControlKeyLayout ControlKeys, string ControlKeyBindings)
     {
-        var key = new KeySettings(
+        public static KeySettings Of(Settings settings) => new(
             settings.SeparateKeyRoles, settings.NonConvertCyclesKana, settings.AlphanumericKeyStartsAsTyped, settings.TabConversion, settings.EscStepsBack,
             settings.AtokConversionKeys, settings.PartialCommit, settings.FunctionKeysAffectSelectedClause, settings.EscRevertsSelectedClause,
             settings.ContinueAfterConversion, settings.NumberKeysSelectCandidates, settings.ControlKeys, settings.ControlKeyBindings);
-        if (last is { } built && built.Settings == key) return built.Keymap;
-        var keymap = Build(key);
-        last = new(key, keymap);
-        return keymap;
     }
+
+    private KeySettings? Source { get; init; }
+
+    /// <summary>settings から作っても同じ表になるか (キーの働きを決める設定の値が、この表を作ったときと同じか)。</summary>
+    internal bool IsFor(Settings settings) => Source == KeySettings.Of(settings);
+
+    /// <summary>キーの働きを決める設定から作った表。</summary>
+    internal static Keymap FromSettings(Settings settings) => Build(KeySettings.Of(settings));
 
     private static Keymap Build(KeySettings settings)
     {
@@ -140,7 +135,8 @@ internal sealed record Keymap(
         AddControlKeys(settings, typing, converting);
         return new(typing, converting,
             settings.ContinueAfterConversion ? new TypedAction.KeepTyping() : new TypedAction.CommitAndType(),
-            settings.NumberKeysSelectCandidates ? new DigitsAction.SelectCandidate() : null);
+            settings.NumberKeysSelectCandidates ? new DigitsAction.SelectCandidate() : null)
+        { Source = settings };
     }
 
     /// <summary>
