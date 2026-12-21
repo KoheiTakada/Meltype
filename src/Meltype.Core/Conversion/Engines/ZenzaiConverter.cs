@@ -679,7 +679,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         }
         // 起動の途中 (記録を書いてから _pidFile・_process に入れるまで) なら、ここでは記録を消せず、起動するスレッドが _disposed を見て llama-server を終わらせ、記録を消す。
         // それを待ってから戻る (待たないと、Dispose から戻った後に記録が消える)。起動するスレッドは _disposed を見てすぐ終わるので、長く待たない
-        _starting?.Wait(TimeSpan.FromSeconds(5));
+        // 起動するスレッドの例外は Dispose で投げない (Wait は投げる。投げるとほかの変換エンジンを解放しない)
+        if (_starting is { } starting) Task.WaitAny([starting], TimeSpan.FromSeconds(5));
         DeletePidFile();
         _http.Dispose();
     }

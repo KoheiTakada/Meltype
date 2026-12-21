@@ -206,7 +206,10 @@ public sealed class MeltypeRuntime : IDisposable
         var converter = new HybridConverter(mozc, () => Settings.Current is { UseZenzai: true } settings
             ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory))
             : zenzai.Get("", ""));
-        _ = ForgetZenzaiHallucinations(converter);
+        // 失敗はコードの誤り。入力は続けられるので、アプリを落とさずにログに書く
+        ForgetZenzaiHallucinations(converter).ContinueWith(
+            task => Diagnostics.Log.Error($"Zenzai の壊れた答えを学習から消せませんでした: {task.Exception}"),
+            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
         ConnectUserDictionary(converter);
         return converter;
     }
