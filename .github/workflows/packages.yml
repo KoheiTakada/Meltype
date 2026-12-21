@@ -21,7 +21,7 @@
 # 置き場所 (R2) を移すときは、pkg.meltype.moe の向き先を新しい置き場所に変える (github.io で配っていたときは、org の移管で URL が変わり、登録した人全員に書き換えてもらうことになった)。
 # パッケージの種類を足すときは、同じドメインの /<種類> と /pre/<種類> に置き、上の一覧に足す。
 #
-# チャンネルは 2 つ (linux/repository-channel.sh): stable (/) は正式版だけ、pre (/pre/) はプレリリースも含めて一番新しい版。
+# チャンネルは 2 つ (linux/repository-channel.sh): stable (/) は正式版だけ、pre (/pre/) はプレリリースも含めて一番新しい版 (古い系列の正式版は出さない)。
 # pre には正式版も公開するので、pre を登録した人は、正式版の後も次のプレリリースに更新される。
 # プレリリースを stable に公開すると、正式版を使う人に入り、apt では正式版を入れ直すこともできなくなる。
 # release.yml が publish のあとに呼ぶ。手動実行すると、指定したタグのリリースから作り直す (失敗した種類だけ再実行するときなど)。
@@ -74,28 +74,38 @@ env:
   AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
 
 jobs:
-  # 正式版は stable と pre に、プレリリースは pre にだけ公開する
+  # 正式版は stable に、プレリリースも含めて一番新しい版は pre に公開する (packaging/is-newest-release.sh)
   channels:
     runs-on: ubuntu-24.04
     outputs:
       channels: ${{ steps.channels.outputs.channels }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: channels
         run: |
           if [[ "$TAG" != v* ]]; then
             echo "::error::リリースのタグ (v1.8.0 など) を指定してください: $TAG"
             exit 1
           fi
-          if [[ "$TAG" == *-* ]]; then
-            echo 'channels=["pre"]' >> "$GITHUB_OUTPUT"
-          else
-            echo 'channels=["stable","pre"]' >> "$GITHUB_OUTPUT"
-          fi
+          channels=()
+          if [[ "$TAG" != *-* ]]; then channels+=('"stable"'); fi
+          # 終了コード 2 以上 (gh の失敗など) は失敗にする (pre を黙って省かない)
+          newest=0
+          bash packaging/is-newest-release.sh "$TAG" || newest=$?
+          case "$newest" in
+            0) channels+=('"pre"') ;;
+            1) ;;
+            *) exit "$newest" ;;
+          esac
+          echo "channels=[$(IFS=,; echo "${channels[*]}")]" >> "$GITHUB_OUTPUT"
 
   apt:
     runs-on: ubuntu-24.04
     environment: packages
     needs: channels
+    if: needs.channels.outputs.channels != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -144,6 +154,7 @@ jobs:
     runs-on: ubuntu-24.04
     environment: packages
     needs: channels
+    if: needs.channels.outputs.channels != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -192,6 +203,7 @@ jobs:
     container: docker.io/library/archlinux:latest
     environment: packages
     needs: channels
+    if: needs.channels.outputs.channels != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -239,6 +251,7 @@ jobs:
     runs-on: ubuntu-24.04
     environment: packages
     needs: channels
+    if: needs.channels.outputs.channels != '[]'
     strategy:
       fail-fast: false
       matrix:

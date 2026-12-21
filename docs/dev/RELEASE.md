@@ -47,7 +47,7 @@ flowchart TD
 | fcitx5 の Flatpak x86_64 / aarch64 | `meltype-<版>-x86_64.flatpak` / `meltype-<版>-aarch64.flatpak` | Flathub の fcitx5 (`org.fcitx.Fcitx5`) の extension の bundle |
 | TTY x86_64 / ARM64 | `Meltype-<版>-tty-linux.zip` / `Meltype-<版>-tty-linux-arm64.zip` | pty で使う端末版 |
 
-正式版では、公開後に Homebrew Cask の更新 PR (取り込むと `Casks/meltype.rb`・`Casks/meltype@pre.rb` が新しくなります) と winget の更新 PR を作り、apt・dnf・pacman・Flatpak のリポジトリを https://pkg.meltype.moe へ公開します。署名鍵か、environment `packages` の R2 の secret が未設定ならリポジトリの公開ジョブは失敗します。プレリリースは、プレリリースのチャンネル (Homebrew の `meltype@pre` と https://pkg.meltype.moe/pre/) にだけ公開します (正式版を使う人の `apt upgrade`・`dnf upgrade`・`pacman -Syu`・`flatpak update`・`brew upgrade` に入れないため)。プレリリースのチャンネルには正式版も公開するので、プレリリースのチャンネルを登録した人は、正式版とプレリリースのうち新しいほうに更新されます。winget にはプレリリースを公開しません。
+正式版では、公開後に Homebrew Cask の更新 PR (取り込むと `Casks/meltype.rb`・`Casks/meltype@pre.rb` が新しくなります) と winget の更新 PR を作り、apt・dnf・pacman・Flatpak のリポジトリを https://pkg.meltype.moe へ公開します。署名鍵か、environment `packages` の R2 の secret が未設定ならリポジトリの公開ジョブは失敗します。プレリリースは、プレリリースのチャンネル (Homebrew の `meltype@pre` と https://pkg.meltype.moe/pre/) にだけ公開します (正式版を使う人の `apt upgrade`・`dnf upgrade`・`pacman -Syu`・`flatpak update`・`brew upgrade` に入れないため)。プレリリースのチャンネルには正式版も公開するので、プレリリースのチャンネルを登録した人は、正式版とプレリリースのうち新しいほうに更新されます。プレリリースのチャンネルの版は 1 つなので、公開済みのリリースより古い版 (`1.9.0-pre.1` の後の `1.8.1` など) はプレリリースのチャンネルに公開しません (`packaging/is-newest-release.sh`)。winget にはプレリリースを公開しません。
 
 Windows の [コード署名](../CODE-SIGNING.md) と [SignPath テスト署名の設定手順](../SIGNPATH-SETUP.md)。テスト署名は独立した手動ワークフローで、現在の配布手順は変更しません。
 

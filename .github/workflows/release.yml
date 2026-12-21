@@ -116,9 +116,21 @@ jobs:
           name: meltype-mac
           path: dist
       - name: Homebrew cask
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           node packaging/make-manifests.ts "${GITHUB_REF_NAME#v}" "dist/Meltype-${GITHUB_REF_NAME#v}-mac.zip"
-          cat dist/manifests/homebrew/Casks/*.rb
+          # meltype@pre は、プレリリースも含めて一番新しい版だけ (古い系列の正式版で戻さない)
+          newest=0
+          bash packaging/is-newest-release.sh "$GITHUB_REF_NAME" || newest=$?
+          case "$newest" in
+            0) ;;
+            1) rm 'dist/manifests/homebrew/Casks/meltype@pre.rb' ;;
+            *) exit "$newest" ;;
+          esac
+          # 古い系列のプレリリースでは cask が残らない。そのときは次の手順も何もしない
+          shopt -s nullglob
+          for cask in dist/manifests/homebrew/Casks/*.rb; do cat "$cask"; done
       # GitHub App のトークンなら、作成した PR の CI も起動する (bot.yml / sponsors.yml と同じ)。
       - id: app-token
         if: vars.BOT_APP_ID != ''
@@ -133,6 +145,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
         run: |
+          shopt -s nullglob
           version="${GITHUB_REF_NAME#v}"
           branch="homebrew-cask-${version}"
           # base の Casks/ が、作った cask (meltype.rb・meltype@pre.rb) とすべて同じか
