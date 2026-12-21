@@ -227,7 +227,7 @@ internal static class WordDictionary
     /// <item>RARE の読みは Rare (readings-rare.txt と同じ重い日本語の語) にする。分野の辞書 (人名・駅名など 6 万語) を Common にすると、英単語を日本語と読む (she → しぇ・babe → ばべ)</item>
     /// <item>絵文字の辞書 (dictionaries/special/emoji*.txt) の読み (あおいはーと) は打つ語でないので入れない (omen → おめん・pain → ぱいん になる)。英字の表記の語の読みとひらがなでない読みも入れない</item>
     /// <item>綴りは英小文字だけで 5 文字以上。4 文字以下には、ローマ字として読める綴り (mino・nisa: 日本人名を minoせき にする) と頭字語 (ip・hd・min: minnani を minなに にする) が多い</item>
-    /// <item>SPELLING が RARE の語と、読みがどれも RARE の語の綴りは入れない (日英の判定では重い英語の語にする: ProperNouns)</item>
+    /// <item>SPELLING が RARE の語の綴りは入れない (日英の判定では重い英語の語にする: ProperNouns)。読みがどれも RARE の語 (分野の辞書の vancomycin・sepsis) の綴りは入れる。ProperNouns は固有名詞だけを重い英語の語にするので、入れないと医療の語 (NOUN) がかなに割れる (sepsis → せpしs)</item>
     /// </list>
     /// </summary>
     public static (string Common, string Rare, string Spellings) JudgingTexts => SharedJudgingTexts.Value;
@@ -241,7 +241,7 @@ internal static class WordDictionary
         {
             Scan(name, DictionarySource.ReadEmbedded(name, folder), (line, facts, readings) =>
             {
-                if (facts.Spelling is { } range && !facts.RareSpelling && (readings.Count == 0 || readings.Exists(r => !r.Rare)) && line[range] is { Length: >= 5 } spelling && !spelling.ContainsAnyExcept(LowerLetters)) spellings.Append(spelling).Append('\n');
+                if (facts.Spelling is { } range && !facts.RareSpelling && line[range] is { Length: >= 5 } spelling && !spelling.ContainsAnyExcept(LowerLetters)) spellings.Append(spelling).Append('\n');
                 if (line[facts.Surface].ContainsAny(AsciiLetters)) return;
                 var kind = ConjugationKind(facts.Class);
                 foreach (var reading in readings)

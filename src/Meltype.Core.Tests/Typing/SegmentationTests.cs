@@ -172,6 +172,13 @@ public static class SegmentationTests
         k.Type("dena ");
         Assert.Equal("でな", string.Concat(k.Host.View!.Clauses!));
         Assert.True(k.Host.View.Candidates.Contains("DeNA"), string.Join(" ", k.Host.View.Candidates));
+        // 読みがどれも RARE の語 (domain-medical.txt の NOUN の sepsis・vancomycin) は固有名詞でないので、知っている英単語のまま
+        foreach (var word in new[] { "sepsis", "vancomycin" })
+        {
+            var m = new Keyboard();
+            m.Type(word);
+            Assert.Equal(word, m.Showing);
+        }
     }
     [Fact]
     public static void DictionaryAdditions_ReportedWordsStayEnglish()
