@@ -46,14 +46,18 @@ internal readonly record struct Deadline
             return true;
         }
         if (Passed) return task.IsCompleted;
+        using var passed = new CancellationTokenSource(Remaining, _time!);
+        // タイマーを作ってから時刻を確かめ直す。Remaining を読んでからタイマーを作るまでに時計が進む (テストの偽の時計を別のスレッドが進める) と、
+        // タイマーは進んだ後の時刻から数えるので、時刻を過ぎても発火しない
+        if (Passed) return task.IsCompleted;
         try
         {
-            task.WaitAsync(Remaining, _time!).Wait();
+            task.Wait(passed.Token);
             return true;
         }
-        catch (AggregateException ex) when (ex.InnerException is TimeoutException)
+        catch (OperationCanceledException)
         {
-            return false;
+            return task.IsCompleted;
         }
     }
 }
