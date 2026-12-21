@@ -407,6 +407,21 @@ public static class ConversionTests
         Assert.Equal("←", k.Host.View!.Clauses![0], "ライブ変換でも使う");
     }
     [Fact]
+    public static void TypedQuestionMark_ChangesEngineClauses()
+    {
+        // かなのすぐ後ろの ? は ？ を付けて変換エンジンに頼む (ちがくない だけでは 土地学内)。Mozc は付けた ？ を ? でも ？ でも返す
+        foreach (var answer in new[] { "?", "？" })
+        {
+            using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading == "ちがくない？"
+                ? "ちがくない\x1f違くない\x1e？\x1f" + answer
+                : reading + '\x1f' + (reading == "ちがくない" ? "土地学内" : reading)));
+            var k = new Keyboard(converter: mozc);
+            k.Type("tigakunai? ");
+            k.Press(VirtualKeys.Return);
+            Assert.Equal("違くない？", k.Host.Document, "Mozc の答えの記号: " + answer);
+        }
+    }
+    [Fact]
     public static void LetterKanaReading_ReachesEngineAsTyped()
     {
         // 語の辞書の英字とかなが混ざる読み (みとうjr → 未踏ジュニア・IgGそがいやく → IgG阻害薬) は、英字を打ったまま読みに入れて変換エンジンに頼む
