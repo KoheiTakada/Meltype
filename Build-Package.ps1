@@ -123,7 +123,8 @@ dotnet publish (Join-Path $root 'src\Meltype.Windows\Meltype.Windows.csproj') -c
     -p:AppHostDotNetSearch=AppRelative -p:AppHostRelativeDotNet=dotnet '-warnaserror:NU1903,NU1904'
 if ($LASTEXITCODE -ne 0) { throw "ビルドに失敗しました (exit code $LASTEXITCODE)。" }
 
-# -Step Build で生成した app を再利用する。
+# 設定アプリ (src\Meltype.Settings) は NativeAOT でビルドし、同梱の .NET ランタイムに依存させない (ランタイムは下で Meltype.exe が使うものだけに削るため)。
+# Meltype.portable とデータフォルダーを共有するため、Meltype.exe と同じ場所に配置する。
 dotnet publish (Join-Path $root 'src\Meltype.Settings\Meltype.Settings.csproj') -c Release -r win-x64 -o $app -p:DebugType=none '-warnaserror:NU1903,NU1904'
 if ($LASTEXITCODE -ne 0) { throw "設定アプリのビルドに失敗しました (exit code $LASTEXITCODE)。" }
 
@@ -132,14 +133,15 @@ if (-not $Portable) {
     if ($LASTEXITCODE -ne 0) { throw "インストーラーのエンジンのビルドに失敗しました (exit code $LASTEXITCODE)。" }
 }
 
-# 設定アプリは NativeAOT でビルドし、同梱ランタイムに依存させない。
-# Meltype.portable とデータフォルダーを共有するため、Meltype.exe と同じ場所に配置する。
+# native\mozc\Build-Mozc.ps1 でビルドした Mozc (mozc_server) を同梱する。Bazel のビルドに 1 時間近くかかるため、ここではビルドせず呼び出し側に任せる
+# (CI は windows.yml の mozc ジョブ)。無ければ漢字に変換できないパッケージになるため、ビルドを中断する。
 if (-not (Test-Path -LiteralPath (Join-Path $mozcBin 'mozc_server.exe'))) {
     throw 'Mozc (mozc_server) がありません。native\mozc\Build-Mozc.ps1 で native\mozc\bin\ に作ってください。'
 }
 # Build-Mozc.ps1 が収集した Visual C++ ランタイムを同梱する。
 # 必要な DLL は VC-RUNTIME.txt に記録されている (dumpbin で依存関係を調査)。
-# バージョンの不一致を防ぐため、不足時は他の環境から補完せずビルドを中断する。
+# バージョンの不一致を防ぐため、不足時は他の環境から補完せずビルドを中断する
+# (不足したまま配布すると、Visual C++ 再頒布可能パッケージが無い PC で mozc_server が起動できない)。
 $runtimeList = Join-Path $mozcBin 'VC-RUNTIME.txt'
 $runtimeDlls = if (Test-Path -LiteralPath $runtimeList) { @(Get-Content -LiteralPath $runtimeList | Where-Object { $_.Trim() }) } else { @() }
 $missing = $runtimeDlls | Where-Object { -not (Test-Path -LiteralPath (Join-Path $mozcBin $_)) }
