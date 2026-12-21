@@ -239,6 +239,8 @@ pub struct Ime {
     stale_state: Cell<bool>,
     reinjector: RefCell<Reinjector>,
     preserved: RefCell<Vec<(keys::PreservedKey, GUID)>>,
+    /// アプリが入力コンテキストを外した (ImmAssociateContext(hwnd, NULL)) のを見た、トップレベルのウィンドウ
+    detached_window: Cell<Option<HWND>>,
 }
 
 /// 下線の種類の GUID の番号 (TfGuidAtom)。登録できなかった種類は None (下線を付けない)
@@ -337,6 +339,7 @@ impl Ime {
                 stale_state: Cell::new(false),
                 reinjector: RefCell::new(Reinjector::default()),
                 preserved: RefCell::new(Vec::new()),
+                detached_window: Cell::new(None),
             }
         })
     }
