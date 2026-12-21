@@ -23,7 +23,7 @@ public static class WordDictionaryTests
             foreach (var word in words)
             {
                 if (!first.TryAdd((word.Surface, word.Class), (name, word)) && first[(word.Surface, word.Class)] is var (otherName, other) &&
-                    (other.Spelling != word.Spelling || other.Variant != word.Variant))
+                    (other.Spelling != word.Spelling || other.RareSpelling != word.RareSpelling || other.Variant != word.Variant))
                     mismatches.Add($"{word.Surface} ({otherName} と {name})");
             }
         }
@@ -138,13 +138,16 @@ public static class WordDictionaryTests
     }
 
     [Fact]
-    public static void SpelledWords_LeaveOutWordsWithOnlyRareReadings()
+    public static void SpelledWords_MarkRareSpellingsAndWordsWithOnlyRareReadings()
     {
-        // 分野の辞書の英字の固有名詞 (domain-names.txt の ITOH・domain-propernouns.txt の TIS) は、日英の判定と英字の名前の予測に入れない
-        Assert.DoesNotContain(WordDictionary.SpelledWords, w => w.Spelling is "itoh" or "tis");
-        Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "xiaomi");
-        // 読みの無い語 (countries.txt の Afghanistan) は入れる
-        Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "afghanistan" && w.Readings.IsEmpty);
+        // 分野の辞書の英字の固有名詞 (domain-names.txt の ITOH・domain-propernouns.txt の TIS) は、読みがどれも RARE なので綴りも RARE。英字の名前の予測には読みを出さない
+        Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "itoh" && w.Rare && w.Readings.IsEmpty);
+        Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "tis" && w.Rare);
+        // SPELLING の RARE (web-services.txt の DeNA) は、読みを予測に出す
+        Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "dena" && w.Rare && !w.Readings.IsEmpty);
+        Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "xiaomi" && !w.Rare);
+        // 読みの無い語 (countries.txt の Afghanistan) は RARE でない
+        Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "afghanistan" && w.Readings.IsEmpty && !w.Rare);
     }
 
     [Fact]
@@ -170,18 +173,20 @@ public static class WordDictionaryTests
             "氣\tCLASS NOUN\tVARIANT\tREADING き",
             "上\tCLASS NOUN\tREADING うえ\tREADING かみ RARE\r",
             "Louis Vuitton\tCLASS PROPER_NOUN\tSPELLING louis vuitton\tREADING るいゔぃとん",
-            "Heroku\tCLASS PROPER_NOUN\tSPELLING heroku"));
+            "Heroku\tCLASS PROPER_NOUN\tSPELLING heroku",
+            "Oman\tCLASS PROPER_NOUN\tSPELLING oman RARE"));
         Assert.Equal(
             [
-                new Word("#⃣", WordClass.Symbol, null, false, [new("しゃーぷ", false, false, false)]),
-                new Word("ChatGPT", WordClass.Noun, "chatgpt", false, [new("ちゃっとじーぴーてぃー", false, false, false), new("ちゃっぴー", true, false, false)]),
-                new Word("氣", WordClass.Noun, null, true, [new("き", false, false, false)]),
-                new Word("上", WordClass.Noun, null, false, [new("うえ", false, false, false), new("かみ", false, false, true)]),
-                new Word("Louis Vuitton", WordClass.ProperNoun, "louis vuitton", false, [new("るいゔぃとん", false, false, false)]),
-                new Word("Heroku", WordClass.ProperNoun, "heroku", false, []),
+                new Word("#⃣", WordClass.Symbol, null, false, false, [new("しゃーぷ", false, false, false)]),
+                new Word("ChatGPT", WordClass.Noun, "chatgpt", false, false, [new("ちゃっとじーぴーてぃー", false, false, false), new("ちゃっぴー", true, false, false)]),
+                new Word("氣", WordClass.Noun, null, false, true, [new("き", false, false, false)]),
+                new Word("上", WordClass.Noun, null, false, false, [new("うえ", false, false, false), new("かみ", false, false, true)]),
+                new Word("Louis Vuitton", WordClass.ProperNoun, "louis vuitton", false, false, [new("るいゔぃとん", false, false, false)]),
+                new Word("Heroku", WordClass.ProperNoun, "heroku", false, false, []),
+                new Word("Oman", WordClass.ProperNoun, "oman", true, false, []),
             ],
             words,
-            (a, b) => a.Surface == b.Surface && a.Class == b.Class && a.Spelling == b.Spelling && a.Variant == b.Variant && a.Readings.SequenceEqual(b.Readings));
+            (a, b) => a.Surface == b.Surface && a.Class == b.Class && a.Spelling == b.Spelling && a.RareSpelling == b.RareSpelling && a.Variant == b.Variant && a.Readings.SequenceEqual(b.Readings));
     }
 
     [Fact]
@@ -205,6 +210,7 @@ public static class WordDictionaryTests
     [InlineData("上\tCLASS NOUN\tREADING うえ ")]
     [InlineData("上\tCLASS NOUN\tVARIANT yes\tREADING うえ")]
     [InlineData("GitHub\tCLASS NOUN\tSPELLING GitHub\tREADING ぎっとはぶ")] // 綴りは小文字
+    [InlineData("Jan\tCLASS PROPER_NOUN\tSPELLING jan COMMON")]
     [InlineData("上\tCLASS NOUN\tREADING うえ\n上\tCLASS NOUN\tREADING かみ")] // 同じ語の重複
     public static void Parse_RejectsMalformedLine(string text)
     {

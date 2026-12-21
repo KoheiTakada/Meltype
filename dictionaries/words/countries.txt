@@ -2,7 +2,7 @@
 # Unicode CLDR common/main/en.xml の国・地域名 (別名を含む) を語に分け、よく使う英単語 (english-words.txt) にある語を除いた。
 # Copyright © 1991-2026 Unicode, Inc. Unicode License v3 (SPDX: Unicode-3.0)。全文は THIRD-PARTY-NOTICES.md。
 # 作り直し: node tools/make-countries.ts en.xml dictionaries/special/english-words.txt > dictionaries/words/countries.txt
-# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り)
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り [RARE])
 Afghanistan	CLASS PROPER_NOUN	SPELLING afghanistan
 Africa	CLASS PROPER_NOUN	SPELLING africa
 African	CLASS PROPER_NOUN	SPELLING african
@@ -194,6 +194,7 @@ Niue	CLASS PROPER_NOUN	SPELLING niue
 Norfolk	CLASS PROPER_NOUN	SPELLING norfolk
 Norway	CLASS PROPER_NOUN	SPELLING norway
 Oceania	CLASS PROPER_NOUN	SPELLING oceania
+Oman	CLASS PROPER_NOUN	SPELLING oman RARE
 Pakistan	CLASS PROPER_NOUN	SPELLING pakistan
 Palau	CLASS PROPER_NOUN	SPELLING palau
 Palestine	CLASS PROPER_NOUN	SPELLING palestine

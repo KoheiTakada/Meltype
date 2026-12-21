@@ -8,9 +8,11 @@
 // 英語と判定されるかは日英判別の重みで変わるので、いま英語になる国名も含めてすべての語を書く (#1615)。
 import fs from "node:fs";
 
-// 日本語の語のローマ字と同じ綴りで、日本語を割る語 (omanjuu が omanじゅう、marinochan が marinoちゃん、jan が jan になる)。
-// Jan (Jan Mayen)・Marino (San Marino) は国名の一部で、単独で英字で打つことはまず無い
-const breaksJapanese = new Set(["Jan", "Marino", "Oman"]);
+// 日本語の語のローマ字と同じ綴りで、普通の英単語と同じ重さで判定すると日本語を割る語。
+// 国名の一部 (Jan Mayen の Jan・San Marino の Marino) は単独で英字で打つことがまず無いので出さない (marinochan が marinoちゃん、jan が jan になる)。
+// 国名 (Oman) は綴りを RARE にする (omanjuu が omanじゅう になる)
+const fragmentsBreakingJapanese = new Set(["Jan", "Marino"]);
+const namesBreakingJapanese = new Set(["Oman"]);
 
 const xml = fs.readFileSync(process.argv[2]!, "utf8");
 // よく使う英単語 (Republic・Island・South・City) は英語として既に知っている。固有名詞にすると候補に大文字の形が出るので入れない
@@ -38,7 +40,7 @@ for (const name of [...names].sort()) {
     if (
       !/^[A-Z][A-Za-z]+$/.test(word) ||
       common.has(word.toLowerCase()) ||
-      breaksJapanese.has(word)
+      fragmentsBreakingJapanese.has(word)
     )
       continue;
     words.add(word);
@@ -51,9 +53,12 @@ console.log(
     "# Unicode CLDR common/main/en.xml の国・地域名 (別名を含む) を語に分け、よく使う英単語 (english-words.txt) にある語を除いた。",
     "# Copyright © 1991-2026 Unicode, Inc. Unicode License v3 (SPDX: Unicode-3.0)。全文は THIRD-PARTY-NOTICES.md。",
     "# 作り直し: node tools/make-countries.ts en.xml dictionaries/special/english-words.txt > dictionaries/words/countries.txt",
-    "# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り)",
+    "# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り [RARE])",
     ...[...words]
       .sort()
-      .map((w) => `${w}\tCLASS PROPER_NOUN\tSPELLING ${w.toLowerCase()}`),
+      .map(
+        (w) =>
+          `${w}\tCLASS PROPER_NOUN\tSPELLING ${w.toLowerCase()}${namesBreakingJapanese.has(w) ? " RARE" : ""}`,
+      ),
   ].join("\n"),
 );

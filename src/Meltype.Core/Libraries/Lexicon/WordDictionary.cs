@@ -37,18 +37,19 @@ internal enum WordClass
 /// <summary>語の 1 つの読み。</summary>
 internal sealed record WordReading(string Text, bool Shortened, bool Misspelled, bool Rare);
 
-/// <summary>英字の綴りのある語と、その RARE でない読み (<see cref="WordDictionary.SpelledWords"/>)。</summary>
-internal sealed record SpelledWord(string Surface, string Spelling, WordClass Class, ImmutableArray<string> Readings);
+/// <summary>英字の綴りのある語と、その RARE でない読み (<see cref="WordDictionary.SpelledWords"/>)。Rare はよく打つ英語でない綴り。</summary>
+internal sealed record SpelledWord(string Surface, string Spelling, WordClass Class, ImmutableArray<string> Readings, bool Rare);
 
 /// <summary>語の辞書の 1 行 (1 語)。</summary>
-internal sealed record Word(string Surface, WordClass Class, string? Spelling, bool Variant, IReadOnlyList<WordReading> Readings);
+internal sealed record Word(string Surface, WordClass Class, string? Spelling, bool RareSpelling, bool Variant, IReadOnlyList<WordReading> Readings);
 
 /// <summary>
-/// 語の辞書 (1 行に 1 語。<c>表記&lt;TAB&gt;CLASS 品詞&lt;TAB&gt;SPELLING 綴り&lt;TAB&gt;VARIANT&lt;TAB&gt;READING 読み [SHORTENED] [MISSPELLED] [RARE] …</c>)。
+/// 語の辞書 (1 行に 1 語。<c>表記&lt;TAB&gt;CLASS 品詞&lt;TAB&gt;SPELLING 綴り [RARE]&lt;TAB&gt;VARIANT&lt;TAB&gt;READING 読み [SHORTENED] [MISSPELLED] [RARE] …</c>)。
 /// READING と SPELLING のどちらかは要る。読みの無い語 (英語の固有名詞 Heroku) は、打った綴りだけで引く。
 /// 読めない行は飛ばさずに例外にする。組み込みの辞書の形式の検査は、テストで全行を読むことで行う。
 /// RARE はよく使う語でない読み (分野の辞書の語)。Mozc に渡す語は同じ読みの Mozc の語の後ろに出し (make-meltype-dictionary.py)、
 /// 読みで文節をまとめず (<see cref="AppendReadingTable"/>)、日英の判定では重い語にする (<see cref="JudgingTexts"/>)。
+/// SPELLING の RARE はよく打つ英語でない綴り (日本語のローマ字と同じ綴りの DeNA・Oman)。日英の判定では重い英語の語にする (<see cref="SpelledWords"/>)。
 /// 語は表記と CLASS の組で決まる (足: 名詞と人名)。辞書のファイルは出典ごとに分かれているので、同じ語が複数のファイルにあってよく、
 /// その読みは合わせて使う。1 つのファイルの中では、同じ語は 1 行にまとめる。
 /// RARE でない読みの語は、読み全体の候補で Mozc の候補より前に、辞書の名前の順・行の順で出る (候補辞書)。
@@ -151,14 +152,14 @@ internal static class WordDictionary
             var r = readings[i];
             wordReadings[i] = new(line[r.Text].ToString(), r.Shortened, r.Misspelled, r.Rare);
         }
-        return new(line[facts.Surface].ToString(), facts.Class, facts.Spelling is { } spelling ? line[spelling].ToString() : null, facts.Variant, wordReadings);
+        return new(line[facts.Surface].ToString(), facts.Class, facts.Spelling is { } spelling ? line[spelling].ToString() : null, facts.RareSpelling, facts.Variant, wordReadings);
     }
 
     /// <summary>
     /// 語の辞書の、英字の綴り (SPELLING) のある語と、その RARE でない読み。辞書の名前の順・行の順。一度だけ作る。
     /// 英字で打った語の大文字小文字と日英の判定 (ProperNouns)・日英の判定の読み (CommonReadings)・英字の名前の予測 (Predictor) に使う。
-    /// 読みがどれも RARE の語 (分野の辞書の tis・itoh・医療の略語 IABP) は入れない。短い綴りや人名を英語と判定すると、日英の判定を誤る。
-    /// 読みの無い語 (英語の固有名詞) は入れる。
+    /// SPELLING が RARE の語と、読みがどれも RARE の語 (分野の辞書の tis・itoh・医療の略語 IABP) は Rare にする。
+    /// 短い綴りや人名を普通の英単語と同じ重さで英語と判定すると、日英の判定を誤る。
     /// </summary>
     public static ImmutableArray<SpelledWord> SpelledWords => SharedSpelledWords.Value;
 
@@ -175,7 +176,8 @@ internal static class WordDictionary
                 {
                     if (!reading.Rare) texts.Add(line[reading.Text].ToString());
                 }
-                if (readings.Count == 0 || texts.Count > 0) words.Add(new(line[facts.Surface].ToString(), line[spelling].ToString(), facts.Class, texts.ToImmutable()));
+                var rare = facts.RareSpelling || (readings.Count > 0 && texts.Count == 0);
+                words.Add(new(line[facts.Surface].ToString(), line[spelling].ToString(), facts.Class, texts.ToImmutable(), rare));
             });
         }
         return words.ToImmutable();
@@ -225,6 +227,7 @@ internal static class WordDictionary
     /// <item>RARE の読みは Rare (readings-rare.txt と同じ重い日本語の語) にする。分野の辞書 (人名・駅名など 6 万語) を Common にすると、英単語を日本語と読む (she → しぇ・babe → ばべ)</item>
     /// <item>絵文字の辞書 (dictionaries/special/emoji*.txt) の読み (あおいはーと) は打つ語でないので入れない (omen → おめん・pain → ぱいん になる)。英字の表記の語の読みとひらがなでない読みも入れない</item>
     /// <item>綴りは英小文字だけで 5 文字以上。4 文字以下には、ローマ字として読める綴り (mino・nisa: 日本人名を minoせき にする) と頭字語 (ip・hd・min: minnani を minなに にする) が多い</item>
+    /// <item>SPELLING が RARE の語と、読みがどれも RARE の語の綴りは入れない (日英の判定では重い英語の語にする: ProperNouns)</item>
     /// </list>
     /// </summary>
     public static (string Common, string Rare, string Spellings) JudgingTexts => SharedJudgingTexts.Value;
@@ -238,7 +241,7 @@ internal static class WordDictionary
         {
             Scan(name, DictionarySource.ReadEmbedded(name, folder), (line, facts, readings) =>
             {
-                if (facts.Spelling is { } range && line[range] is { Length: >= 5 } spelling && !spelling.ContainsAnyExcept(LowerLetters)) spellings.Append(spelling).Append('\n');
+                if (facts.Spelling is { } range && !facts.RareSpelling && (readings.Count == 0 || readings.Exists(r => !r.Rare)) && line[range] is { Length: >= 5 } spelling && !spelling.ContainsAnyExcept(LowerLetters)) spellings.Append(spelling).Append('\n');
                 if (line[facts.Surface].ContainsAny(AsciiLetters)) return;
                 var kind = ConjugationKind(facts.Class);
                 foreach (var reading in readings)
@@ -276,7 +279,7 @@ internal static class WordDictionary
     };
 
     /// <summary>1 行の語の性質 (位置は行の中)。</summary>
-    private readonly record struct LineFacts(Range Surface, WordClass Class, Range? Spelling, bool Variant);
+    private readonly record struct LineFacts(Range Surface, WordClass Class, Range? Spelling, bool RareSpelling, bool Variant);
 
     /// <summary>1 行の読み (位置は行の中)。</summary>
     private readonly record struct ReadingRange(Range Text, bool Shortened, bool Misspelled, bool Rare);
@@ -310,6 +313,7 @@ internal static class WordDictionary
         Range? surface = null;
         WordClass? wordClass = null;
         Range? spelling = null;
+        var rareSpelling = false;
         var variant = false;
         foreach (var fieldRange in line.Split('\t'))
         {
@@ -335,6 +339,13 @@ internal static class WordDictionary
                     break;
                 case "SPELLING":
                     if (spelling is not null) throw new FormatException("SPELLING が 2 つある");
+                    // 綴りは小文字なので、末尾の大文字の RARE はフラグ
+                    rareSpelling = value.EndsWith(" RARE", StringComparison.Ordinal);
+                    if (rareSpelling)
+                    {
+                        value = value[..^" RARE".Length];
+                        valueRange = valueRange.Start..(valueRange.End.GetOffset(line.Length) - " RARE".Length);
+                    }
                     if (!IsSpelling(value)) throw new FormatException($"SPELLING「{value}」が大文字を含まない ASCII でない");
                     spelling = valueRange;
                     break;
@@ -352,7 +363,7 @@ internal static class WordDictionary
         }
         if (wordClass is not { } resolved) throw new FormatException("CLASS が無い");
         if (readings.Count == 0 && spelling is null) throw new FormatException("READING も SPELLING も無い");
-        return new(surface!.Value, resolved, spelling, variant);
+        return new(surface!.Value, resolved, spelling, rareSpelling, variant);
     }
 
     /// <summary>打った英字は小文字にして引くので、綴りは大文字を含まない ASCII。</summary>

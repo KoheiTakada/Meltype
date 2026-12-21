@@ -165,6 +165,15 @@ public static class SegmentationTests
         Assert.Equal("mixiでともだち", k.Host.Document);
     }
     [Fact]
+    public static void RareSpellings_StayJapaneseButAppearAsCandidates()
+    {
+        // 綴りが RARE の固有名詞 (web-services.txt の DeNA) は、日本語の読み (でな) に譲り、英語の区切りの案として候補に出す
+        var k = new Keyboard();
+        k.Type("dena ");
+        Assert.Equal("でな", string.Concat(k.Host.View!.Clauses!));
+        Assert.True(k.Host.View.Candidates.Contains("DeNA"), string.Join(" ", k.Host.View.Candidates));
+    }
+    [Fact]
     public static void DictionaryAdditions_ReportedWordsStayEnglish()
     {
         // #1541・#1637・#1530・#1638: IME や OS の名前がかなに割れる
