@@ -47,7 +47,7 @@ public static class FrontProtocolTests
             // 端末はキーをすべて送り (capture を見ない)、canRemove: false なので removeBefore は来ない。案内 (hint) は端末に届かないキーも書くので出さない。変換中の文字は行に重ねて出すだけで、中のカーソルは描かない
             Unused: ["version", "state", "handlesInput", "imeOpen", "languageMode", "modeIndicatorMs", "capture", "printableAscii", "printableAsciiExcept", "kanaKeys",
                 "shortcuts", "vk", "modifiers", "ctrlKeysWhileComposing", "altKeys", "keyReleases", "revision", "insertByPaste",
-                "removeBefore", "hint", "notes", "colors", "selectedMeaning", "meaningDelayMs", "caretBack"],
+                "removeBefore", "hint", "notes", "colors", "selectedMeaning", "caretBack"],
             // 送る入力欄の traits
             Others: ["Terminal"]),
         new("Android", "android/app/src/main/kotlin/app/meltype/keyboard/core/ImeJson.kt", source => source,

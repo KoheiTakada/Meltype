@@ -39,7 +39,7 @@ internal static class WelcomeWindow
                 // ユーザー辞書に登録するキーは、Meltype.exe が登録するホットキーなので Windows だけ
                 .. (OperatingSystem.IsWindows() ? [("Ctrl + F7", "選んでいる語をユーザー辞書に登録する (読みは自動で入ります)")] : Array.Empty<(string, string)>()),
             ]),
-            Paragraph("候補で少し止まると、その語の意味が出ます (設定で OFF にできます)。")));
+            Paragraph("候補を選ぶと、その語の意味が出ます。")));
         body.Children.Add(Section("困ったら", ref section));
         body.Children.Add(Paragraph(Help));
 

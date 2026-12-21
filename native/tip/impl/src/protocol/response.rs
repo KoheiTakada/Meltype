@@ -135,7 +135,6 @@ pub struct Candidates {
     #[serde(deserialize_with = "index")]
     pub selected: Option<usize>,
     pub selected_meaning: Option<Wide>,
-    pub meaning_delay_ms: u32,
 }
 
 /// -1 を「無し」として読む
