@@ -10,6 +10,9 @@ linux/build/
 tui/build/
 native/tip/impl/target/
 
+# 開発初期の試作 (今のソースには含まれない)
+legacy/
+
 # Mac 版のビルド結果
 mac/.build/
 mac/build/
@@ -46,5 +49,5 @@ __pycache__/
 node_modules/
 
 # nix build の出力
-/result
-/result-*
+result
+result-*
