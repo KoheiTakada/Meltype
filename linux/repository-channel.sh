@@ -1,6 +1,6 @@
-# shellcheck shell=bash disable=SC2034
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
+# shellcheck shell=bash disable=SC2034
 #
 # Sourced by linux/build-*-repository.sh with the channel as the argument. Sets:
 #   channel_path  the directory of the channel under https://pkg.meltype.moe ("" or "pre/")
