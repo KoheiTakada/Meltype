@@ -897,7 +897,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         else if (learning?.Get(lower) == false)
             // かなに直して覚えた語 (google を ごおgぇ に) は、日本語の語として読む
             edges.Add((new LatticeEdge(start, end, false, Words.Romaji.ConvertLenient(lower.ToString(), final: true), true, false), JapaneseWordCost));
-        else if (span.Length > 1 && Words.IsWordCasing(span, lower) && Words.ProperNouns.IsRare(lower))
+        else if (!kanaInput && span.Length > 1 && Words.IsWordCasing(span, lower) && Words.ProperNouns.IsRare(lower))
+            // かな入力では足さない。キーの英字の並びが RARE の綴りに一致しても、その語を打ったとは限らない (英単語の頭・知らない英字の辺と同じ)
             edges.Add((new LatticeEdge(start, end, true, "", false, false), RareEnglishCost));
         else if (!kanaInput && end == text.Length && span.Length >= 4 && IsAllAsciiLower(span) &&
                  unknown[Math.Max(start, Math.Min(end, prepared.Raw.Length))] > unknown[start] && Words.IsEnglishPrefix(span))
