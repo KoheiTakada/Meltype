@@ -17,7 +17,7 @@ using Meltype.Conversion.Utility.NowPlaying;
 namespace Meltype.Ime;
 
 /// <summary>
-/// プロセスで 1 つの入力の土台: 設定・判定器・辞書・学習データ・定型文。どの OS のアプリもこれを 1 つ作り、
+/// プロセスで 1 つの入力の土台: 設定・判定器・辞書・学習データ。どの OS のアプリもこれを 1 つ作り、
 /// 変換エンジンも 1 つだけ持ち (<see cref="StartConverter"/>)、入力欄ごとの本体 (<see cref="Ime.ImeHost"/>) は <see cref="CreateHost"/> で作る。
 /// 入力欄ごとに辞書・学習データを作ると、学習データを保存するときにほかの入力欄で覚えたものを上書きし、辞書も入力欄の数だけメモリに持つ。
 /// </summary>
@@ -28,7 +28,7 @@ public sealed class MeltypeRuntime : IDisposable
     private readonly Lazy<ScoreEngine> _directEngine;
     private readonly INowPlayingSource? _nowPlaying;
     private readonly List<IDisposable> _converters = [];
-    // 入力していない間も、ほかのプロセス (設定アプリ・エディター) による config.json・学習データ・定型文の書き換えを読む
+    // 入力していない間も、ほかのプロセス (設定アプリ・エディター) による config.json・学習データの書き換えを読む
     // (config.json を読み直したら SettingsChanged を出す)
     private readonly ITimer _settingsCheck;
     private readonly TimeProvider _time;
@@ -37,6 +37,9 @@ public sealed class MeltypeRuntime : IDisposable
     private readonly object _logGate = new();
     private LogFile? _logFile;
     private bool _logClosed;
+
+    /// <summary>設定「ファイルにログを残す」の書き出し先。</summary>
+    public static string LogFilePath(string dataDirectory) => Path.Combine(dataDirectory, "meltype.log");
 
     /// <param name="dataDirectory">設定・辞書・学習データの置き場所 (<see cref="AppPaths.DataDirectory"/>。テストでは一時フォルダー)。</param>
     /// <param name="nowPlaying">再生中の曲を OS から読み始める (テストでは読まない)。</param>
@@ -54,7 +57,7 @@ public sealed class MeltypeRuntime : IDisposable
         {
             lock (_logGate)
             {
-                if (loaded.FileLog && !_logClosed) _logFile ??= new LogFile(Path.Combine(dataDirectory, "meltype.log"));
+                if (loaded.FileLog && !_logClosed) _logFile ??= new LogFile(LogFilePath(dataDirectory));
                 else
                 {
                     _logFile?.Dispose();
@@ -84,14 +87,13 @@ public sealed class MeltypeRuntime : IDisposable
         Connect(Detector, _shared);
         // dictionaries/ に置いた macOS の「ユーザ辞書」の .plist も読む (#40)
         UserDictionary = new UserDictionary(Path.Combine(dataDirectory, "userdict.txt"), importDirectory: _userDirectory);
-        Snippets = new SnippetStore(Path.Combine(dataDirectory, "snippets.json"));
+        SnippetMigration.Run(Path.Combine(dataDirectory, "snippets.json"), UserDictionary);
         _directEngine = new(() => ScoreEngine.CreateDefault(() => Settings.Current, _userDirectory));
         if (nowPlaying) _nowPlaying = NowPlayingSource.Create(() => Settings.Current.NowPlayingCandidates);
         _settingsCheck = _time.CreateTimer(_ =>
         {
             _ = Settings.Current;
             Learning.Refresh();
-            Snippets.Refresh();
         }, null, SettingsFile.CheckInterval, SettingsFile.CheckInterval);
     }
 
@@ -125,9 +127,6 @@ public sealed class MeltypeRuntime : IDisposable
 
     /// <summary>予測変換のために覚えた、確定した語句。</summary>
     internal PhraseHistory Phrases => Learning.Phrases;
-
-    /// <summary>登録した定型文 (;名前 + Space で入れる: issue #290)。</summary>
-    public SnippetStore Snippets { get; }
 
     /// <summary>#123 の候補で調べた GitHub のタイトル (設定 Settings.GitHubRepository)。プロセスの間だけ覚える。</summary>
     internal GitHubIssueTitles GitHubTitles { get; }
@@ -280,7 +279,6 @@ public sealed class MeltypeRuntime : IDisposable
         {
             // Mac・Linux では判定しない。判定すると、判定中の英字があるときにかなキーで日本語に切り替わらない (#1724)
             ClassifyDirect = OperatingSystem.IsWindows() ? ClassifyDirect : null,
-            Snippets = Snippets,
             ReadingOf = readingOf,
             NowPlaying = () => _nowPlaying?.Read(),
             Time = _time,
