@@ -47,7 +47,7 @@ internal sealed class BackgroundCallbackConverter(
 
     private LatestRequestWorker<Request> Worker()
     {
-        lock (_gate) return _worker ??= new LatestRequestWorker<Request>(Process, TimeSpan.Zero, TimeProvider.System);
+        lock (_gate) return _worker ??= new LatestRequestWorker<Request>(Process);
     }
 
     private IReadOnlyList<ConversionClause>? Ask(Request request, Deadline deadline)

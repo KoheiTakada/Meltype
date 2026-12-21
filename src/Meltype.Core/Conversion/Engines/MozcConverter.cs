@@ -46,7 +46,7 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     {
         _engine = engine;
         _time = time ?? TimeProvider.System;
-        _worker = new LatestRequestWorker<(string, string)>(ProcessBackground, TimeSpan.Zero, _time);
+        _worker = new LatestRequestWorker<(string, string)>(ProcessBackground);
     }
 
     public event Action? ResultReady;

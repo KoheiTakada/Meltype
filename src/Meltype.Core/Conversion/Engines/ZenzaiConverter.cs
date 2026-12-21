@@ -69,9 +69,6 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     private readonly LatestRequestWorker<LiveRequest> _worker;
     private readonly MozcConverter _mozc;
 
-    // 打鍵が続く間は最後の読みだけを推論する (CPU で計算するので、推論が積み重ならないように)
-    private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(60);
-
     private readonly TimeProvider _time;
     // 応答が遅かった (CPU の負荷が高いなど) ときは、しばらく使わず Mozc に任せる。
     internal static readonly TimeSpan Pause = TimeSpan.FromSeconds(5);
@@ -92,11 +89,6 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <param name="timeoutMs">1 回の変換を待つ時間。</param>
     /// <param name="mozc">答えを確かめて文節に分ける Mozc (<see cref="DropUntypedReading"/>・<see cref="MozcConverter.BuildNow"/>)。止めるのは持ち主。</param>
     public ZenzaiConverter(string serverPath, string modelPath, string serverRecords, MozcConverter mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null)
-        : this(serverPath, modelPath, serverRecords, mozc, timeoutMs, time, Settle)
-    {
-    }
-
-    private ZenzaiConverter(string serverPath, string modelPath, string serverRecords, MozcConverter mozc, int timeoutMs, TimeProvider? time, TimeSpan settle)
     {
         _serverRecords = serverRecords;
         _mozc = mozc;
@@ -104,7 +96,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         _serverPath = serverPath;
         _modelPath = modelPath;
         _timeoutMs = timeoutMs;
-        _worker = new LatestRequestWorker<LiveRequest>(ProcessBackground, settle, _time);
+        _worker = new LatestRequestWorker<LiveRequest>(ProcessBackground);
     }
 
     /// <summary>
@@ -126,11 +118,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         return arguments;
     }
 
-    /// <summary>
-    /// すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。打鍵が続かない (1 件ずつ頼む) ので、要求をまとめずにすぐ頼む
-    /// (まとめると、テストが偽の時計を settle だけ進めるまで裏の変換が始まらない)。
-    /// </summary>
-    internal ZenzaiConverter(Uri endpoint, MozcConverter mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", "", mozc, timeoutMs, time, TimeSpan.Zero)
+    /// <summary>すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。</summary>
+    internal ZenzaiConverter(Uri endpoint, MozcConverter mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", "", mozc, timeoutMs, time)
     {
         _fixedEndpoint = endpoint;
         _endpoint = endpoint;

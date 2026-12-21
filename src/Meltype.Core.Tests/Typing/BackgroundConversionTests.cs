@@ -63,7 +63,7 @@ public static class BackgroundConversionTests
             started.Set();
             first.Wait();
             lock (processed) processed.Add(n);
-        }, TimeSpan.Zero, new FakeTimeProvider());
+        });
         worker.Submit(1);
         Assert.True(started.Wait(5000), "1 は処理中");
         worker.Submit(2);
@@ -74,122 +74,17 @@ public static class BackgroundConversionTests
     }
 
     [Fact]
-    public static void Worker_CountsTimeQueuedDuringInferenceTowardSettling()
-    {
-        var time = new FakeTimeProvider();
-        var settle = TimeSpan.FromMilliseconds(60);
-        using var started = new ManualResetEventSlim();
-        using var release = new ManualResetEventSlim();
-        using var finished = new ManualResetEventSlim();
-        var processed = new List<int>();
-        using var worker = new LatestRequestWorker<int>(n =>
-        {
-            if (n == 1)
-            {
-                started.Set();
-                release.Wait(10000);
-            }
-            lock (processed) processed.Add(n);
-            if (n == 3) finished.Set();
-        }, settle, time);
-
-        // 最初の要求だけ答えを待ち、時計を進めずに推論を始める。
-        var first = Task.Run(() => worker.SubmitAndWait(1, Deadline.Unbounded));
-        try
-        {
-            Assert.True(started.Wait(5000), "1 は処理中");
-            worker.Submit(2);
-            time.Advance(settle);
-            worker.Submit(3);
-        }
-        finally
-        {
-            release.Set();
-        }
-        Assert.True(first.Result);
-        // 3 の答えを待たず、時計も進めない。1 の処理中に 2 の予約から 60 ms 経っている。
-        Assert.True(finished.Wait(5000), "最新の要求はもう一度 60 ms 待たずに処理する");
-        lock (processed) Assert.Equal("1,3", string.Join(",", processed));
-    }
-
-    [Fact]
-    public static void Worker_WaitGivesUpAtTimeout_AndSkipsSettling()
+    public static void Worker_WaitGivesUpAtTimeout()
     {
         var time = new FakeTimeProvider();
         using var release = new ManualResetEventSlim();
-        using var worker = new LatestRequestWorker<int>(_ => release.Wait(), TimeSpan.Zero, time);
+        using var worker = new LatestRequestWorker<int>(_ => release.Wait());
         var deadline = Deadline.After(time, TimeSpan.FromMilliseconds(50));
         var waiting = Task.Run(() => worker.SubmitAndWait(1, deadline));
         time.Advance(TimeSpan.FromMilliseconds(50));
         Assert.True(!waiting.Result, "終わらないまま時刻を過ぎたら false");
         release.Set();
         Assert.True(worker.SubmitAndWait(1, Deadline.Unbounded), "終われば true");
-
-        // 時計を進めないので、settle を待てば終わらない
-        using var settling = new LatestRequestWorker<int>(_ => { }, TimeSpan.FromSeconds(5), time);
-        settling.Submit(1);
-        Assert.True(settling.SubmitAndWait(1, Deadline.Unbounded), "答えを待たれている要求は settle を待たない");
-    }
-
-    [Fact]
-    public static void Worker_HurryingTheActiveRequestDoesNotSkipSettlingTheNextOne()
-    {
-        var time = new TimerWatch();
-        using var started = new ManualResetEventSlim();
-        using var release = new ManualResetEventSlim();
-        using var worker = new LatestRequestWorker<int>(n =>
-        {
-            if (n != 1) return;
-            started.Set();
-            release.Wait(10000);
-        }, TimeSpan.FromSeconds(5), time);
-        var first = Task.Run(() => worker.SubmitAndWait(1, Deadline.Unbounded));
-        try
-        {
-            Assert.True(started.Wait(5000), "1 は処理中");
-            // 処理中の 1 の答えをもう一度待つ (Space をもう一度押した)
-            Assert.True(!worker.SubmitAndWait(1, Deadline.After(TimeProvider.System, TimeSpan.FromMilliseconds(10))));
-        }
-        finally
-        {
-            release.Set();
-        }
-        Assert.True(first.Result);
-
-        time.Created.Reset();
-        worker.Submit(2);
-        Assert.True(time.Created.Wait(5000), "1 を急がせても、次の 2 は settle を待つ");
-    }
-
-    [Fact]
-    public static void Worker_SettlesFromTheReservation_AfterIdle()
-    {
-        var time = new TimerWatch();
-        var settle = TimeSpan.FromMilliseconds(60);
-        using var worker = new LatestRequestWorker<int>(_ => { }, settle, time);
-        Assert.True(worker.SubmitAndWait(1, Deadline.Unbounded));
-        // 処理を終えてから settle より短い間をおいて打っても、その打鍵から settle だけまとめる
-        time.Advance(TimeSpan.FromMilliseconds(50));
-        time.Created.Reset();
-        worker.Submit(2);
-        Assert.True(time.Created.Wait(5000), "2 は settle を待つ");
-        Assert.Equal(settle, time.LastDueTime);
-    }
-
-    /// <summary>タイマーを作ったことと、その待ち時間を見せる偽の時計。</summary>
-    private sealed class TimerWatch : FakeTimeProvider
-    {
-        public ManualResetEventSlim Created { get; } = new();
-
-        public TimeSpan LastDueTime { get; private set; }
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = base.CreateTimer(callback, state, dueTime, period);
-            LastDueTime = dueTime;
-            Created.Set();
-            return timer;
-        }
     }
 
     [Fact]
@@ -200,7 +95,7 @@ public static class BackgroundConversionTests
         {
             Interlocked.Increment(ref calls);
             if (n == 1) throw new InvalidOperationException("試し");
-        }, TimeSpan.Zero, new FakeTimeProvider());
+        });
         Assert.True(worker.SubmitAndWait(1, Deadline.Unbounded), "例外でも終わる");
         Assert.True(worker.SubmitAndWait(2, Deadline.Unbounded), "次の要求も処理する");
         Assert.Equal(2, Volatile.Read(ref calls));
