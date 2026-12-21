@@ -8,7 +8,6 @@ namespace Meltype.Ime.Features;
 /// <summary>
 /// 確定し直し (DeleteBefore) を、フロントが渡したキャレットの前の文字と照合する。消す文字 (Expect) がキャレットの前に無い・
 /// キャレットの前が分からない・消せない入力欄・変換中の文字の外を書き換えるときは、前の文字を消さずに Text だけを入れる。
-/// 定型文の置き換えも照合するので、定型文より前に置く。
 /// </summary>
 internal sealed class RecommitCheck : StatelessMiddleware<SessionCore>
 {

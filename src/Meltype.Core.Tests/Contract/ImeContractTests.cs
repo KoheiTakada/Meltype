@@ -36,7 +36,7 @@ public static class ImeContractTests
         private ImeHost Create()
         {
             MeltypeRuntime.Connect(Detection.CompositionDetector.CreateDefault(), Services);
-            return new ImeHost(this, new SessionParts(Detection.CompositionDetector.CreateDefault(), new ConversionService(Converter), Services) { Snippets = Snippets, ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
+            return new ImeHost(this, new SessionParts(Detection.CompositionDetector.CreateDefault(), new ConversionService(Converter), Services) { ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
         }
 
         /// <summary>変換エンジンの答えを待たず、後から受け取るか (<see cref="SessionParts.LateResults"/>)。入力欄を作った後に変えてもよい。</summary>
@@ -53,8 +53,6 @@ public static class ImeContractTests
 
         public IKanjiConverter Converter { get; init; } = new TypingHarness.FakeConverter();
         public CompositionServices Services { get; init; } = new();
-
-        public SnippetStore Snippets { get; } = new(null);
 
         public string? ClipboardText => null;
 
@@ -184,6 +182,7 @@ public static class ImeContractTests
 
     /// <summary>入力欄にフォーカスが入った (caret の出来事に付ける)。</summary>
     private const string Entered = ",\"caret\":{\"moved\":true,\"passedKey\":0,\"focusEntered\":true}";
+    private const string LeftField = ",\"caret\":{\"moved\":true,\"passedKey\":0,\"focusLeft\":true}";
 
     private static bool Consumed(JsonElement output) => output.GetProperty("result").GetProperty("consumed").GetBoolean();
 
@@ -765,6 +764,28 @@ public static class ImeContractTests
         front.Traits.Remove("ImeContext");
         var closed = front.Event("StateRequested");
         Assert.True(!Active(closed) && !Japanese(closed), "チャット欄が閉じたら止めて英数に戻す\n" + front.Trace);
+    }
+
+    [Fact]
+    public static void TipGame_ChatStartsJapanese()
+    {
+        // Meltype IME は、ゲームがチャット欄を閉じている間 (入力コンテキストを外している間) はキーも出来事も届かず、開くと結び付いた入力欄に入る
+        var front = new Front { InputMethod = InputMode.Tsf };
+        front.Traits.Add("Game");
+        Assert.True(!Japanese(front.Event("CaretMoved", extra: Entered)) && !front.Open, "ゲームは英数で始める\n" + front.Trace);
+        front.Traits.Add("ImeContext");
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "チャット欄に入ったら、IME が閉じていても日本語\n" + front.Trace);
+        front.Type("ka");
+        Assert.Equal("か", front.Composition["t1"], front.Trace);
+        front.Key('\n');
+        Assert.Equal("か", front.Document, front.Trace);
+        // 閉じたときは、入力欄の無い出来事だけが届く
+        front.Event("CaretMoved", extra: LeftField, omitField: true);
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "もう一度開いても日本語\n" + front.Trace);
+        front.Key(ToggleShortcut.Hankaku);
+        Assert.False(front.Open, "チャット欄で英数に切り替えられる\n" + front.Trace);
+        front.Event("CaretMoved", extra: LeftField, omitField: true);
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "英数に切り替えて閉じても、開き直したら日本語\n" + front.Trace);
     }
 
     [Fact]
@@ -1937,11 +1958,6 @@ public static class ImeContractTests
         front.App = "paste.exe";
         front.Type("ka");
         Assert.True(Commits(front.Key('\n'))[0].GetProperty("insertByPaste").GetBoolean(), "アプリ別設定で貼り付け\n" + front.Trace);
-        front = new Front();
-        front.Snippets.Set("sig", "--\nメルト");
-        front.Key(0xBA, ';');
-        front.Type("sig");
-        Assert.True(Commits(front.Key(' '))[0].GetProperty("insertByPaste").GetBoolean(), "改行を含む定型文は貼り付け\n" + front.Trace);
     }
 
     [Fact]
@@ -2016,28 +2032,19 @@ public static class ImeContractTests
     }
 
     [Fact]
-    public static void Snippets_ExpandFromTheTextBeforeTheCaret()
+    public static void AsciiReadingWithSymbol_ConvertsWithoutRewritingTheTextBeforeTheCaret()
     {
-        // 何も打っていないときの Space・Tab・Esc は受け取らないキーなので、定型文に使うときだけ capture に入れる (TSF・Meltype キーボードはほかを通す)
-        static IEnumerable<int> Plain(JsonElement output) => output.GetProperty("state").GetProperty("capture").GetProperty("shortcuts").EnumerateArray()
-            .Where(k => k.GetProperty("modifiers").GetInt32() == 0).Select(k => k.GetProperty("vk").GetInt32());
-        var front = new Front();
-        front.Snippets.Set("ty", "ありがとう");
-        JsonElement typed = default;
-        foreach (var c in ";ty")
-        {
-            Assert.True(!Plain(typed.ValueKind == JsonValueKind.Undefined ? front.Event("StateRequested") : typed).Contains(VirtualKeys.Tab), $"{c} の前は Tab を通す\n" + front.Trace);
-            typed = front.Key(c == ';' ? 0xBA : c - 'a' + 'A', c);
-            Assert.True(!Consumed(typed), $"{c} はそのままアプリへ\n" + front.Trace);
-        }
-        Assert.True(Plain(typed).Contains(VirtualKeys.Space) && Plain(typed).Contains(VirtualKeys.Tab), "登録した名前を打ったら Space・Tab を受け取る\n" + front.Trace);
-        Assert.True(Plain(front.Key(' ')).Contains(VirtualKeys.Escape), "入れた直後は Esc を受け取る\n" + front.Trace);
-        Assert.Equal("ありがとう", front.Document, front.Trace);
-        front.Key('\u001b');
-        Assert.Equal(";ty", front.Document, "すぐに Esc で戻す\n" + front.Trace);
-        front.Document = "a";
+        // ユーザー辞書の ;ty → ありがとうございます。は、ほかの読みと同じく変換中の文字を確定する (キャレットの前の文字を消して書き換えない)
+        var dictionary = new UserDictionary(null, builtIn: false);
+        dictionary.Add(";ty", "ありがとうございます。");
+        var front = new Front { Services = new() { UserDictionary = dictionary }, Document = "はい " };
         front.Key(0xBA, ';');
-        Assert.True(Consumed(front.Key('t')), "単語の途中の ; は定型文ではない\n" + front.Trace);
+        front.Type("ty");
+        Assert.Equal("はい ", front.Document, "打っている間はアプリに渡さない\n" + front.Trace);
+        front.Key(' ');
+        var commits = Commits(front.Key('\n'));
+        Assert.Equal("はい ありがとうございます。", front.Document, front.Trace);
+        Assert.True(commits.EnumerateArray().All(c => c.GetProperty("removeBefore").ValueKind == JsonValueKind.Null), "前の文字を消さない\n" + front.Trace);
     }
 
     [Fact]

@@ -217,7 +217,10 @@ public enum ImeTrait
     Numeric,
     /// <summary>入力を覚えないように求める (TSF の IS_PRIVATE・IBus の InputHints.PRIVATE・fcitx5 の CapabilityFlag::Sensitive・Android の IME_FLAG_NO_PERSONALIZED_LEARNING)。</summary>
     Private,
-    /// <summary>ゲーム。事実でなく、Windows のフロントが実行ファイルの場所 (ゲームのフォルダー) とウィンドウのクラス (ゲームエンジン) から推測した結果。</summary>
+    /// <summary>
+    /// ゲーム。事実でなく、Windows のフロントが実行ファイルの場所 (ゲームのフォルダー) とウィンドウのクラス (ゲームエンジン) から推測した結果。
+    /// Linux はフロントが送らず、Core が X の前面のウィンドウから付ける (LinuxGameWindow)。
+    /// </summary>
     Game,
     /// <summary>
     /// フォーカスのある所が入力欄ではない。キーボードフックのフロントは UI Automation から推測し (事実でない)、
@@ -229,7 +232,8 @@ public enum ImeTrait
     /// <summary>入力先で日本語以外の入力言語 (キーボード) を選んでいる (キーボードフックのフロント)。</summary>
     OtherLanguage,
     /// <summary>
-    /// 前面のウィンドウに IME の入力コンテキストが結び付いている (キーボードフックのフロントが、既定の IME ウィンドウに聞いた変換モードと開閉から知る)。
+    /// 前面のウィンドウに IME の入力コンテキストが結び付いている。キーボードフックのフロントは、既定の IME ウィンドウに聞いた変換モードと開閉から知る。
+    /// Meltype IME は、入力コンテキストを外した (文書フォーカスが null になり、ImmGetContext が NULL) のを見たウィンドウで、文書フォーカスがあれば送る。
     /// Unity などのゲームは、チャット欄にフォーカスがあるときだけ結び付けるので、ゲームでは「チャット欄が開いている」(ImeFields.IsGameChat)。
     /// UI Automation に出ないゲームの入力欄を知る、唯一の手がかり。ゲーム以外のアプリは、入力欄でなくても結び付けたままのことが多い。
     /// </summary>

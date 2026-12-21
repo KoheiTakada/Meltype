@@ -445,10 +445,6 @@ public sealed class Settings
     [Category("動作する場面"), DisplayName("アプリ別設定"), Description("macOS は bundle ID、Linux はプログラム名で指定します。")]
     public List<AppRule> AppRules { get; set; } = [];
 
-    [Category("定型文"), DisplayName("記号"),
-     Description("空なら使いません。")]
-    public string SnippetMark { get; set; } = ";";
-
     [Category("学習"), DisplayName("学習する"),
      Description("OFF でも覚えた分は消えません。")]
     public bool LearningEnabled { get; set; } = true;
@@ -607,7 +603,7 @@ public sealed class Settings
         "com.jetbrains.WebStorm", "com.jetbrains.rider", "com.jetbrains.CLion", "com.jetbrains.goland", "com.google.android.studio", "com.sublimetext.4",
         "com.apple.Terminal", "com.googlecode.iterm2", "com.github.wez.wezterm", "org.alacritty", "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "dev.warp.Warp-Stable",
         // Linux (プログラム名)
-        "code", "code-insiders", "codium", "cursor", "windsurf", "zed", "zeditor", "sublime_text",
+        "code", "code-insiders", "codium", "cursor", "windsurf", "zed", "zeditor", "sublime_text", "geany",
         "gnome-terminal-server", "konsole", "kitty", "alacritty", "wezterm-gui", "foot", "ghostty", "xterm", "tilix", "terminator", "xfce4-terminal",
     ];
 
