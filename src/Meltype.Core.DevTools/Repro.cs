@@ -135,7 +135,8 @@ internal static class Repro
             keyboard.Host.Document = context;
             return keyboard;
         }
-        string Typed(TypingHarness.FakeHost host) => host.Document[context.Length..];
+        string Typed(TypingHarness.FakeHost host) => host.Document.StartsWith(context, StringComparison.Ordinal) ? host.Document[context.Length..]
+            : throw new InvalidOperationException($"前の文 ({context}) を書き換えました: {host.Document}");
         var k = Start();
         k.Type(typed);
         var showing = k.Showing;

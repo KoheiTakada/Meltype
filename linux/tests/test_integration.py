@@ -393,7 +393,7 @@ class IntegrationTests(unittest.TestCase):
         # 空の括弧を確定したあと、キャレットを括弧の中に戻す (← をアプリに送る)
         forwarded = []
         self.engine.forward_key_event = lambda keyval, keycode, state: forwarded.append((keyval, state))
-        self.engine._apply({"commits": [{"text": "「」","moveCaretBack": 1, "insertByPaste": False}], "view": None})
+        self.engine._apply({"commits": [{"text": "「」", "moveCaretBack": 1, "insertByPaste": False}], "view": None})
         self.assertEqual([(IBus.KEY_Left, 0), (IBus.KEY_Left, IBus.ModifierType.RELEASE_MASK)], forwarded)
 
     def test_alt_keys_are_not_forwarded(self):
