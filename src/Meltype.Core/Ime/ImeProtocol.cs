@@ -227,7 +227,7 @@ public enum ImeTrait
     /// IBus はどの入力欄にもフォーカスが無いときの仮の入力コンテキスト (クライアント名「fake」) で知る。
     /// </summary>
     NonText,
-    /// <summary>フロントがアプリに文字を送れない (管理者として動くアプリ・Meltype 自身の画面。キーボードフックのフロント)。</summary>
+    /// <summary>フロントがアプリに文字を送れない (管理者として動くアプリ・Meltype 自身の画面・送った文字を捨てるアプリ (Blender)。キーボードフックのフロント)。</summary>
     Unreachable,
     /// <summary>入力先で日本語以外の入力言語 (キーボード) を選んでいる (キーボードフックのフロント)。</summary>
     OtherLanguage,
