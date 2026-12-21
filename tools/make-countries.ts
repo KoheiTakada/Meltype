@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Meltype Contributors
 //
 // Unicode CLDR の英語の国・地域名 (common/main/en.xml の territories。別名を含む) から、
-// 国・地域名の語を、語の辞書 dictionaries/words/countries.txt にする (#1615・#1650)。
-//   node tools/make-countries.ts en.xml dictionaries/special/english-words.txt > dictionaries/words/countries.txt
+// 国・地域名の語を、語の辞書 dictionaries/words/countries.generated.txt にする (#1615・#1650)。
+//   node tools/make-countries.ts en.xml dictionaries/special/english-words.generated.txt > dictionaries/words/countries.generated.txt
 // en.xml は https://github.com/unicode-org/cldr の common/main/en.xml。
 // 英語と判定されるかは日英判別の重みで変わるので、いま英語になる国名も含めてすべての語を書く (#1615)。
 import fs from "node:fs";
@@ -48,9 +48,9 @@ for (const name of [...names].sort()) {
 console.log(
   [
     "# Meltype 語の辞書: 国・地域名の英語の語",
-    "# Unicode CLDR common/main/en.xml の国・地域名 (別名を含む) を語に分け、よく使う英単語 (english-words.txt) にある語を除いた。",
+    "# Unicode CLDR common/main/en.xml の国・地域名 (別名を含む) を語に分け、よく使う英単語 (english-words.generated.txt) にある語を除いた。",
     "# Copyright © 1991-2026 Unicode, Inc. Unicode License v3 (SPDX: Unicode-3.0)。全文は THIRD-PARTY-NOTICES.md。",
-    "# 作り直し: node tools/make-countries.ts en.xml dictionaries/special/english-words.txt > dictionaries/words/countries.txt",
+    "# 作り直し: node tools/make-countries.ts en.xml dictionaries/special/english-words.generated.txt > dictionaries/words/countries.generated.txt",
     "# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り)",
     ...[...words]
       .sort()
