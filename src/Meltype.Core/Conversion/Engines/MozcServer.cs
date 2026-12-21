@@ -356,7 +356,7 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
     /// Mozc は規則の無い文字を書き換えず、規則が 1 つも無ければ既定の規則を使う (Mozc の config/character_form_manager.cc) ので、
     /// カタカナを全角にする規則 (既定と同じ) だけを渡す。Android の Mozc にも同じ設定を渡す (android/mozc の MozcEngine.kt)。
     /// </summary>
-    private void KeepCharacterForms(string key)
+    private static void KeepCharacterForms(string key)
     {
         // ほかの設定 (キーの割り当てなど) は今のまま渡す
         var config = Call(key, new Input { Type = Input.Types.CommandType.GetConfig })?.Config;
