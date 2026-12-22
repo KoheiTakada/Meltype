@@ -158,6 +158,9 @@ public sealed class WindowsUpdate(string directory, string currentVersion)
                     return false;
                 }
             }
+            // 入れ終えた版の記録を残すと、前の版に戻したときに、前の版が起動時に入れ直す (issue #3476)。
+            // インストーラー (setup.exe) は、Meltype を起動した直後でまだ動いていることがあるので、ここでは消さない (次のダウンロードで片付ける)
+            if (File.Exists(ReadyFile) && !IsNewer(File.ReadAllText(ReadyFile).Split('\t')[0])) File.Delete(ReadyFile);
         }
         catch (Exception ex) when (DataFile.IsFileError(ex))
         {
