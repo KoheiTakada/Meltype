@@ -48,7 +48,7 @@ internal static class ReleaseNotesWindow
     }
 
     /// <summary>
-    /// 版の見出しは大きく水色に、節の見出しは淡いピンクと水色の地を交互に敷き、強調は濃いピンクの太字、インラインコードは等幅で淡い水色の地に、OS のタグは色の付いた角の丸い地に白い文字で出す。
+    /// 版の見出しは大きく水色に、節の見出しは淡いピンクと水色の地を交互に敷き、強調は濃いピンクの太字、インラインコードは等幅で淡い水色の地に、OS のタグは角の丸い淡い色の地に、同じ色の濃い文字で出す。
     /// 箇条書きは「・」をピンクにし、折り返した行を「・」の後ろの文字にそろえる。
     /// </summary>
     private static StackPanel Body(string markdown)
@@ -114,22 +114,25 @@ internal static class ReleaseNotesWindow
         return body;
     }
 
-    /// <summary>OS のタグ。GitHub のリリースのページの画像 (docs/images/tags/) と同じ見た目にする。</summary>
-    private static Border Tag(string name, ReleaseNotesMarkdown.OsTag tag) => Themed(new Border
+    /// <summary>OS のタグ。節の見出しと同じく、淡い地に濃い文字を載せる。</summary>
+    private static Border Tag(string name, ReleaseNotesMarkdown.OsTag tag)
     {
-        Child = Themed(new TextBlock { Text = name, FontSize = 12, FontWeight = FontWeight.Bold }, TextBlock.ForegroundProperty, "MeltTagInk"),
-        CornerRadius = new CornerRadius(10),
-        Padding = new Thickness(8, 1),
-    }, Border.BackgroundProperty, tag switch
-    {
-        ReleaseNotesMarkdown.OsTag.Windows => "MeltTagWindows",
-        ReleaseNotesMarkdown.OsTag.Mac => "MeltTagMac",
-        ReleaseNotesMarkdown.OsTag.MacLinux => "MeltTagMacLinux",
-        ReleaseNotesMarkdown.OsTag.Linux => "MeltTagLinux",
-        ReleaseNotesMarkdown.OsTag.Android => "MeltTagAndroid",
-        ReleaseNotesMarkdown.OsTag.Tty => "MeltTagTty",
-        _ => throw new ArgumentOutOfRangeException(nameof(tag), tag, null),
-    });
+        var color = tag switch
+        {
+            ReleaseNotesMarkdown.OsTag.Windows => "MeltNotesPrimary",
+            ReleaseNotesMarkdown.OsTag.Mac or ReleaseNotesMarkdown.OsTag.MacLinux => "MeltNotesSecondary",
+            ReleaseNotesMarkdown.OsTag.Linux => "MeltTagLinux",
+            ReleaseNotesMarkdown.OsTag.Android => "MeltTagAndroid",
+            ReleaseNotesMarkdown.OsTag.Tty => "MeltTagTty",
+            _ => throw new ArgumentOutOfRangeException(nameof(tag), tag, null),
+        };
+        return Themed(new Border
+        {
+            Child = Themed(new TextBlock { Text = name, FontSize = 12, FontWeight = FontWeight.Bold }, TextBlock.ForegroundProperty, color + "Ink"),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(8, 1),
+        }, Border.BackgroundProperty, color + "Soft");
+    }
 
     private static T Themed<T>(T control, AvaloniaProperty property, string key) where T : Control
     {

@@ -88,6 +88,26 @@ public static class ReleaseNotesTests
         static string Plain(ReleaseNotesMarkdown.Line line) => string.Concat(line.Spans.Select(s => s.Text));
     }
 
+    /// <summary>タグの画像を足して <see cref="ReleaseNotesMarkdown.OsTag"/> に足し忘れると、設定アプリではタグにならず文字のまま出る。</summary>
+    [Fact]
+    public static void EveryTagImage_IsAnOsTag()
+    {
+        var images = Directory.GetFiles(Path.Combine(RepositoryRoot(), "docs", "images", "tags"), "*.svg");
+        Assert.NotEmpty(images);
+        foreach (var name in images.Select(Path.GetFileName))
+        {
+            var line = ReleaseNotesMarkdown.Parse($"""- <img src="https://example.com/docs/images/tags/{name}" alt="OS:" height="24"> 項目""").Single();
+            Assert.True(line.Spans[0].Tag is not null, $"{name} に合う OsTag が無い");
+        }
+    }
+
+    private static string RepositoryRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, "Meltype.sln"))) return directory.FullName;
+        throw new InvalidOperationException("Meltype.sln のあるフォルダーが見つからない");
+    }
+
     [Fact]
     public static void ReleaseUrls_PointToTheTagAndTheList()
     {

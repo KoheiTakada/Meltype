@@ -94,14 +94,13 @@ internal static class MeltypeTheme
         ("MeltNotesSecondarySoft", "#FFDCE9", "#533443"),
         ("MeltNotesPrimaryInk", "#09699C", "#7FC3E8"),
         ("MeltNotesSecondaryInk", "#A52C60", "#F7B5CD"),
-        // リリースノートの OS のタグの地と文字。GitHub で見る画像 (docs/images/make-headings.py の TAG_COLORS) と同じ色で、ダークでも変えない
-        ("MeltTagWindows", "#1679B8", "#1679B8"),
-        ("MeltTagMac", "#CF386F", "#CF386F"),
-        ("MeltTagMacLinux", "#8A52B5", "#8A52B5"),
-        ("MeltTagLinux", "#5674DC", "#5674DC"),
-        ("MeltTagAndroid", "#1B7F60", "#1B7F60"),
-        ("MeltTagTty", "#5D6984", "#5D6984"),
-        ("MeltTagInk", "#FFFFFF", "#FFFFFF"),
+        // リリースノートの OS のタグの地 (…Soft) と文字 (…Ink)。Windows は MeltNotesPrimary…、Mac は MeltNotesSecondary… を使う。色の分け方は Web サイトの .os-tag (site.css) と同じ
+        ("MeltTagLinuxSoft", "#E4E9FC", "#363D5C"),
+        ("MeltTagLinuxInk", "#3F5BBE", "#B3C1F8"),
+        ("MeltTagAndroidSoft", "#DDF3EA", "#2B4A40"),
+        ("MeltTagAndroidInk", "#17694F", "#8FDABD"),
+        ("MeltTagTtySoft", "#EAEDF3", "#4A4952"),
+        ("MeltTagTtyInk", "#4F5A73", "#CDD1DB"),
         // 図 (打鍵数) の 0 のマス・空の帯
         ("MeltEmpty", "#F1EEF4", "#45434B"),
         // 打鍵数の図の、左手・右手の割合の文字
