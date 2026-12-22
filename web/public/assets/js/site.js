@@ -18,148 +18,17 @@ import { formatBytes } from "./report-schema.js";
 
 /** @typedef {ReturnType<typeof detectOs>} Os */
 
-/** @type {Record<string, string>} */
-// biome-ignore format: 対応表は 1 行に複数の項目を並べる
-const KANA = {
-  a: "あ", i: "い", u: "う", e: "え", o: "お",
-  ka: "か", ki: "き", ku: "く", ke: "け", ko: "こ",
-  sa: "さ", si: "し", shi: "し", su: "す", se: "せ", so: "そ",
-  ta: "た", ti: "ち", chi: "ち", tu: "つ", tsu: "つ", te: "て", to: "と",
-  na: "な", ni: "に", nu: "ぬ", ne: "ね", no: "の",
-  ha: "は", hi: "ひ", hu: "ふ", fu: "ふ", he: "へ", ho: "ほ",
-  ma: "ま", mi: "み", mu: "む", me: "め", mo: "も",
-  ya: "や", yu: "ゆ", yo: "よ",
-  ra: "ら", ri: "り", ru: "る", re: "れ", ro: "ろ",
-  wa: "わ", wo: "を",
-  ga: "が", gi: "ぎ", gu: "ぐ", ge: "げ", go: "ご",
-  za: "ざ", zi: "じ", ji: "じ", zu: "ず", ze: "ぜ", zo: "ぞ",
-  da: "だ", di: "ぢ", du: "づ", de: "で", do: "ど",
-  ba: "ば", bi: "び", bu: "ぶ", be: "べ", bo: "ぼ",
-  pa: "ぱ", pi: "ぴ", pu: "ぷ", pe: "ぺ", po: "ぽ",
-  kya: "きゃ", kyu: "きゅ", kyo: "きょ", sha: "しゃ", shu: "しゅ", sho: "しょ",
-  cha: "ちゃ", chu: "ちゅ", cho: "ちょ", nya: "にゃ", nyu: "にゅ", nyo: "にょ",
-  hya: "ひゃ", hyu: "ひゅ", hyo: "ひょ", mya: "みゃ", myu: "みゅ", myo: "みょ",
-  rya: "りゃ", ryu: "りゅ", ryo: "りょ", gya: "ぎゃ", gyu: "ぎゅ", gyo: "ぎょ",
-  ja: "じゃ", ju: "じゅ", jo: "じょ", bya: "びゃ", byu: "びゅ", byo: "びょ",
-};
-const KANA_KEYS = Object.keys(KANA);
-
-/** @param {string} romaji */
-function toKana(romaji) {
-  let out = "";
-  let i = 0;
-  while (i < romaji.length) {
-    let matched = false;
-    for (const length of [3, 2, 1]) {
-      const part = romaji.slice(i, i + length);
-      const kana = KANA[part];
-      if (part.length === length && kana) {
-        out += kana;
-        i += length;
-        matched = true;
-        break;
-      }
-    }
-    if (matched) continue;
-    const c = romaji.charAt(i);
-    const next = romaji[i + 1];
-    if (c === "n" && next === "n") {
-      out += "ん";
-      i += 2;
-      continue;
-    }
-    if (c === "n" && next && !"aiueoy".includes(next)) {
-      out += "ん";
-      i += 1;
-      continue;
-    }
-    if (next && c === next && !"aiueon".includes(c)) {
-      out += "っ";
-      i += 1;
-      continue;
-    }
-    const rest = romaji.slice(i);
-    if (KANA_KEYS.some((key) => key.startsWith(rest))) return out + rest;
-    out += c;
-    i += 1;
-  }
-  return out;
-}
-
-/** @typedef {{ raw: string, kana: string, text: string, lang: "ja" } | { raw: string, text: string, lang: "en" }} Seg */
 /**
- * @typedef {object} Example
- * @property {string} label
+ * トップの見本の 1 つの例。web/scripts/make-demo.ts が Meltype で実際に打って public/assets/demo.generated.json に書く
+ * @typedef {object} Demo
+ * @property {string} keys 打つキー
  * @property {string} app
- * @property {string} [ctx]
  * @property {string} note
- * @property {string[]} [keys]
- * @property {Seg[]} segs
+ * @property {string} context 入力欄のキャレットの前にある文字
+ * @property {Frame[]} frames keys を 1 文字ずつ打ったあとの表示 (keys と同じ数)
+ * @property {string} committed Enter を押したあとに入力欄に入った文字
  */
-
-/**
- * @param {string} raw
- * @param {string} kana
- * @param {string} text
- * @returns {Seg}
- */
-const ja = (raw, kana, text) => ({ raw, kana, text, lang: "ja" });
-/**
- * @param {string} raw
- * @returns {Seg}
- */
-const en = (raw) => ({ raw, text: raw, lang: "en" });
-
-/** @type {Example[]} */
-const EXAMPLES = [
-  {
-    label: "kyouhagoogledekensaku",
-    app: "メモ帳",
-    note: "英単語は英字のまま、日本語はかな・漢字に",
-    segs: [
-      ja("kyouha", "きょうは", "今日は"),
-      en("google"),
-      ja("dekensaku", "でけんさく", "で検索"),
-    ],
-  },
-  {
-    label: "ashitanomeetingwotsuika",
-    app: "Slack",
-    note: "日本語の文の中の英単語だけが英字に",
-    segs: [
-      ja("ashitano", "あしたの", "明日の"),
-      en("meeting"),
-      ja("wotsuika", "をついか", "を追加"),
-    ],
-  },
-  {
-    label: "I want to go to the park",
-    app: "Discord",
-    note: "英文はそのまま入る",
-    segs: [en("I want to go to the park")],
-  },
-  {
-    label: "// pythonnobug",
-    app: "VS Code",
-    ctx: "// ",
-    note: "コードではコメントと文字列の中だけ日本語に",
-    segs: [en("python"), ja("no", "の", "の"), en("bug")],
-  },
-  {
-    label: "/review kyouha",
-    app: "ターミナル",
-    ctx: "> ",
-    note: "/command はそのままアプリへ渡す",
-    segs: [en("/review "), ja("kyouha", "きょうは", "今日は")],
-  },
-  {
-    label: "egao",
-    app: "メモ帳",
-    note: "変換して ↑ で絵文字に",
-    keys: ["Space", "↑", "Enter"],
-    segs: [ja("egao", "えがお", "😊")],
-  },
-];
+/** @typedef {{ committed: string, composing: string }} Frame */
 
 /**
  * @param {number} ms
@@ -179,7 +48,7 @@ const sleep = (ms, signal) =>
     );
   });
 
-function initDemo() {
+async function initDemo() {
   const root = document.querySelector("[data-demo]");
   if (!root) return;
   const line = requireElement("[data-demo-line]", Element, root);
@@ -188,6 +57,8 @@ function initDemo() {
   const note = requireElement("[data-demo-note]", Element, root);
   const press = requireElement("[data-demo-press]", Element, root);
   const picker = requireElement("[data-demo-picker]", Element, root);
+  /** @type {Demo[]} */
+  const demos = await getJson("/assets/demo.generated.json");
   const reduced = prefersReducedMotion();
   let current = 0;
   /** @type {AbortController | null} */
@@ -195,10 +66,10 @@ function initDemo() {
   let paused = reduced;
   let visible = true;
 
-  const buttons = EXAMPLES.map((example, index) => {
+  const buttons = demos.map((demo, index) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = example.label;
+    button.textContent = demo.keys;
     button.setAttribute("aria-pressed", "false");
     button.addEventListener("click", () => start(index));
     picker.append(button);
@@ -224,36 +95,20 @@ function initDemo() {
   syncPlay();
 
   /**
-   * @param {Example} example
-   * @param {string} typed
-   * @param {"typing" | "kana" | "converted" | "done"} stage
+   * @param {Demo} demo
+   * @param {Frame} frame
+   * @param {boolean} typing キャレットを出す (Enter を押す前)
    */
-  function render(example, typed, stage) {
+  function render(demo, frame, typing) {
     const parts = [];
-    if (example.ctx)
-      parts.push(`<span class="ctx">${escapeHtml(example.ctx)}</span>`);
-    let remaining = typed;
-    for (const seg of example.segs) {
-      if (!remaining && stage === "typing") break;
-      const piece =
-        stage === "typing" ? remaining.slice(0, seg.raw.length) : seg.raw;
-      remaining = stage === "typing" ? remaining.slice(seg.raw.length) : "";
-      let text = piece;
-      if (seg.lang === "ja")
-        text =
-          stage === "typing"
-            ? toKana(piece)
-            : stage === "kana"
-              ? seg.kana
-              : seg.text;
-      const classes = ["seg", seg.lang === "en" ? "is-en" : "is-ja"];
-      if (stage === "converted") classes.push("is-conv");
-      if (stage === "done") classes.push("is-done");
+    if (demo.context)
+      parts.push(`<span class="ctx">${escapeHtml(demo.context)}</span>`);
+    parts.push(`<span class="committed">${escapeHtml(frame.committed)}</span>`);
+    if (frame.composing)
       parts.push(
-        `<span class="${classes.join(" ")}">${escapeHtml(text)}</span>`,
+        `<span class="composing">${escapeHtml(frame.composing)}</span>`,
       );
-    }
-    if (stage !== "done") parts.push('<span class="caret"></span>');
+    if (typing) parts.push('<span class="caret"></span>');
     line.innerHTML = parts.join("");
   }
 
@@ -262,13 +117,22 @@ function initDemo() {
     press.innerHTML = name ? `<kbd>${escapeHtml(name)}</kbd>` : "";
   }
 
-  /** @param {Example} example */
-  function showStatic(example) {
-    app.textContent = example.app;
-    note.textContent = example.note;
-    keys.textContent = example.segs.map((s) => s.raw).join("");
+  /** @param {number} index */
+  function select(index) {
+    const demo = at(demos, index);
+    buttons.forEach((button, i) =>
+      button.setAttribute("aria-pressed", String(i === index)),
+    );
+    app.textContent = demo.app;
+    note.textContent = demo.note;
     showKey("");
-    render(example, "", "done");
+    return demo;
+  }
+
+  /** @param {Demo} demo */
+  function showDone(demo) {
+    keys.textContent = demo.keys;
+    render(demo, { committed: demo.committed, composing: "" }, false);
   }
 
   /**
@@ -276,35 +140,19 @@ function initDemo() {
    * @param {AbortSignal} signal
    */
   async function play(index, signal) {
-    const example = at(EXAMPLES, index);
-    buttons.forEach((button, i) =>
-      button.setAttribute("aria-pressed", String(i === index)),
-    );
-    app.textContent = example.app;
-    note.textContent = example.note;
-    showKey("");
-    const full = example.segs.map((s) => s.raw).join("");
+    const demo = select(index);
     keys.textContent = "";
-    render(example, "", "typing");
+    render(demo, { committed: "", composing: "" }, true);
     await sleep(500, signal);
-    for (let i = 1; i <= full.length; i++) {
-      keys.textContent = full.slice(0, i);
-      render(example, full.slice(0, i), "typing");
-      await sleep(full[i - 1] === " " ? 140 : 70 + Math.random() * 90, signal);
+    for (const [i, frame] of demo.frames.entries()) {
+      keys.textContent = demo.keys.slice(0, i + 1);
+      render(demo, frame, true);
+      await sleep(demo.keys[i] === " " ? 140 : 70 + Math.random() * 90, signal);
     }
-    render(example, full, "kana");
-    await sleep(600, signal);
-    const converts = example.segs.some(
-      (s) => s.lang === "ja" && s.kana !== s.text,
-    );
-    const sequence =
-      example.keys || (converts ? ["Space", "Enter"] : ["Enter"]);
-    for (const key of sequence) {
-      showKey(key);
-      if (key === "Enter") render(example, full, "done");
-      else render(example, full, "converted");
-      await sleep(key === "Enter" ? 2600 : 1100, signal);
-    }
+    await sleep(900, signal);
+    showKey("Enter");
+    showDone(demo);
+    await sleep(2600, signal);
     showKey("");
   }
 
@@ -318,10 +166,7 @@ function initDemo() {
     stop();
     current = index;
     if (paused || !visible) {
-      buttons.forEach((button, i) =>
-        button.setAttribute("aria-pressed", String(i === index)),
-      );
-      showStatic(at(EXAMPLES, index));
+      showDone(select(index));
       return;
     }
     controller = new AbortController();
@@ -329,7 +174,7 @@ function initDemo() {
     try {
       for (;;) {
         await play(current, signal);
-        current = (current + 1) % EXAMPLES.length;
+        current = (current + 1) % demos.length;
       }
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) throw e;
@@ -437,7 +282,7 @@ function initSnow() {
 // スクロールして見えてきたところを、下からふわっと出す。
 // 並んだカードは少しずつずらして出す。動きを減らす設定のときは何もしない (最初から全部見える)。
 const REVEAL =
-  ".sec-title, .lead, .cards-3 > *, .pills, .group-head, .feat, .os-tabs, .os-panel, .start-grid > *, .release, .faq > *, .thanks-block, .star-history, .badges, #license .body-text, #license .fold";
+  ".sec-title, .lead, .cards-3 > *, .pills, .group-head, .feat, .os-tabs, .os-panel, .release, .faq > *, .thanks-block, .star-history, .badges, #license .body-text, #license .fold";
 
 function initReveal() {
   if (prefersReducedMotion() || !("IntersectionObserver" in window)) return;
@@ -598,11 +443,14 @@ function initFeatureTabs() {
 }
 
 function initScrollSpy() {
-  const links = [...document.querySelectorAll('.site-nav a[href^="#"]')];
+  // ナビはどのページでも同じ (src/site-nav.ts) なので、トップの節へのリンクは /#features の形
+  const links = [...document.querySelectorAll('.site-nav a[href^="/#"]')];
   /** @type {Map<Element, Element[]>} */
   const targets = new Map();
   for (const link of links) {
-    const target = document.querySelector(String(link.getAttribute("href")));
+    const target = document.querySelector(
+      String(link.getAttribute("href")).slice(1),
+    );
     if (!target) continue;
     const list = targets.get(target);
     if (list) list.push(link);

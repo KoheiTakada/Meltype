@@ -316,8 +316,10 @@ kbd {
   transition: background 0.15s, color 0.15s;
 }
 
+/* is-current はトップで見えている節 (site.js の initScrollSpy)、aria-current は今いるページ (src/site-nav.ts) */
 .site-nav a:not(.btn):hover,
-.site-nav a.is-current {
+.site-nav a.is-current,
+.site-nav a[aria-current="page"] {
   background: var(--primary-soft);
   color: var(--accent);
 }
@@ -673,39 +675,14 @@ kbd {
   white-space: pre;
 }
 
-.demo-line .seg {
+/* 入力欄に入った文字と、まだ変換ボックスにある文字 (下線)。IME の変換中の表示に合わせる */
+.demo-line .committed,
+.demo-line .composing {
   white-space: pre;
-  padding-bottom: 1px;
 }
 
-.demo-line .seg.is-ja {
-  border-bottom: 2px dotted var(--ink);
-}
-
-.demo-line .seg.is-en {
-  color: var(--accent);
-  border-bottom: 2px dotted var(--sky);
-}
-
-.demo-line .seg.is-conv {
-  border-bottom: 3px solid var(--ink);
-  background: var(--primary-soft);
-  border-radius: 4px 4px 0 0;
-}
-
-.demo-line .seg.is-conv.is-en {
-  background: transparent;
-  border-bottom: 2px solid var(--sky);
-}
-
-.demo-line .seg.is-done {
-  border-bottom-color: transparent;
-  background: transparent;
-  transition: border-color 0.3s, background 0.3s;
-}
-
-.demo-line .seg.is-done.is-en {
-  color: var(--ink);
+.demo-line .composing {
+  border-bottom: 2px solid var(--ink);
 }
 
 .caret {
@@ -1059,19 +1036,6 @@ em {
   font-family: var(--font-body);
 }
 
-.modes .tag {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 8px;
-  border: 1px solid currentColor;
-  border-radius: 6px;
-  color: var(--primary-ink);
-  font-size: 0.72rem;
-  font-weight: 700;
-  line-height: 1.7;
-  vertical-align: 0.2em;
-}
-
 .card .mode-for {
   margin-top: 12px;
   padding-top: 12px;
@@ -1156,6 +1120,11 @@ em {
 
 .panel-lead {
   margin-bottom: 20px;
+}
+
+/* OS ごとの手順の後の、使い方ガイドへの案内 */
+.install-next {
+  margin-top: 28px;
 }
 
 .steps {
@@ -1361,65 +1330,6 @@ em {
 .hashes code {
   font-size: 0.78rem;
   word-break: break-all;
-}
-
-.start-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  gap: 32px;
-  align-items: start;
-}
-
-.start-modes {
-  display: grid;
-  gap: 16px;
-}
-
-.mini-card {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 16px 20px;
-}
-
-.mini-card h3 {
-  font-size: 1.08rem;
-  margin-bottom: 4px;
-}
-
-.mini-card p {
-  font-size: 0.93rem;
-  color: var(--muted);
-}
-
-.keys {
-  margin: 0;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
-.keys > div {
-  display: grid;
-  grid-template-columns: 168px minmax(0, 1fr);
-  gap: 16px;
-  align-items: center;
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--line);
-}
-
-.keys > div:last-child {
-  border-bottom: 0;
-}
-
-.keys dt {
-  margin: 0;
-}
-
-.keys dd {
-  margin: 0;
-  font-size: 0.93rem;
 }
 
 .releases,
@@ -3138,10 +3048,6 @@ em {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .start-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .footer-inner {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3197,11 +3103,6 @@ em {
 
   .feat-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .keys > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
   }
 
   .os-panel,
@@ -3295,7 +3196,6 @@ em {
 
 .card,
 .feat,
-.mini-card,
 .person {
   transition: border-color 0.2s, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s;
 }

@@ -10,8 +10,8 @@ const FRESH = 60 * 60;
 const KEEP = 24 * 60 * 60;
 const RETRY = 60;
 const CACHE_KEY = "github";
-// 更新情報は通常版とプレビュー版を別のタブで出すので、それぞれ 3 件ずつ (#2618)
-const RELEASES_SHOWN = 3;
+// トップの更新情報は、通常版とプレビュー版の最新を 1 つずつ別のタブで出す (前の版は GitHub の Releases で見る)
+const RELEASES_SHOWN = 1;
 const NOTES_LIMIT = 8000;
 const AI_ACCOUNTS = new Set([
   "claude",
