@@ -48,7 +48,6 @@ type Contributor = {
   login: string;
   avatar_url: string;
   html_url: string;
-  contributions: number;
 };
 
 async function api<T>(path: string, env: Env): Promise<T> {
@@ -128,7 +127,6 @@ async function fetchSummary(env: Env) {
       assets: release.assets.map((asset) => ({
         name: asset.name,
         size: asset.size,
-        downloads: asset.download_count,
         url: asset.browser_download_url,
         digest: asset.digest || null,
       })),
@@ -144,7 +142,6 @@ async function fetchSummary(env: Env) {
         login: person.login,
         avatar: person.avatar_url,
         url: person.html_url,
-        contributions: person.contributions,
       })),
     sponsors: parseSponsors(text),
     fetchedAt: new Date().toISOString(),

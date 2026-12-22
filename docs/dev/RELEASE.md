@@ -69,7 +69,7 @@ v1.9.0 をひとあし先に試せるプレビュー版です。**この版で�
 | `android.svg` | `Android:` |
 | `tty.svg` | `端末版:` |
 
-書いたら、リポジトリのいちばん上のフォルダーで `python3 docs/images/make-headings.py docs/release-notes/<版>.md` を実行し、版の画像と、まだ無い見出し・タグの画像を作ります (フォントの用意はスクリプトの先頭のコメントを参照)。画像は main の URL で書くので、main に入るまで GitHub では表示されません。設定アプリと Web サイトでは、`<p …>` の行を捨て、見出しの画像は文字に、タグの画像は色の付いたタグにして出します。タグの種類を足すときは、色を [Meltype カラーパレット](VISUAL_DESIGN.md#meltype-カラーパレット) から選び、`make-headings.py` の `TAG_COLORS`、設定アプリの `ReleaseNotesMarkdown.OsTag` と `ReleaseNotesWindow.Tag`、Web サイトの `.os-tag` (`site.css`) に足します。
+書いたら、リポジトリのいちばん上のフォルダーで `python3 docs/images/make-headings.py docs/release-notes/<版>.md` を実行し、版の画像と、まだ無い見出し・タグの画像を作ります (フォントの用意はスクリプトの先頭のコメントを参照)。画像は main の URL で書くので、main に入るまで GitHub では表示されません。設定アプリでは、`<p …>` の行を捨て、見出しの画像は文字に、タグの画像は色の付いたタグにして出します。Web サイトのトップには、見出し・一覧・`<p …>` の行を除いた最初の段落だけを版の要約として出すので、最初の段落には版の要点を書きます。タグの種類を足すときは、色を [Meltype カラーパレット](VISUAL_DESIGN.md#meltype-カラーパレット) から選び、`make-headings.py` の `TAG_COLORS`、設定アプリの `ReleaseNotesMarkdown.OsTag` と `ReleaseNotesWindow.Tag` に足します。
 
 ### 配布物
 

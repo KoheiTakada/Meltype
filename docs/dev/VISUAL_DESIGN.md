@@ -42,7 +42,7 @@ Meltype の色は、ロゴ (`web/public/favicon.svg`) の水色 `#3AAEE8` とピ
 | | Pink | ロゴのピンク。フォーカスの枠・装飾 | `#FF8AB4` | |
 | | Brand | 設定アプリの FluentAvalonia のアクセントの色・テーマで変えない図の水色 (`MeltypeTheme.Brand`) | `#4FB9EE` | |
 
-リリースノートの OS のタグは、設定アプリと Web サイトでは …Soft の地に …Ink の文字を載せる。GitHub で見るタグの画像 (`docs/images/make-headings.py` の `TAG_COLORS`) は、地の色が選べない (ライトとダークで同じ画像を出す) ので、ライトの …Ink を地にし、白い文字を載せる。
+リリースノートの OS のタグは、設定アプリでは …Soft の地に …Ink の文字を載せる。GitHub で見るタグの画像 (`docs/images/make-headings.py` の `TAG_COLORS`) は、地の色が選べない (ライトとダークで同じ画像を出す) ので、ライトの …Ink を地にし、白い文字を載せる。
 
 | タグ | パレットの色 | GitHub の画像の地 | 白い文字 / 地 |
 | --- | --- | --- | --- |

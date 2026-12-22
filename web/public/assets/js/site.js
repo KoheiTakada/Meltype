@@ -493,11 +493,7 @@ function inline(text) {
     return `\u0000${codes.length - 1}\u0000`;
   });
   html = html
-    // OS のタグの画像は色の付いた札に、見出しの画像は文字にする
-    .replace(
-      /&lt;img src=&quot;[^&]*\/tags\/([a-z-]+)\.svg&quot; alt=&quot;([^&]*?):?&quot;.*?&gt;/g,
-      '<span class="os-tag is-$1">$2</span>',
-    )
+    // 画像は代わりの文字にする
     .replace(
       /&lt;img src=&quot;[^&]*&quot; alt=&quot;([^&]*)&quot;.*?&gt;/g,
       "$1",
@@ -523,100 +519,21 @@ function inline(text) {
   );
 }
 
-/** @param {string} text */
-function markdown(text) {
-  /** @type {string[]} */
-  const out = [];
-  /** @type {string[] | null} */
-  let list = null;
-  /** @type {string[]} */
-  let paragraph = [];
-  const flush = () => {
-    if (paragraph.length)
-      out.push(`<p>${paragraph.map(inline).join("<br>")}</p>`);
-    paragraph = [];
-  };
-  const closeList = () => {
-    if (list) out.push(`<ul>${list.join("")}</ul>`);
-    list = null;
-  };
-  /** @type {string[][] | null} */
-  let table = null;
-  const closeTable = () => {
-    if (table) {
-      const head = at(table, 0);
-      const body = table.slice(1);
-      /**
-       * @param {string[]} row
-       * @param {string} tag
-       */
-      const cells = (row, tag) =>
-        row.map((cell) => `<${tag}>${inline(cell)}</${tag}>`).join("");
-      out.push(
-        `<div class="table-wrap"><table><thead><tr>${cells(head, "th")}</tr></thead><tbody>${body.map((row) => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table></div>`,
-      );
-    }
-    table = null;
-  };
-  let sections = 0;
-  for (const raw of text.split("\n")) {
-    const lineText = raw.replace(/\s+$/, "");
-    // 先頭のロゴと版の画像 (<p align="center">…</p>)。GitHub のリリースのページのための HTML で、ここには出さない
-    if (lineText.startsWith("<p ")) continue;
-    if (/^\s*\|.*\|$/.test(lineText)) {
-      flush();
-      closeList();
-      if (!/^[\s|:-]+$/.test(lineText))
-        (table ||= []).push(
-          lineText
-            .trim()
-            .slice(1, -1)
-            .split("|")
-            .map((cell) => cell.trim()),
-        );
-      continue;
-    }
-    closeTable();
-    const heading = /^(#{1,4})\s+(.*)$/.exec(lineText);
-    const item = /^\s*[*-]\s+(.*)$/.exec(lineText);
-    if (!lineText.trim()) {
-      flush();
-      closeList();
-    } else if (heading) {
-      flush();
-      closeList();
-      // 節の見出しの地は水色とピンクを交互にする。小見出し (###) も同じ h4 なので、CSS の :nth-of-type では数えられない
-      const section =
-        at(heading, 1).length > 2
-          ? ""
-          : sections++ % 2
-            ? ' class="is-section is-pink"'
-            : ' class="is-section"';
-      out.push(`<h4${section}>${inline(at(heading, 2))}</h4>`);
-    } else if (item) {
-      flush();
-      (list ||= []).push(`<li>${inline(at(item, 1))}</li>`);
-    } else if (list && /^\s{2,}/.test(raw)) {
-      list[list.length - 1] = at(list, list.length - 1).replace(
-        /<\/li>$/,
-        ` ${inline(lineText.trim())}</li>`,
-      );
-    } else {
-      closeList();
-      paragraph.push(lineText);
-    }
-  }
-  flush();
-  closeList();
-  closeTable();
-  return out.join("");
+// トップの更新情報には、リリースノートの最初の段落 (版の要約) だけを出す。見出し・一覧・先頭の画像 (<p align="center">) の行から始まる段落は飛ばす
+/** @param {string} notes */
+function releaseSummary(notes) {
+  const block = notes
+    .split(/\n\s*\n/)
+    .map((b) => b.trim())
+    .find((b) => b && !/^(#|<|!\[|[-*] |\|)/.test(b));
+  return block ? block.split("\n").map(inline).join("<br>") : "";
 }
 
 /**
  * /api/github の本文 (web/src/github.ts の fetchSummary)
- * @typedef {{ name: string, size: number, downloads: number, url: string, digest: string | null }} Asset
+ * @typedef {{ name: string, size: number, url: string, digest: string | null }} Asset
  * @typedef {{ tag: string, name: string, prerelease: boolean, publishedAt: string, url: string, notes: string, assets: Asset[] }} Release
- * @typedef {{ login: string, avatar: string, url: string, contributions: number }} Contributor
+ * @typedef {{ login: string, avatar: string, url: string }} Contributor
  * @typedef {{ stars: number, totalDownloads: number, releases: Release[], contributors: Contributor[], sponsors: string[] }} GitHubSummary
  */
 
@@ -638,21 +555,14 @@ function renderRelease(release, latest) {
     badges.push('<span class="badge is-sky">最新の版</span>');
   if (release.prerelease)
     badges.push('<span class="badge is-pink">プレビュー版</span>');
-  const assets = release.assets
-    .map(
-      (asset) =>
-        `<li><a href="${escapeHtml(asset.url)}">${icon("download")}${escapeHtml(asset.name)} <small>${formatBytes(asset.size)}・${formatNumber(asset.downloads)} 回</small></a></li>`,
-    )
-    .join("");
   return `<article class="release${release === latest ? " is-latest" : ""}">
     <div class="release-head">
       <h3><a href="${escapeHtml(release.url)}">${escapeHtml(release.name)}</a></h3>
       ${badges.join("")}
       <span class="release-date">${formatDate(release.publishedAt)}</span>
     </div>
-    <div class="release-notes">${markdown(release.notes || "")}</div>
-    <button class="release-more" type="button" aria-expanded="false">続きを読む</button>
-    <ul class="assets">${assets}</ul>
+    <p class="release-summary">${releaseSummary(release.notes || "")}</p>
+    <a class="release-more" href="${escapeHtml(release.url)}">変更点をすべて読む (GitHub)${icon("external")}</a>
   </article>`;
 }
 
@@ -689,21 +599,6 @@ function renderReleases(data) {
           `<div class="release-list" id="${list.id}"${tablist ? ` role="tabpanel" aria-labelledby="tab-${list.id}"` : ""}>${list.releases.map((release) => renderRelease(release, stable[0])).join("")}</div>`,
       )
       .join("");
-  // 「続きを読む」が要るかは、どちらのタブも見えているうちに測る
-  box.querySelectorAll(".release").forEach((article) => {
-    const notes = requireElement(".release-notes", Element, article);
-    const more = requireElement(".release-more", Element, article);
-    if (notes.scrollHeight <= notes.clientHeight + 4) {
-      notes.classList.add("is-open");
-      more.remove();
-      return;
-    }
-    more.addEventListener("click", () => {
-      const open = notes.classList.toggle("is-open");
-      more.textContent = open ? "閉じる" : "続きを読む";
-      more.setAttribute("aria-expanded", String(open));
-    });
-  });
   const tabs = [...box.querySelectorAll('[role="tab"]')].filter(
     (tab) => tab instanceof HTMLElement,
   );
@@ -732,7 +627,7 @@ function renderPeople(data) {
     contributors.innerHTML = data.contributors
       .map((person) => {
         const avatar = `${person.avatar}${person.avatar.includes("?") ? "&" : "?"}s=120`;
-        return `<li><a href="${escapeHtml(person.url)}" title="@${escapeHtml(person.login)}・${formatNumber(person.contributions)} コミット"><img src="${escapeHtml(avatar)}" alt="" width="60" height="60" loading="lazy"><span class="name">${escapeHtml(person.login)}</span><span class="commits">${formatNumber(person.contributions)} commits</span></a></li>`;
+        return `<li><a href="${escapeHtml(person.url)}" title="@${escapeHtml(person.login)}"><img src="${escapeHtml(avatar)}" alt="@${escapeHtml(person.login)}" width="60" height="60" loading="lazy"></a></li>`;
       })
       .join("");
     const count = document.querySelector("[data-contributor-count]");

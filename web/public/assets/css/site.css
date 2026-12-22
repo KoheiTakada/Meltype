@@ -1390,167 +1390,29 @@ em {
   white-space: nowrap;
 }
 
-.release-notes {
-  position: relative;
+.release-summary {
   font-size: 0.93rem;
   overflow-wrap: anywhere;
-  max-height: 260px;
-  overflow: hidden;
+  margin: 0 0 10px;
 }
 
-.release-notes.is-open {
-  max-height: none;
-}
-
-.release-notes:not(.is-open)::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 80px;
-  background: linear-gradient(transparent, var(--card));
-}
-
-.release-notes h1,
-.release-notes h2,
-.release-notes h3,
-.release-notes h4 {
-  font-size: 1.02rem;
-  margin: 14px 0 6px;
-}
-
-.release-notes h4.is-section {
-  width: fit-content;
-  margin: 22px 0 10px;
-  padding: 2px 14px;
-  border-radius: 999px;
-  background: var(--primary-soft);
-  color: var(--primary-ink);
-}
-
-.release-notes h4.is-pink {
-  background: var(--secondary-soft);
+.release-summary strong {
   color: var(--secondary-ink);
 }
 
-.release-notes strong {
-  color: var(--secondary-ink);
-}
-
-.release-notes ul {
-  margin: 0 0 8px;
-  padding-left: 1.3em;
-}
-
-.release-notes li {
-  margin: 5px 0;
-}
-
-.release-notes li::marker {
-  color: var(--pink);
-}
-
-.release-notes a.issue {
+.release-summary a.issue {
   text-decoration: none;
   color: var(--muted);
   font-size: 0.88em;
 }
 
-.os-tag {
-  display: inline-block;
-  padding: 0 9px;
-  border-radius: 999px;
-  background: var(--primary-soft);
-  color: var(--primary-ink);
-  font-size: 0.82em;
-  font-weight: 700;
-}
-
-.os-tag.is-mac,
-.os-tag.is-mac-linux {
-  background: var(--secondary-soft);
-  color: var(--secondary-ink);
-}
-
-.os-tag.is-linux {
-  background: var(--tertiary-soft);
-  color: var(--tertiary-ink);
-}
-
-.os-tag.is-android {
-  background: var(--success-soft);
-  color: var(--success-ink);
-}
-
-.os-tag.is-tty {
-  background: var(--neutral-soft);
-  color: var(--neutral-ink);
-}
-
-.release-notes p {
-  margin: 0 0 8px;
-}
-
-.release-notes .table-wrap {
-  overflow-x: auto;
-  margin: 0 0 8px;
-}
-
-.release-notes table {
-  border-collapse: collapse;
-  font-size: 0.88rem;
-}
-
-.release-notes th,
-.release-notes td {
-  text-align: left;
-  padding: 6px 16px 6px 0;
-  border-bottom: 1px solid var(--line);
-}
-
 .release-more {
-  margin-top: 8px;
-  font: inherit;
-  font-family: var(--font-head);
-  font-weight: 700;
-  font-size: 0.9rem;
-  color: var(--accent);
-  background: none;
-  border: 0;
-  padding: 4px 0;
-  cursor: pointer;
-}
-
-.assets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-  padding: 0;
-  list-style: none;
-}
-
-.assets a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.82rem;
-  text-decoration: none;
-  color: var(--ink);
-  background: var(--inset);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 4px 12px;
-}
-
-.assets a:hover {
-  border-color: var(--sky);
-  color: var(--accent);
-}
-
-.assets small {
-  color: var(--muted);
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: 0.9rem;
 }
 
 .faq .fold {
@@ -1597,7 +1459,7 @@ em {
 
 .people {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 22px;
   margin-bottom: 26px;
 }
@@ -1714,49 +1576,6 @@ em {
 
 .avatars a:hover img {
   border-color: var(--accent);
-}
-
-.avatars.is-contributors {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: 14px 10px;
-}
-
-.avatars.is-contributors li {
-  text-align: center;
-}
-
-.avatars.is-contributors a {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  border-radius: 12px;
-  padding: 6px 2px;
-  text-decoration: none;
-  color: var(--ink);
-}
-
-.avatars.is-contributors a:hover {
-  color: var(--accent);
-}
-
-.avatars.is-contributors .name {
-  font-size: 0.74rem;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.avatars.is-contributors .commits {
-  font-size: 0.68rem;
-  color: var(--muted);
-  line-height: 1;
-}
-
-.avatars .fallback {
-  grid-column: 1 / -1;
 }
 
 .avatars .fallback img {
@@ -3060,8 +2879,37 @@ em {
     height: 40px;
   }
 
+  /* 縦に積むと 1 人で画面の高さの 1/4 を使うので、アイコンの右に名前と役割を並べる */
+  .people {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .person {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 16px;
+    align-items: center;
+    text-align: left;
+  }
+
+  .person img {
+    grid-row: span 2;
+    width: 56px;
+    height: 56px;
+    margin: 0;
+  }
+
+  .avatars {
+    gap: 8px;
+  }
+
+  .avatars img {
+    width: 44px;
+    height: 44px;
+  }
+
   .cards-3,
-  .people,
   .os-tabs,
   .steps,
   .side-notes {
