@@ -97,6 +97,7 @@ Meltype の色は、ロゴ (`web/public/favicon.svg`) の水色 `#3AAEE8` とピ
 | Brand (`MeltypeTheme.Brand`) | FluentAvalonia のアクセントの色 (`CustomAccentColor`)・インストールのウィザードの水色・打鍵数の図の水色 | `#4FB9EE` |
 | 打鍵数の図のキーの色 | 少ないキーは `#DDF1FC` から Brand、多いキーは `#FFB8D2` から `#FF6FA3` | |
 | 打鍵数の図の右手の帯 | 左手の帯は Brand | `#FF8AB4` |
+| リリースノートの OS のタグの地 (`MeltTag…`) | 白い文字 (`MeltTagInk`) を載せる。順に Windows・Mac・Mac と Linux・Linux・Android・端末版。GitHub で見る画像 (`docs/images/make-headings.py` の `TAG_COLORS`) と同じ色 | `#1679B8`・`#CF386F`・`#8A52B5`・`#5674DC`・`#1B7F60`・`#5D6984` |
 | 打鍵数の 14 日の棒 | 今日の棒は `#DA4D84`。白い地とダークのカードの地のどちらでも 3:1 を満たす | `#1092D6` |
 
 ### 形・余白・文字

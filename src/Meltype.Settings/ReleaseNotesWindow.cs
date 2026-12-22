@@ -48,7 +48,7 @@ internal static class ReleaseNotesWindow
     }
 
     /// <summary>
-    /// 版の見出しは大きく水色に、節の見出しは淡いピンクと水色の地を交互に敷き、強調は濃いピンクの太字、インラインコードは等幅で淡い水色の地に出す。
+    /// 版の見出しは大きく水色に、節の見出しは淡いピンクと水色の地を交互に敷き、強調は濃いピンクの太字、インラインコードは等幅で淡い水色の地に、OS のタグは色の付いた角の丸い地に白い文字で出す。
     /// 箇条書きは「・」をピンクにし、折り返した行を「・」の後ろの文字にそろえる。
     /// </summary>
     private static StackPanel Body(string markdown)
@@ -61,6 +61,11 @@ internal static class ReleaseNotesWindow
             var text = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap };
             foreach (var span in line.Spans)
             {
+                if (span.Tag is { } tag)
+                {
+                    text.Inlines!.Add(new InlineUIContainer(Tag(span.Text, tag)) { BaselineAlignment = BaselineAlignment.Center });
+                    continue;
+                }
                 var run = new Run(span.Text);
                 if (span.Bold) run.FontWeight = FontWeight.Bold;
                 if (span.Code)
@@ -108,6 +113,23 @@ internal static class ReleaseNotesWindow
         }
         return body;
     }
+
+    /// <summary>OS のタグ。GitHub のリリースのページの画像 (docs/images/tags/) と同じ見た目にする。</summary>
+    private static Border Tag(string name, ReleaseNotesMarkdown.OsTag tag) => Themed(new Border
+    {
+        Child = Themed(new TextBlock { Text = name, FontSize = 12, FontWeight = FontWeight.Bold }, TextBlock.ForegroundProperty, "MeltTagInk"),
+        CornerRadius = new CornerRadius(10),
+        Padding = new Thickness(8, 1),
+    }, Border.BackgroundProperty, tag switch
+    {
+        ReleaseNotesMarkdown.OsTag.Windows => "MeltTagWindows",
+        ReleaseNotesMarkdown.OsTag.Mac => "MeltTagMac",
+        ReleaseNotesMarkdown.OsTag.MacLinux => "MeltTagMacLinux",
+        ReleaseNotesMarkdown.OsTag.Linux => "MeltTagLinux",
+        ReleaseNotesMarkdown.OsTag.Android => "MeltTagAndroid",
+        ReleaseNotesMarkdown.OsTag.Tty => "MeltTagTty",
+        _ => throw new ArgumentOutOfRangeException(nameof(tag), tag, null),
+    });
 
     private static T Themed<T>(T control, AvaloniaProperty property, string key) where T : Control
     {
