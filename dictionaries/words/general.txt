@@ -174,7 +174,8 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 # 〜づけ の duke が英単語になる。複合語 (名前づけ・採用づけ) は数えきれないので、2 文字でローマ字が英単語でも づけ を語にする。
 # 小文字の duke だけを打つと 付け になる (Duke と英文の中の duke は英字のまま)
 付け	CLASS NOUN	READING づけ
-# 〜てえ (〜たい のくだけた言い方) は、よく使う形を語にする。てえ だけを語にすると Unix の tee コマンド (tee・tee -a log) までかなになる (#3202)
+# 〜てえ (〜たい のくだけた言い方) の、よく使う形。動詞の連用形 + てえ (うたいてえ) は、判定では てえ を活用した形の後ろの付属語として読む (JapaneseLexicon.InflectionAuxiliaries)。
+# ここの語は、Mozc の変換で 1 語にするためと、形容詞の語幹 + てえ (ねむてえ) のような連用形でない形のために置く
 やりてえ	CLASS INTERJECTION	READING やりてえ
 みてえ	CLASS INTERJECTION	READING みてえ
 たべてえ	CLASS INTERJECTION	READING たべてえ
