@@ -341,9 +341,6 @@ public sealed class Settings
      Description("例: z. → …、zh → ←")]
     public bool ZSymbols { get; set; } = true;
 
-    [Category("記号・スペース"), DisplayName("スラッシュを 3 回打つと三点リーダーにする")]
-    public bool SlashEllipsis { get; set; } = true;
-
     [Category("キー操作"), DisplayName("入力モード切り替えキー")]
     public List<ToggleShortcut>? ToggleShortcuts { get; set; }
 

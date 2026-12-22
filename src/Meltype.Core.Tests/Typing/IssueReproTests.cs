@@ -1532,14 +1532,22 @@ public static class IssueReproTests
             ("zj", "↓"), ("z.", "…"), ("z>", "．"), (".", "。"));
     }
     [Fact]
-    public static void Issue2879_SlashEllipsisCanBeTurnedOff()
+    public static void Issue2879_SlashEllipsisOffersMiddleDots()
     {
-        var k = new Keyboard();
-        k.Settings.SlashEllipsis = false;
-        k.Type("sorede///");
-        Assert.Equal("それで・・・", k.Showing, "中点をそのまま残す");
-        k.Type("/");
-        Assert.Equal("それで・・・・", k.Showing);
+        // /// は … のまま。中点を並べたいときは Space の候補で選ぶ (打った / の数だけ中点にする)
+        foreach (var (typed, dots) in new[] { ("///", "・・・"), ("////", "・・・・") })
+        {
+            var k = new Keyboard();
+            k.Host.Document = "それで";
+            k.Type(typed);
+            Assert.Equal(new string('…', (typed.Length + 2) / 3), k.Showing);
+            k.Type(" ");
+            var candidates = k.Host.View!.Candidates.ToList();
+            Assert.True(candidates.Contains(dots), string.Join(" ", candidates));
+            k.SelectCandidate(candidates.IndexOf(dots));
+            k.Type("\n");
+            Assert.Equal("それで" + dots, k.Host.Document);
+        }
         AssertCommitted(("sorede///", "それで…"), ("file:///", "file:///"));
     }
 
