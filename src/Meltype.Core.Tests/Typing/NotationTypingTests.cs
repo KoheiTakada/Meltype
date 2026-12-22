@@ -547,8 +547,8 @@ public static class NotationTypingTests
     {
         var cases = new Dictionary<string, string>
         {
-            ["amazon"] = "amazon", ["adobe"] = "adobe", ["netflix"] = "Netflix", ["spotify"] = "Spotify",
-            ["kyouhaamazondekaimono"] = "きょうはamazonでかいもの",
+            ["amazon"] = "Amazon", ["adobe"] = "adobe", ["netflix"] = "Netflix", ["spotify"] = "Spotify",
+            ["kyouhaamazondekaimono"] = "きょうはAmazonでかいもの",
             ["nihongonobenkyou"] = "にほんごのべんきょう", // 短い名前 (Ben) は文の途中で英語にしない
             ["suzuki"] = "すずき", // 日本語で書くことが多い名前は固有名詞辞書に入れていない
         };

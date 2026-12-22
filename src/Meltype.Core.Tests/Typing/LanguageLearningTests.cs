@@ -568,13 +568,13 @@ public static class LanguageLearningTests
     [Fact]
     public static void OppositeExplicitChoice_ForgetsLearnedLanguage()
     {
-        // F10 で英字として覚えた文を F6 で直すと、すべてかなとして覚えて、自動の判定 (きょうはgoogle) に戻せなかった
+        // F10 で英字として覚えた文を F6 で直すと、すべてかなとして覚えて、自動の判定 (きょうはGoogle) に戻せなかった
         foreach (var (typed, automatic, first, second) in new[]
         {
-            ("kyouhagoogle", "きょうはgoogle", VirtualKeys.F10, VirtualKeys.F6),
+            ("kyouhagoogle", "きょうはGoogle", VirtualKeys.F10, VirtualKeys.F6),
             ("tao", "たお", VirtualKeys.F10, VirtualKeys.F6),
             // F6 でかなとして覚えた語も、F10 で直したら自動の判定に戻す
-            ("google", "google", VirtualKeys.F6, VirtualKeys.F10),
+            ("google", "Google", VirtualKeys.F6, VirtualKeys.F10),
         })
         {
             var memory = new LanguageMemory(null);

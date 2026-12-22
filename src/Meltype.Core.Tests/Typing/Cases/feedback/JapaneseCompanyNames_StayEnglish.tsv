@@ -13,7 +13,7 @@ keyence	KEYENCE
 omron	OMRON
 colopl	COLOPL
 merpay	merpay
-kyash	kyash
+kyash	Kyash
 iij	IIJ
 nexco	NEXCO
 # 語の途中に大文字がある名前は、小文字で打っても正しい大文字小文字にする
@@ -33,11 +33,11 @@ gomen	ごめん
 dena	でな
 anagaaita	あながあいた
 # ローマ字として最後まで読める綴りの名前も英字のまま
-casio	casio
-denon	denon
+casio	CASIO
+denon	DENON
 ahamo	ahamo
 povo	povo
-waon	waon
+waon	WAON
 minne	minne
-abema	abema
-pococha	pococha
+abema	ABEMA
+pococha	Pococha

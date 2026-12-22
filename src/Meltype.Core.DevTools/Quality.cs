@@ -174,7 +174,7 @@ internal static class Quality
         new("混在", "korehathin", "これはthin"),
         new("混在", "zoomdekaigi", "zoomでかいぎ"),
         new("混在", "slackderenraku", "slackでれんらく"),
-        new("混在", "amazondekaimono", "amazonでかいもの"),
+        new("混在", "amazondekaimono", "Amazonでかいもの"),
         new("混在", "youtubewomiru", "YouTubeをみる"),
         new("混在", "chatgptnikiku", "ChatGPTにきく"),
         new("混在", "netflixdemiru", "Netflixでみる"),
