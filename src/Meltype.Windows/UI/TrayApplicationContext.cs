@@ -83,7 +83,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _hotkey = new HotkeyWindow(ToggleEnabled, HotkeyWindow.WithCustom(_engine.Settings.PauseHotkey, HotkeyWindow.ToggleKeys));
         UpdateRegisterHotkey(_engine.Settings);
         _engine.ToggleRequested += OnToggleRequested;
-        // ポータブル版とソースからのビルドは、リリースで置き換えない
         _updater = new Updater(() => InstallSources.Current == InstallSource.WindowsInstaller && _engine.Settings.AutoUpdate, () => Prerelease);
         _updater.Ready += OnUpdateReady;
         UpdateStatus();

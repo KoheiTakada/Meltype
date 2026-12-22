@@ -31,15 +31,16 @@ public static class InstallSources
     private static readonly ImmutableArray<string> HomebrewPrefixes = ["opt/homebrew", "usr/local"];
 
     /// <summary>
-    /// この Meltype の入れ方。リリース (タグ) でないビルドは版にコミット ID が付く (<see cref="ProjectInfo.BuildCommit"/>) ので、ソースからのビルドとみなす
+    /// この Meltype の入れ方。
+    /// Mac・Linux では、リリース (タグ) でないビルドは版にコミット ID が付く (<see cref="ProjectInfo.BuildCommit"/>) ので、ソースからのビルドとみなす
     /// (linux/build-cli.sh --install は .deb・.rpm を入れるので、パッケージのデータベースでは apt・dnf に見える)。
     /// Nix は .git の無いソースからビルドするので、コミット ID が付かない。
+    /// Windows は、コミット ID が付いても setup.exe で入れればインストール版にする (/pack のテスト版を入れた人も、次のリリースに更新する)。
     /// </summary>
     public static InstallSource Current =>
-        ProjectInfo.BuildCommit is not null ? InstallSource.SelfBuilt
-        : OperatingSystem.IsWindows()
-            ? AppPaths.IsPortable ? InstallSource.Other : InstallSource.WindowsInstaller
-            : Detect("/", AppContext.BaseDirectory, Environment.GetEnvironmentVariable("PATH"), OperatingSystem.IsMacOS(), OperatingSystem.IsLinux());
+        OperatingSystem.IsWindows() ? AppPaths.IsPortable ? InstallSource.Other : InstallSource.WindowsInstaller
+        : ProjectInfo.BuildCommit is not null ? InstallSource.SelfBuilt
+        : Detect("/", AppContext.BaseDirectory, Environment.GetEnvironmentVariable("PATH"), OperatingSystem.IsMacOS(), OperatingSystem.IsLinux());
 
     /// <summary>
     /// Mac・Linux の入れ方を、ファイルがあるかだけで見分ける (パッケージマネージャーのコマンドは実行しない)。root はファイルシステムのルート (テストでは一時フォルダー)。
