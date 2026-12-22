@@ -49,7 +49,9 @@ public static class NotationTypingTests
             ("nihongo{test}", "{}", "｛｝", "にほんご｛test｝"),
             // Markdown の記号 (*太字*・`code`・見出しの #) は、全角を選んでいても半角
             ("[[", null, null, "[["), ("[[nihongo]]", "[]", "［］", "[[にほんご]]"),
-            ("![]()", "()", "（）", "![]()"), ("[nihongo]()", null, null, "[にほんご]()"),
+            ("![]()", "()", "（）", "![]()"),
+            // ! の無い [本文]( は、作品名の後ろの補足 (「タイトル」(2024)) と同じ打ち方なので半角にしない
+            ("[taitoru](2024)", null, null, "「たいとる」(2024)"),
             ("[nihongo]", null, null, "「にほんご」"), ("nihongo!", null, null, "にほんご！"),
             ("nihongo*bold*", "*", "＊", "にほんご*bold*"), ("nihongo*", "*", "＊", "にほんご＊"),
             ("kore`code`desu", "`", "｀", "これ`code`です"), ("nihongo`", "`", "｀", "にほんご｀"),

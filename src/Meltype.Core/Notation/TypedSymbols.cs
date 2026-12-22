@@ -89,14 +89,15 @@ internal static class TypedSymbols
         {
             if (MatchPartner(chars, forms, open, close)) continue;
             if (chars[open].Kind != SpanKind.Symbol && (close < 0 || chars[close].Kind != SpanKind.Symbol)) continue;
-            // Wiki リンクは二重の開きだけでも半角にする (Obsidian の補完は [[ で始まる)。
-            // 普通の角括弧はリンク先の ( を打つまで日本語のままにする。
-            if (typed[open] == '[' && (open > 0 && typed[open - 1] == '[' || open + 1 < typed.Count && typed[open + 1] == '[' ||
-                close >= 0 && close + 1 < typed.Count && typed[close + 1] == '('))
+            // Wiki リンク (Obsidian の補完は [[ で始まる) は二重の開きだけでも、Markdown の画像は ![ 〜 ]( で半角にする。
+            // ! の無い [本文]( は半角にしない: 作品名の後ろに括弧で補足を書く日本語の文 (「タイトル」(2024)) と同じ打ち方になる。
+            var wiki = open > 0 && typed[open - 1] == '[' || open + 1 < typed.Count && typed[open + 1] == '[';
+            var image = open > 0 && chars[open - 1] is ('!', SpanKind.Symbol) && close >= 0 && close + 1 < typed.Count && typed[close + 1] == '(';
+            if (typed[open] == '[' && (wiki || image))
             {
                 half[open] = true;
                 if (close >= 0) half[close] = true;
-                if (open > 0 && chars[open - 1] is ('!', SpanKind.Symbol)) half[open - 1] = true;
+                if (image) half[open - 1] = true;
                 continue;
             }
             if (typed[open] == '(' && open > 0 && typed[open - 1] == ']' && half[open - 1])
