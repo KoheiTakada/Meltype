@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Diagnostics;
 using Meltype.Config;
 using Meltype.Diagnostics;
 using Meltype.UI;
@@ -10,32 +11,29 @@ namespace Meltype;
 internal static class Program
 {
     [STAThread]
-    private static int Main(string[] args)
+    private static int Main(string[] args) => StartupCommand.Parse(args) switch
     {
-        // Meltype.exe --version: 版だけを出して終わる (フック・UI は起動しない)。
+        StartupCommand.Start => Start(),
+        StartupCommand.ShowVersion => ShowVersion(),
+        StartupCommand.RunSelfTest test => SelfTest.Run(test.ResultFile),
+        StartupCommand.Exit => (int)AppSignal.SendExit(),
+        StartupCommand.Pause => EditSettings(settings => settings.Enabled = false),
+        StartupCommand.Resume => EditSettings(settings => settings.Enabled = true),
+        StartupCommand.TogglePause => EditSettings(settings => settings.Enabled = !settings.Enabled),
+        _ => throw new UnreachableException(),
+    };
+
+    private static int ShowVersion()
+    {
         // WinExe はコンソールを持たないので、親ターミナル (cmd / PowerShell) に付け直してから書く。
-        if (args.FirstOrDefault() == "--version")
-        {
-            Native.AttachConsole(0xFFFFFFFF);
-            using var writer = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
-            writer.WriteLine($"Meltype {AppInfo.Version}");
-            return 0;
-        }
-        // Meltype.exe --selftest [結果ファイル]: キーボードフックを掛けずに、主な機能が動くかだけを確かめる。
-        if (args.FirstOrDefault() == "--selftest") return SelfTest.Run(args.ElementAtOrDefault(1));
-        // Meltype.exe --exit: このフォルダーの Meltype を終了させる (インストール・アンインストールと設定アプリ用。管理者として動いていても止められる)。
-        // 終了コードは AppSignal.ExitResult。
-        if (args.FirstOrDefault() == "--exit") return (int)AppSignal.SendExit();
+        Native.AttachConsole(0xFFFFFFFF);
+        using var writer = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
+        writer.WriteLine($"Meltype {AppInfo.Version}");
+        return 0;
+    }
 
-        // Meltype.exe --pause / --resume / --toggle-pause: 一時停止・再開する (AutoHotkey などから呼ぶ)。
-        // config.json だけを変え、動いている Meltype が読み直す。動いていなければ、次に起動したときの状態になる
-        switch (args.FirstOrDefault())
-        {
-            case "--pause": return EditSettings(settings => settings.Enabled = false);
-            case "--resume": return EditSettings(settings => settings.Enabled = true);
-            case "--toggle-pause": return EditSettings(settings => settings.Enabled = !settings.Enabled);
-        }
-
+    private static int Start()
+    {
         // フックを二重に掛けると同じ打鍵を二重に保留・再入力してしまうので、多重起動させない。
         using var mutex = new Mutex(initiallyOwned: true, @"Local\Meltype.SingleInstance", out var createdNew);
         if (!createdNew) return 0;

@@ -79,7 +79,7 @@ internal sealed class App(Func<Window>? setup) : Application
             WindowsCards.StartMeltype();
             WindowsCards.CloseWithMeltype();
         }
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.MainWindow = new MainWindow(desktop.Args ?? []);
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.MainWindow = new MainWindow(StartScreen.Parse(desktop.Args ?? []));
         base.OnFrameworkInitializationCompleted();
     }
 }

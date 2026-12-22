@@ -64,7 +64,7 @@ internal sealed class MainWindow : Window
     private readonly ListBox _navigation = new();
     private readonly ScrollViewer _content = new();
 
-    public MainWindow(string[] args)
+    public MainWindow(StartScreen start)
     {
         Title = "Meltype";
         // 大きさは指定せず Avalonia の既定に任せる。固定すると、拡大率が高い画面で作業領域に入らない (#3105)
@@ -78,15 +78,19 @@ internal sealed class MainWindow : Window
             .Concat(others)
             .OrderBy(p => PageIndex(p.Title))];
         _navigation.ItemsSource = _pages.Select((p, index) => NavigationItem(p.Title, index)).ToList();
-        // --page <ページ>: ページを開く。ページ名は利用者がスクリプトに書くので、画面の見出し (Title) を変えても変えない
-        _view = new View.Browsing(args is ["--page", "user-dictionary"] ? _pages.Single(p => p.Title == UserDictionaryPage.Title) : _pages[0]);
-        if (args is ["--page", ..] and not [_, "user-dictionary"])
-            Opened += async (_, _) => await Dialogs.Inform(this, "ページを開けませんでした", $"--page に指定できるのは user-dictionary です。\n\n指定: {string.Join(" ", args)}");
+        _view = new View.Browsing(start is StartScreen.UserDictionary ? _pages.Single(p => p.Title == UserDictionaryPage.Title) : _pages[0]);
         Show(keepOffset: false);
-        // --release-notes: 更新したあとの初めての起動で、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) がリリースノートを出させる
-        if (args is ["--release-notes"]) Opened += async (_, _) => await ReleaseNotesWindow.Show(this, _store, updated: true);
-        // --welcome: 初めて起動したときに、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) が使い方を出させる
-        if (args is ["--welcome"]) Opened += async (_, _) => await WelcomeWindow.Show(this);
+        Opened += async (_, _) =>
+        {
+            switch (start)
+            {
+                case StartScreen.UnknownPage unknown:
+                    await Dialogs.Inform(this, "ページを開けませんでした", $"--page に指定できるのは user-dictionary です。\n\n指定: {unknown.Given}");
+                    break;
+                case StartScreen.ReleaseNotes: await ReleaseNotesWindow.Show(this, _store, updated: true); break;
+                case StartScreen.Welcome: await WelcomeWindow.Show(this); break;
+            }
+        };
         _navigation.SelectionChanged += (_, _) =>
         {
             // 検索を始めて一覧の選択を外したときは -1
