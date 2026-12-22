@@ -197,12 +197,14 @@ Windows の必須チェック `test` はダミー配布物でのインストー�
 
 `nix` (Nix の flake のビルド) は、Core・設定アプリ・辞書を変えた PR では走らず、main への push で走る。NuGet の PackageReference を変えると main の `nix` が失敗するので、Nix があれば同じ PR で [nix/AGENTS.md](nix/AGENTS.md) の手順で `deps.json` を作り直す。Nix が無ければ作り直さずに出してよい (main で失敗したら、Nix を使う人が直す)。
 
-判定・変換を変更したら、次をテストに追加する。
+判定・変換のコードを変更したときと、辞書に足した語がほかの語や英日の区切りと競合するとき (`saiseiseiwo` が `再生性を` になる) は、次をテストに追加する。
 
 - 報告された例
 - 偽陽性になりそうな似た入力（`midi` を英語にする修正 (#1122) に対して `midika` → `身近` (#1179) など）
 
 報告された例は `src/Meltype.Core.Tests/Typing/ConversionCases/` に、この PR で直した挙動の名前の新しい TSV を作り、`打ったもの<Tab>期待する結果` の形で書く (既存の TSV に足すと、ほかの PR とコンフリクトする。[src/Meltype.Core.Tests/AGENTS.md](src/Meltype.Core.Tests/AGENTS.md#tsv-の例の足し方))。
+
+競合の無い語を辞書に足すだけの PR では、テストを足さず、PR の本文の「期待する打鍵と変換」に例を書く (チェック「報告の再現」が確かめる)。
 
 PR の実装で満たせない変換の期待は `*.skip.tsv` に置く。ほかのテストでは、満たせない期待をテストにしない。残すならコメントに書く。
 
