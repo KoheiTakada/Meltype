@@ -961,6 +961,28 @@ public static class NotationTypingTests
         Assert.Equal("１つ", TextChars.NormalizeHalfWidth("１つ", "ひとつ"), "読みに半角数字が無ければそのまま");
     }
     [Fact]
+    public static void EnglishWordEndingWithDigits_SpaceCommitsWithSpace()
+    {
+        // #3187: 英単語のすぐ後ろの数字 (T3・MP3・Base64) は英単語の一部。Space で変換せず、確定して空白を入れる
+        foreach (var typed in new[] { "T3", "MP3", "mp4", "Web2", "IPv4", "Base64" })
+        {
+            var k = new Keyboard();
+            k.Type(typed + " ");
+            Assert.Equal(typed + " ", k.Host.Document, typed);
+        }
+        var c = new Keyboard();
+        c.Type("T3 Code ");
+        Assert.Equal("T3 Code ", c.Host.Document, "続けて打った英単語も英語のまま");
+
+        // 数字の後ろに日本語が続けば、数字は日本語の区間のまま (助数詞・読点)
+        var counter = new Keyboard();
+        counter.Type("sample3ko");
+        Assert.Equal("sample3こ", counter.Showing, "数字の後のかなは日本語");
+        var comma = new Keyboard();
+        comma.Type("x64,");
+        Assert.Equal("x64、", comma.Showing, "英字 + 数字の後ろの , は読点");
+    }
+    [Fact]
     public static void SpaceAroundEnglish_AddsHalfWidthSpaces()
     {
         // Twitter の要望: 半角英語の前後に半角スペース (設定、最初は OFF)
