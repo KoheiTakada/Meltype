@@ -42,7 +42,7 @@ Meltype の色は、ロゴ (`web/public/favicon.svg`) の水色 `#3AAEE8` とピ
 | | Pink | ロゴのピンク。フォーカスの枠・装飾 | `#FF8AB4` | |
 | | Brand | 設定アプリの FluentAvalonia のアクセントの色・テーマで変えない図の水色 (`MeltypeTheme.Brand`) | `#4FB9EE` | |
 
-リリースノートの OS のタグは、Windows に Primary、Mac と Mac・Linux に Secondary、Linux に Tertiary、Android に Success、端末版に Neutral の …Soft の地と …Ink の文字を使う。GitHub で見るタグの画像は、地の色が選べない (ライトとダークで同じ画像を出す) ので、濃い地に白い文字にする (`docs/images/make-headings.py` の `TAG_COLORS`)。
+リリースノートの OS のタグは、Windows に Primary、Mac と Mac・Linux に Secondary、Linux に Tertiary、Android に Success、端末版に Neutral の …Soft の地と …Ink の文字を使う。GitHub で見るタグの画像 (`docs/images/make-headings.py` の `TAG_COLORS`) は、地の色が選べない (ライトとダークで同じ画像を出す) ので、同じ色のライトの …Ink を地にし、白い文字を載せる。
 
 文字は置く地のどれに対しても 4.5:1、押せる部品 (スイッチ・入力欄の線) とアイコンは 3:1 を満たす。パレットの主な組み合わせ:
 
