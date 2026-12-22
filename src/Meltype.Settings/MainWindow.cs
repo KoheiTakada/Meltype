@@ -13,7 +13,6 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FluentAvalonia.UI.Controls;
 using Meltype.Config;
-using Meltype.Dictionary;
 
 namespace Meltype.SettingsApp;
 
@@ -37,13 +36,10 @@ internal sealed class MainWindow : Window
         ("表示", FASymbol.View),
         ("動作する場面", FASymbol.ViewAll),
         (UserDictionaryPage.Title, FASymbol.Library),
-        (SnippetsPage.Title, FASymbol.Comment),
         (LearningPage.Title, FASymbol.Bookmark),
         (KeyCountPage.Title, FASymbol.Clock),
         ("更新", FASymbol.Sync),
         ("バックアップ", FASymbol.Save),
-        // プロファイルは使う人が少ないので、一覧の下に置く
-        ("プロファイル", FASymbol.Contact),
     ];
 
     /// <summary>ページのアイコンを台に載せる (左の一覧と、large ならページの見出し)。左の一覧では、選んでいるページの台だけに色が付く。一覧に無いページなら null。</summary>
@@ -75,18 +71,14 @@ internal sealed class MainWindow : Window
         MinWidth = 640;
         MinHeight = 400;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        // 設定以外のページは、分類の設定を出していても作り直さない (ShowsSettings が false)。作り直すと、打ちかけの定型文などが消える
-        Page[] others = [.. Pages.All(this, _store, () => (_view as View.Browsing)?.AddWord, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this, OpenGroup)),
-            new Page("プロファイル", () => ProfilesPage.Build(_store, this), ShowsSettings: true)];
+        // 設定以外のページは、分類の設定を出していても作り直さない (ShowsSettings が false)。作り直すと、打ちかけのユーザー辞書の語などが消える
+        Page[] others = [.. Pages.All(this, _store, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this, OpenGroup))];
         _pages = [.. _catalog.Where(g => others.All(p => p.Title != g.Category))
             .Select(g => new Page(g.Category, () => SettingsPage.Build([g], _store, this, OpenGroup), ShowsSettings: true))
             .Concat(others)
             .OrderBy(p => PageIndex(p.Title))];
         _navigation.ItemsSource = _pages.Select((p, index) => NavigationItem(p.Title, index)).ToList();
-        // --add-word [語 [読み]]: ユーザー辞書のページを、登録欄に語と読みを入れて開く (Windows の単語の登録のホットキー)
-        _view = args is ["--add-word", .. var word]
-            ? new View.Browsing(_pages.Single(p => p.Title == UserDictionaryPage.Title), new UserWord(word.ElementAtOrDefault(1) ?? "", word.ElementAtOrDefault(0) ?? ""))
-            : new View.Browsing(_pages[0]);
+        _view = new View.Browsing(_pages[0]);
         Show(keepOffset: false);
         // --release-notes: 更新したあとの初めての起動で、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) がリリースノートを出させる
         if (args is ["--release-notes"]) Opened += async (_, _) => await ReleaseNotesWindow.Show(this, _store, updated: true);
@@ -113,7 +105,7 @@ internal sealed class MainWindow : Window
             }
         };
         // ほかのプロセスが config.json を書いたら、出している値を読み直す
-        // 設定を出していないページ (ユーザー辞書・定型文など) は、打ちかけの入力を消さないように作り直さない
+        // 設定を出していないページ (ユーザー辞書など) は、打ちかけの入力を消さないように作り直さない
         _store.Changed += () =>
         {
             if (_view is View.Searching or View.Group or View.Browsing { Page.ShowsSettings: true }) Show(keepOffset: true);
@@ -148,8 +140,8 @@ internal sealed class MainWindow : Window
     {
         private View() { }
 
-        /// <summary>一覧で選んだページ。AddWord は起動の引数でユーザー辞書の登録欄に入れる語 (ほかのページに移ったら捨てる)。</summary>
-        public sealed record Browsing(Page Page, UserWord? AddWord = null) : View;
+        /// <summary>一覧で選んだページ。</summary>
+        public sealed record Browsing(Page Page) : View;
 
         /// <summary>すべての分類から Words に一致する設定。検索欄を空にしたら Back のページに戻る。</summary>
         public sealed record Searching(string[] Words, Page Back) : View;

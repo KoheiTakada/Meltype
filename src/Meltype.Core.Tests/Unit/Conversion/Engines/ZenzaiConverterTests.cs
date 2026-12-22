@@ -266,10 +266,9 @@ public static class ZenzaiConverterTests
         using var mozc = FakeMozc.Converter();
         var hybrid = new HybridConverter(mozc);
 
-        // 裏のスレッドで Mozc に聞き終えると、全部まとめて消す (予測変換の語句は最後に消す)
-        runtime.ForgetZenzaiHallucinations(hybrid);
-        // (時間の上限は、壊れて終わらないときに止めるため)
-        Assert.True(SpinWait.SpinUntil(() => !runtime.Phrases.Entries().Any(e => e is ("なまえは", "名前は魚のは") or ("おせわに", "お世話になっております")), 15000), "消し終えない");
+        // 裏のスレッドで Mozc に聞いて消し終えるのを待つ (待たずに終えると、裏のスレッドが書いている間に一時フォルダーを消す。
+        // 時間の上限は、壊れて終わらないときに止めるため)
+        Assert.True(runtime.ForgetZenzaiHallucinations(hybrid).Wait(15000), "消し終えない");
         foreach (var e in conversions.Take(2)) Assert.True(runtime.History.Get(e[0]) is null, $"{e[0]} → {e[1]} は消す");
         foreach (var e in conversions.Skip(2)) Assert.Equal(e[1], runtime.History.Get(e[0]), $"{e[0]} → {e[1]} は残す");
         Assert.Equal("名前は", string.Join(",", runtime.Phrases.StartingWith("なま")), "予測変換の語句も消す");

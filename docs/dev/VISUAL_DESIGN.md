@@ -70,6 +70,14 @@ Meltype の色は、ロゴ (`web/public/favicon.svg`) の水色 `#3AAEE8` とピ
 | MeltNotesSecondarySoft | リリースノート・使い方の帯・節の見出しの地 (ピンク) | `#FFDCE9` | `#533443` |
 | MeltNotesPrimaryInk | リリースノート・使い方の見出しと、使い方のキーの文字 (水色) | `#09699C` | `#7FC3E8` |
 | MeltNotesSecondaryInk | リリースノート・使い方の節の見出しと、リリースノートの強調・「・」の文字 (ピンク) | `#A52C60` | `#F7B5CD` |
+| MeltTagLinuxSoft | リリースノートの Linux のタグの地 | `#E4E9FC` | `#363D5C` |
+| MeltTagLinuxInk | その上の文字 | `#3F5BBE` | `#B3C1F8` |
+| MeltTagAndroidSoft | リリースノートの Android のタグの地 | `#DDF3EA` | `#2B4A40` |
+| MeltTagAndroidInk | その上の文字 | `#17694F` | `#8FDABD` |
+| MeltTagTtySoft | リリースノートの端末版のタグの地 | `#EAEDF3` | `#4A4952` |
+| MeltTagTtyInk | その上の文字 | `#4F5A73` | `#CDD1DB` |
+
+リリースノートの OS のタグは、Windows に MeltNotesPrimarySoft・MeltNotesPrimaryInk、Mac と Mac・Linux に MeltNotesSecondarySoft・MeltNotesSecondaryInk を使う。GitHub で見るタグの画像は、地の色が選べない (ライトとダークで同じ画像を出す) ので、濃い地に白い文字にする (`docs/images/make-headings.py` の `TAG_COLORS`)。
 
 文字は置く地のどれに対しても 4.5:1、押せる部品 (スイッチ・入力欄の線) とアイコンは 3:1 を満たす。ライトの主な値:
 
