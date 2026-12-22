@@ -23,7 +23,8 @@ public sealed class FocusInspector : IDisposable
     private readonly Thread _thread;
     private long _focusSequence;
     // 結果と調べた世代を同じスナップショットにし、別の世代で調べた欄の判定を使わない。
-    private sealed record FocusState(long Sequence, FocusInfo Info, IntPtr AffinityWindow = default);
+    // 調べたときの前面のウィンドウとフォーカスのある窓 (欄) も持ち、調べ終わる前のキーに前の結果を使えるかを、その結果を調べた欄と比べて決める (CanCaptureWaiting)。
+    private sealed record FocusState(long Sequence, FocusInfo Info, IntPtr AffinityWindow = default, IntPtr Foreground = default, IntPtr FocusWindow = default);
     private volatile FocusState _state = new(-1, new FocusInfo(false, false, null, "未確認"));
     private FocusInfo _info => _state.Info;
     private string? _loggedDescription;
@@ -63,13 +64,20 @@ public sealed class FocusInspector : IDisposable
     private long _gaveUpSequence = -1;
 
     /// <summary>最新のフォーカスについて調べ終わっていて、パスワード以外の入力欄なら true。</summary>
-    public bool CanCapture => AllowsCapture(_state, out _);
+    public bool CanCapture
+    {
+        get
+        {
+            var state = _state;
+            return AllowsCapture(state.Sequence == Interlocked.Read(ref _focusSequence) ? state : null, out _);
+        }
+    }
 
     /// <summary>
     /// 打ち始めのキーで変換ボックスを開いてよいか。フォーカスを調べている最中なら、調べ終わるのを少しだけ (最大 waitMs) 待つ。
-    /// それでも終わらなければ、入力欄ではないとする。
+    /// それでも終わらなければ、前面のウィンドウとフォーカスのある窓 (欄) が前に調べたときと同じなら、前に調べた結果を使い、違えば入力欄ではないとする。
     /// Discord で # を打つとチャンネルの候補が開き、キーを打つたびにフォーカスの通知が来る (入力欄は同じまま) ので、
-    /// 待たずに「入力欄ではない」にすると、# の後の英字がすべて変換ボックスを通らずに入ってしまっていた。
+    /// 調べ終わるまで「入力欄ではない」にすると、# の後の英字がすべて変換ボックスを通らずに入ってしまっていた。
     /// </summary>
     public bool CanCaptureWaiting(int waitMs = 80) => CanCaptureWaiting(out _, waitMs);
 
@@ -97,16 +105,34 @@ public sealed class FocusInspector : IDisposable
         var deadline = Environment.TickCount64 + waitMs;
         while (!Resolved && Environment.TickCount64 < deadline) Thread.Sleep(5);
         if (moved && _state.Sequence != sequence) Interlocked.Exchange(ref _gaveUpSequence, sequence);
-        // 調べ終わらなかったら、前に調べた欄の結果は使わない。同じウィンドウの中でも、移った先がパスワード欄かもしれない
-        // (前の欄の結果を使うと、パスワード欄に移った直後に打った文字を変換ボックスに入れて表示していた)。
-        return AllowsCapture(_state, out focus);
+        return AllowsCapture(Usable(), out focus);
     }
 
-    /// <summary>最新の調査結果を使う。同じ HWND のまま編集を抜ける Affinity は、打ち始めごとに最大 20ms の読み取りでも確認する。</summary>
-    private bool AllowsCapture(FocusState snapshot, out FocusInfo? focus)
+    /// <summary>
+    /// 今のキーに判定を使える調べた結果。今のフォーカスを調べ終わっていればその結果。調べ終わっていなければ、前面のウィンドウと
+    /// フォーカスのある窓が前に調べたときと同じときだけ前の結果 (Discord の # の候補は、入力欄も候補も Electron の 1 つの窓の中で、
+    /// キーごとにフォーカスの通知が来ても窓は変わらない)。窓が変われば別の欄に移ったのは確かなので使わない (別のアプリや、
+    /// 欄ごとに窓を持つ Win32 のアプリの同じウィンドウの中のパスワード欄に移った直後に打った文字を、前の欄の判定で変換ボックスに入れて表示していた)。
+    /// 1 つの窓の中で別の欄に移ったか (ブラウザーのパスワード欄) は、調べ終わるまで分からない。
+    /// </summary>
+    private FocusState? Usable()
+    {
+        var state = _state;
+        if (state.Sequence == Interlocked.Read(ref _focusSequence)) return state;
+        // 同じ HWND のまま編集を抜ける Affinity は、窓が同じでも入力欄かどうかが変わるので、前の結果を使わない。
+        if (state.AffinityWindow != IntPtr.Zero) return null;
+        var foreground = Native.GetForegroundWindow();
+        return foreground == state.Foreground && FocusedWindow(foreground) == state.FocusWindow ? state : null;
+    }
+
+    /// <summary>
+    /// 調べた結果 (<see cref="Usable"/>。使えなければ null) で判定する。同じ HWND のまま編集を抜ける Affinity は、
+    /// 打ち始めごとに最大 20ms の読み取りでも確認する。
+    /// </summary>
+    private bool AllowsCapture(FocusState? snapshot, out FocusInfo? focus)
     {
         focus = null;
-        if (snapshot.Sequence != Interlocked.Read(ref _focusSequence)) return false;
+        if (snapshot is null) return false;
         if (snapshot.AffinityWindow == IntPtr.Zero)
         {
             focus = snapshot.Info;
@@ -123,7 +149,7 @@ public sealed class FocusInspector : IDisposable
             Enqueue(() =>
             {
                 if (_info.IsTextInput == active || !Current() || HasActiveImeContext(foreground, snapshot.AffinityWindow) != active || !Current()) return;
-                ApplyFocus(snapshot.Sequence, _info with { IsTextInput = active }, snapshot.AffinityWindow);
+                ApplyFocus(snapshot.Sequence, _info with { IsTextInput = active }, snapshot.AffinityWindow, snapshot.Foreground, snapshot.FocusWindow);
             });
         }
         if (!Current()) return false;
@@ -133,11 +159,8 @@ public sealed class FocusInspector : IDisposable
 
     public FocusInfo Current => _info;
 
-    internal bool IsCurrent(FocusInfo info)
-    {
-        var snapshot = _state;
-        return ReferenceEquals(snapshot.Info, info) && snapshot.Sequence == Interlocked.Read(ref _focusSequence);
-    }
+    /// <summary>info を判定に使った欄に、まだフォーカスがあるか (<see cref="Usable"/> と同じ決まりで見る)。</summary>
+    internal bool IsCurrent(FocusInfo info) => Usable() is { } snapshot && ReferenceEquals(snapshot.Info, info);
 
     /// <summary>最新のフォーカスを調べ終わっているか (移った直後で、まだ調べている最中なら false)。</summary>
     public bool Resolved => _state.Sequence == Interlocked.Read(ref _focusSequence);
@@ -356,14 +379,14 @@ public sealed class FocusInspector : IDisposable
         // 連続したフォーカス変更は、最新の 1 回だけ調べる。
         if (sequence != Interlocked.Read(ref _focusSequence)) return;
         var info = Inspect(out var affinityWindow);
-        ApplyFocus(sequence, info, affinityWindow);
+        ApplyFocus(sequence, info, affinityWindow, _inspectedForeground, _inspectedFocus);
     }
 
-    private void ApplyFocus(long sequence, FocusInfo info, IntPtr affinityWindow)
+    private void ApplyFocus(long sequence, FocusInfo info, IntPtr affinityWindow, IntPtr foreground, IntPtr focusWindow)
     {
         // 調べている間にまたフォーカスが変わっていたら、この結果は採用しない (次の要求で調べ直す)。
         if (sequence != Interlocked.Read(ref _focusSequence)) return;
-        _state = new FocusState(sequence, info, affinityWindow);
+        _state = new FocusState(sequence, info, affinityWindow, foreground, focusWindow);
 
         // 変換中に入力先がパスワード欄・入力欄でない所に変わったら、変換中の内容を捨てさせる (移った先に入らないように)。
         // UI Automation で調べられなかっただけ (確認できない・フォーカスなし) のときは捨てない。

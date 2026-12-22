@@ -161,41 +161,56 @@ internal static class FocusEndToEnd
             Console.WriteLine($"  {(ok ? "OK " : "NG ")} {what}");
             if (!ok) failures++;
         }
+        // UI スレッドを止めても UI Automation が答えることがあるため、調査側の先行処理を止めて未確認の状態を作り、
+        // move で入力欄を移してから (null なら移さずに)、フォーカスの通知が来たものとして調査が終わる前に判定する。
+        (bool Captured, FocusInfo? Current, bool Pending)? WhilePending(Action? move)
+        {
+            var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            focus.Enqueue(() =>
+            {
+                blocked.SetResult();
+                resume.Task.Wait(TimeSpan.FromSeconds(5));
+            });
+            try
+            {
+                if (!blocked.Task.Wait(TimeSpan.FromSeconds(3)))
+                {
+                    Expect(false, "フォーカスの調査が待機に入った");
+                    return null;
+                }
+                move?.Invoke();
+                focus.Invalidate();
+                var captured = focus.CanCaptureWaiting(out var current);
+                return (captured, current, !focus.Resolved);
+            }
+            finally
+            {
+                resume.SetResult();
+            }
+        }
+
         Console.WriteLine("7. 入力欄から、調べるのが遅いパスワード欄にフォーカスを移して、調べ終わる前に打つ");
         // Windows が別プロセスからの Activate を認めなくても前面に出るよう、最初の欄は実際にクリックする。
         Expect(Settled(focus, input), "移動の前は入力欄の判定がある");
-        var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        // UI スレッドを止めても UI Automation が答えることがあるため、調査側の先行処理を止めて未確認の状態を作る。
-        focus.Enqueue(() =>
+        var moved = true;
+        if (WhilePending(() => moved = slowPassword.Invoke(() => slowPassword.Focus())) is { } other)
         {
-            blocked.SetResult();
-            resume.Task.Wait(TimeSpan.FromSeconds(5));
-        });
-        try
-        {
-            if (!blocked.Task.Wait(TimeSpan.FromSeconds(3)))
-            {
-                Expect(false, "フォーカスの調査が待機に入った");
-                return failures;
-            }
-            if (!slowPassword.Invoke(() => slowPassword.Focus()))
-            {
-                Expect(false, "パスワード欄にフォーカスが移った");
-                return failures;
-            }
-            // フォーカスの通知が来たものとして、調査が終わる前に判定する。
-            focus.Invalidate();
-            var captured = focus.CanCaptureWaiting(out var current);
-            Expect(!focus.Resolved, "フォーカスの確認がまだ終わっていない");
-            Expect(!captured && current is null, "確認が終わる前は前の入力欄の判定を使わない");
-        }
-        finally
-        {
-            resume.SetResult();
+            Expect(moved, "パスワード欄にフォーカスが移った");
+            Expect(other.Pending, "フォーカスの確認がまだ終わっていない");
+            Expect(!other.Captured && other.Current is null, "フォーカスのある窓が変わったら、確認が終わる前は前の入力欄の判定を使わない");
         }
         Expect(SpinWait.SpinUntil(() => focus.Resolved, TimeSpan.FromSeconds(3)) && !focus.CanCapture && focus.Current.IsPassword,
             "落ち着いた後、パスワード欄として確認できる");
+
+        Console.WriteLine("8. 入力欄のまま、調べ終わる前にまたフォーカスの通知が来て打つ (Discord の # の候補)");
+        Expect(Settled(focus, input), "通知の前は入力欄の判定がある");
+        if (WhilePending(null) is { } same)
+        {
+            Expect(same.Pending, "フォーカスの確認がまだ終わっていない");
+            Expect(same.Captured && same.Current is { IsTextInput: true }, "同じ欄 (前面のウィンドウもフォーカスのある窓も同じ) なら、前に調べた入力欄の判定を使う");
+        }
+        Expect(SpinWait.SpinUntil(() => focus.Resolved, TimeSpan.FromSeconds(3)) && focus.CanCapture, "落ち着いた後も入力欄");
         return failures;
     }
 
