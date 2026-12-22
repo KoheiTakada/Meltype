@@ -194,3 +194,5 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 きちぃ	CLASS INTERJECTION	READING きちぃ
 ピン留め	CLASS NOUN	READING ぴんどめ
 スペシャリテ	CLASS NOUN	READING すぺしゃりて
+# jiyuudoha が じゆうdoha になっていた (#3132。〜度は の doha は english-propernouns.txt で RARE にした)
+自由度	CLASS NOUN	READING じゆうど
