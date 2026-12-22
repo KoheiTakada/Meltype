@@ -49,8 +49,8 @@ internal static class MeltypeTheme
         // 押せる行 (まとまりのページを開く行) に乗せたとき・押したとき。押せるものは水色
         ("MeltRowHover", "#EAF4FC", "#3B434D"),
         ("MeltRowPressed", "#D8ECF8", "#3E4853"),
-        // カードの線と、カードの中の行の区切り。ライトは淡いピンク。装飾の線なので 3:1 は要らない (押せる部品の境目は MeltControlLine が担う)
-        ("MeltLine", "#FFD3E3", "#49434D"),
+        // カードの線と、カードの中の行の区切り。ライトは淡い青灰。装飾の線なので 3:1 は要らない (押せる部品の境目は MeltControlLine が担う)
+        ("MeltLine", "#E3E8F8", "#49434D"),
         ("MeltInk", "#3A3348", "#EDEAF1"),
         // 説明の文字。ライトはページの地で 5.7:1、左の一覧の地で 5.3:1
         ("MeltMuted", "#6B6079", "#B9B4C3"),
