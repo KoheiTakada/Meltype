@@ -198,7 +198,7 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
-    public static void Answers_DropSymbolsNotInTheReading()
+    public static void Answers_DropSentenceEndsNotInTheReading()
     {
         // Mozc は どうする の候補に どうする？ も出すので、Zenzai が打っていない ？ を足した答えも候補で作れてしまう
         using var server = new FakeServer
@@ -209,7 +209,8 @@ public static class ZenzaiConverterTests
                 "きしゃはどうする" => "汽車はどうする？",
                 "どうする?" => "どうする？？",
                 "じゅっぱーせんと" => "10%",
-                "あんはさうぇい" => "アン・ハサウェイ",
+                "じょんれのん" => "ジョン・レノン",
+                "けいおん" => "けいおん!",
                 var reading => reading,
             },
         };
@@ -220,7 +221,8 @@ public static class ZenzaiConverterTests
             "きしゃはどうする" => "きしゃは\u001f記者は\u001f汽車は\u001e" + DouSuru,
             "どうする？" => DouSuru + "\u001e？\u001f？\u001f?",
             "じゅっぱーせんと" => "じゅっぱーせんと\u001f十パーセント\u001f10%",
-            "あんはさうぇい" => "あんはさうぇい\u001fアン・ハサウェイ\u001fアンハサウェイ",
+            "じょんれのん" => "じょんれのん\u001fジョンレノン\u001fジョン・レノン",
+            "けいおん" => "けいおん\u001fけいおん!\u001fけいおん",
             _ => FakeMozc.Answer("", reading),
         }));
         using var zenzai = Zenzai(server, mozc);
@@ -230,7 +232,8 @@ public static class ZenzaiConverterTests
             ("きしゃはどうする", "汽車はどうする", "ほかの文節は Zenzai が選んだ候補のまま"),
             ("どうする？", "どうする？", "打った ？ は 1 つだけ残す"),
             ("じゅっぱーせんと", "10%", "読みに当たる記号は残す"),
-            ("あんはさうぇい", "アン・ハサウェイ", "Mozc の 1 番目の候補の記号は残す"),
+            ("じょんれのん", "ジョン・レノン", "語の途中の記号は残す"),
+            ("けいおん", "けいおん!", "Mozc の 1 番目の候補の記号は残す"),
         }) Assert.Equal(expected, Text(zenzai.ConvertClauses(reading, null)), message);
         Assert.Contains("どうする？", zenzai.ConvertClauses("どうする", null)!.Single().Candidates!);
     }

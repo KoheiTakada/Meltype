@@ -242,7 +242,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         // 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も、Mozc の候補 (かなのまま) で作れれば使う (#1975)。
         // Mozc の候補で作れない答えは使わない。llama-server は答えたので、失敗には数えない
         var built = answer is null ? null : _mozc.BuildNow(hiragana, answer);
-        var clauses = (built as ClauseBuild.Built)?.Clauses.Select(DropUntypedSymbols).ToList();
+        var clauses = (built as ClauseBuild.Built)?.Clauses.Select(DropUntypedSentenceEnd).ToList();
         lock (_gate)
         {
             if (slow) Interlocked.Exchange(ref _pausedAt, _time.GetTimestamp());
@@ -263,17 +263,19 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     }
 
     /// <summary>
-    /// Zenzai が選んだ候補に読みに無い記号があり、それを除いた候補もあれば、除いた候補にする (どうする → どうする？ は どうする に)。
-    /// Mozc の辞書には、同じ読みで記号の付いた語 (どうする？・東京!) もある。記号が読みに当たる語 (じゅっぱーせんと → 10%) は、除いた候補が無いのでそのまま。
-    /// Mozc の 1 番目の候補 (あんはさうぇい → アン・ハサウェイ) は、除いた候補があってもそのまま。
+    /// Zenzai が選んだ候補の終わりに打っていない文末の記号があり、それを除いた候補もあれば、除いた候補にする (どうする → どうする？ は どうする に)。
+    /// Mozc の辞書には、同じ読みで文末の記号の付いた語 (どうする？・東京!) もある。語の途中の記号と . - は、表記の一部 (ジョン・レノン、ワシントンD.C.、RPG-7) なので除かない。
+    /// Mozc の 1 番目の候補は、辞書でいちばん使われる表記なのでそのまま。
     /// </summary>
-    private static ConversionClause DropUntypedSymbols(ConversionClause clause)
+    private static ConversionClause DropUntypedSentenceEnd(ConversionClause clause)
     {
+        if (SentenceEnds.Contains(clause.Reading[^1])) return clause;
         var candidates = (clause.Candidates ?? []).Select(c => TextChars.NormalizeHalfWidth(c, clause.Reading)).ToList();
-        var typed = clause.Reading.Select(Normalize).ToHashSet();
-        var plain = string.Concat(clause.Text.Where(c => !IsSymbol(c) || typed.Contains(Normalize(c))));
+        var plain = clause.Text.AsSpan().TrimEnd(SentenceEnds).ToString();
         return candidates.FirstOrDefault() != clause.Text && candidates.Contains(plain) ? clause with { Text = plain } : clause;
     }
+
+    private const string SentenceEnds = "？?！!。、…";
 
     /// <summary>
     /// Zenzai の答えが、まだ打っていない読みまで補っていれば (にゅうりょ → 入力、せっていをへんこ → 設定を変更)、最後の漢字の並びを打った読みのかなに戻す (issue #1511)。
