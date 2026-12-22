@@ -140,6 +140,7 @@ public sealed class WindowsUpdate(string directory, string currentVersion)
     /// <summary>
     /// 起動時: ダウンロード済みの新しい版があればインストールを始める (true なら Meltype はそのまま終了する。インストーラーが新しい版を起動する)。
     /// 前回インストールに失敗していた (同じ版のまま起動した) ときは、繰り返さずに failedVersion に入れる。
+    /// enabled (設定 Settings.AutoUpdate) が OFF でも、入れ終えた版の ready.txt は消す。
     /// </summary>
     public bool ApplyStagedAtStartup(bool enabled, bool allowPrerelease, out string? failedVersion)
     {

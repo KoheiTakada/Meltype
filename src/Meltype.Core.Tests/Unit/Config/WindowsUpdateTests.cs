@@ -116,7 +116,7 @@ public static class WindowsUpdateTests
         using var directory = new TempDirectory();
         var setup = directory.Write("Meltype-1.9.0-rc.1-setup.exe", "setup");
         directory.Write("ready.txt", $"1.9.0-rc.1\t{setup}");
-        // 自動更新が OFF でも消す (あとで ON にして前の版に戻したときも同じになる)
+        // 設定アプリから手動で更新する人 (自動更新が OFF) の記録も消す
         Assert.False(new WindowsUpdate(directory.Path, installed).ApplyStagedAtStartup(enabled: false, allowPrerelease: true, out _));
         Assert.Null(new WindowsUpdate(directory.Path, "1.9.0-pre.1").Staged(allowPrerelease: true));
     }
