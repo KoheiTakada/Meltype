@@ -35,7 +35,7 @@ public static class InstallSources
     /// Mac・Linux では、リリース (タグ) でないビルドは版にコミット ID が付く (<see cref="ProjectInfo.BuildCommit"/>) ので、ソースからのビルドとみなす
     /// (linux/build-cli.sh --install は .deb・.rpm を入れるので、パッケージのデータベースでは apt・dnf に見える)。
     /// Nix は .git の無いソースからビルドするので、コミット ID が付かない。
-    /// Windows は、コミット ID が付いても setup.exe で入れればインストール版にする (/pack のテスト版を入れた人も、次のリリースに更新する)。
+    /// Windows は、コミット ID が付いてもポータブル版でなければインストール版にする (/pack のテスト版を入れた人も、次のリリースに更新する)。
     /// </summary>
     public static InstallSource Current =>
         OperatingSystem.IsWindows() ? AppPaths.IsPortable ? InstallSource.Other : InstallSource.WindowsInstaller
