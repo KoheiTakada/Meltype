@@ -759,8 +759,10 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     {
         foreach (var reading in CommonReadings.AsciiKana)
         {
-            // 英字で始まる読みは、1 文字目で絞る (語が増えても start ごとにかなを読み直さない)
+            // 英字で始まる読みは 1 文字目で、かなで始まる読み (ぎんろう999) は最初の ASCII の部分を打ったかで絞る (語が増えても start ごとにかなを読み直さない)
             if (char.IsAscii(reading[0]) && reading[0] != text[start]) continue;
+            var ascii = reading.AsSpan(reading.AsSpan().IndexOfAnyInRange('!', '~'));
+            if (!text.AsSpan(start).Contains(ascii[..(ascii.IndexOfAnyExceptInRange('!', '~') is >= 0 and var n ? n : ascii.Length)], StringComparison.Ordinal)) continue;
             if (AsciiKanaEnd(text, start, reading) is > 0 and var end)
                 edges.Add((new LatticeEdge(start, end, false, reading, true, false, AsciiKana: true), JapaneseWordCost));
         }
