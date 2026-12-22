@@ -26,7 +26,8 @@ internal static class SnippetMigration
         List<string> multiLine = [];
         try
         {
-            using var json = JsonDocument.Parse(File.ReadAllBytes(path), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            // メモ帳などで保存した snippets.json の先頭には BOM がある。JsonDocument は BOM のあるバイト列を読めないので、文字列で渡す
+            using var json = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
             foreach (var snippet in json.RootElement.EnumerateObject())
             {
                 if (snippet.Value.GetString() is not { Length: > 0 } text) continue;
