@@ -5,7 +5,6 @@
 :root {
   color-scheme: light dark;
   --background: light-dark(#f7fbfe, #252429);
-  --tint: light-dark(#ffeff5, #2f2b32);
   --card: light-dark(#ffffff, #36353b);
   --inset: light-dark(#f5f3f8, #2c2b31);
   --line: light-dark(#ffd3e3, #49434d);
@@ -786,10 +785,6 @@ kbd {
 
 .section {
   padding: 88px 0;
-}
-
-.section.is-tinted {
-  background: var(--tint);
 }
 
 .sec-title {
