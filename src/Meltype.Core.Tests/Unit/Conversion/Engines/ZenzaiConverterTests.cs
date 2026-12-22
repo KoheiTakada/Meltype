@@ -178,7 +178,7 @@ public static class ZenzaiConverterTests
     [Fact]
     public static void Answers_ThatMozcCandidatesCannotBuild_AreNotUsed()
     {
-        // 辞書 (Mozc の候補) で作れない答えは使わない。モデルが読みを英字に書き換えた (#3007 のほか、ざい → Zei)・打った記号を落とした・読みに無いものを続けた答え
+        // 辞書 (Mozc の候補) で作れない答えは使わない。モデルが読みを英字に書き換えた (ざい → Zei)・打った記号を落とした・読みに無いものを続けた答え
         var answers = new Dictionary<string, string>
         {
             ["きしゃがきた"] = "記者が着たのです",
@@ -195,6 +195,33 @@ public static class ZenzaiConverterTests
             Assert.Equal(text, string.Join("|", hybrid.ConvertClauses(reading, null)!.Select(c => c.Text)), answers[reading] + ": Mozc の答え");
         }
         Assert.True(zenzai.IsAvailable && !zenzai.GaveUp, "llama-server は答えたので、作れない答えが続いても諦めない");
+    }
+
+    [Fact]
+    public static void Answers_WithKanjiThatDoNotMatchTheReading_AreNotUsed()
+    {
+        // #3007: zenz は すいいきろくじょう に 水域測定値上 と答える (実測)。漢字は読みの何文字にも当たるので IsPlausible では合ってしまうが、
+        // 測定値 は Mozc の どの文節の候補でも作れないので使わず、Mozc の答えにする。Mozc の答えは本物の Mozc の区切り (すいいき|ろく|じょう)
+        using var server = new FakeServer
+        {
+            Answer = p => ReadingIn(p) switch
+            {
+                "すいいきろくじょう" => "水域測定値上",
+                "きろくじょう" => "記録上",
+                _ => "?",
+            },
+        };
+        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        {
+            "すいいきろくじょう" => "すいいき\x1f水域\x1f首里行き" + '\x1e' + "ろく\x1f六\x1f録" + '\x1e' + "じょう\x1f条\x1f上",
+            "きろくじょう" => "きろく\x1f記録" + '\x1e' + "じょう\x1f上\x1f錠",
+            _ => reading + '\x1f' + reading,
+        }));
+        using var zenzai = Zenzai(server, mozc);
+        var hybrid = new HybridConverter(mozc, () => zenzai);
+        Assert.True(zenzai.ConvertClauses("すいいきろくじょう", null) is null, "水域測定値上 は使わない");
+        Assert.Equal("水域六条", string.Concat(hybrid.ConvertClauses("すいいきろくじょう", null)!.Select(c => c.Text)), "Mozc の答え");
+        Assert.Equal("記録|上", string.Join("|", zenzai.ConvertClauses("きろくじょう", null)!.Select(c => c.Text)), "Mozc の候補で作れる答えは使う");
     }
 
     [Fact]
