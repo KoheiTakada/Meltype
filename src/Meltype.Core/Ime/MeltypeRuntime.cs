@@ -187,9 +187,6 @@ public sealed class MeltypeRuntime : IDisposable
         _keyCounter.Count(key.Vk, key.Ch, DateTime.Now);
     }
 
-    /// <summary>単語の登録のホットキー (Windows) 用: 選んでいた語の読みを推測する。分からなければ空。</summary>
-    public string GuessReading(string word) => Converter.Reading(word) ?? "";
-
     /// <summary>変換エンジン (テストでは <see cref="StartConverter"/> を通さずに作って直接使う)。</summary>
     internal HybridConverter CreateConverter(string appDirectory, IMozcEngine? mozcEngine = null)
     {
@@ -204,7 +201,10 @@ public sealed class MeltypeRuntime : IDisposable
         var converter = new HybridConverter(mozc, () => Settings.Current is { UseZenzai: true } settings
             ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory))
             : zenzai.Get("", ""));
-        ForgetZenzaiHallucinations(converter);
+        // 失敗はコードの誤り。入力は続けられるので、アプリを落とさずにログに書く
+        ForgetZenzaiHallucinations(converter).ContinueWith(
+            task => Diagnostics.Log.Error($"Zenzai の壊れた答えを学習から消せませんでした: {task.Exception}"),
+            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
         ConnectUserDictionary(converter);
         return converter;
     }
@@ -318,12 +318,12 @@ public sealed class MeltypeRuntime : IDisposable
     /// Mozc の文節ごとの候補をつないでも作れない語 (<see cref="HybridConverter"/> が Zenzai の答えを使うかと同じ決め方)。
     /// 読みと比べるだけだと、Mozc の辞書の表記が読みと違う語 (あんはさうぇい → アン・ハサウェイ) を約 3.4 万件巻き添えにする (#1788)。
     /// Mozc が答えないときは消さない。消したかは覚えず、起動するたびに呼ぶ (読みと合わない語は少ないので、Mozc に聞くのは数件)。
-    /// 入力スレッドから呼ぶ (ユーザー辞書は入力スレッドで読む)。Mozc に聞いて消すのは裏のスレッドで行う。
+    /// 入力スレッドから呼ぶ (ユーザー辞書は入力スレッドで読む)。Mozc に聞いて消すのは裏のスレッドで行い、その終わりを返す。
     /// </summary>
     // TODO: 壊れた答えを学習したのは 1.5.0 以前 (#1776 は 1.5.1 から)。1.5.0 以前から更新する人がいなくなったら、
     // これと、これだけが使う HybridConverter.IsBuiltFromMozcCandidatesNow・PhraseHistory.Entries・PhraseHistory.Forget(reading, text) と、
     // ConversionHistory・PhraseHistory の読むときのロックを消す
-    internal void ForgetZenzaiHallucinations(HybridConverter converter)
+    internal Task ForgetZenzaiHallucinations(HybridConverter converter)
     {
         bool Suspect(string reading, string text) =>
             text.Any(c => KanaChars.IsHiragana(c) || KanaChars.IsKatakana(c)) && !ZenzaiConverter.IsPlausible(reading, text) &&
@@ -332,8 +332,8 @@ public sealed class MeltypeRuntime : IDisposable
         var conversions = History.Entries().Where(e => Suspect(e.Reading, e.Text)).Select(e => (e.Reading, e.Text)).ToList();
         // 予測変換の語句は確定した文字のまま (設定の句読点) なので、読みと同じ 、。 にして比べる
         var phrases = Phrases.Entries().Where(e => Suspect(e.Reading, e.Text.Replace('，', '、').Replace('．', '。'))).ToList();
-        if (conversions.Count == 0 && phrases.Count == 0) return;
-        ThreadPool.QueueUserWorkItem(_ =>
+        if (conversions.Count == 0 && phrases.Count == 0) return Task.CompletedTask;
+        return Task.Run(() =>
         {
             var brokenConversions = conversions.Where(e => converter.IsBuiltFromMozcCandidatesNow(e.Reading, e.Text) == false).ToList();
             var brokenPhrases = phrases.Where(e => converter.IsBuiltFromMozcCandidatesNow(e.Reading, e.Text) == false).ToList();

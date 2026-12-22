@@ -307,6 +307,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         CompositionEnv composition = null!;
         composition = new(env.Parts.Detector, env.Parts.Conversion, settings.LearningEnabled ? env.Parts.Services : env.Parts.Services.WithoutLearning(), settings)
         {
+            Keymap = env.Keymap,
             ReadingOf = env.Parts.ReadingOf,
             PrivateField = ImeFields.ForbidsLearning(state.Field),
             Selection = state.Field?.Selection,
