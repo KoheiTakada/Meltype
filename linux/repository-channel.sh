@@ -6,7 +6,7 @@
 #   channel_path  the directory of the channel under https://pkg.meltype.moe ("" or "pre/")
 #   channel_name  the repository name: the dnf repo id and .repo file, and the pacman database and pacman.conf section
 #   channel_title the repository title shown by dnf and flatpak
-# stable has only releases; pre has the newest release including prereleases (.github/workflows/packages.yml).
+# stable has only releases; pre has both releases and prereleases (.github/workflows/packages.yml).
 # Registered users depend on these; .github/workflows/packages.yml lists the URLs.
 case "${1:-}" in
   stable)
