@@ -2977,13 +2977,29 @@ em {
 }
 
 @media (max-width: 1000px) {
+  /* 1 列のときは見本をキャッチコピーの直後に置き、スクロールしなくても動きが見えるようにする */
   .hero-inner {
     grid-template-columns: minmax(0, 1fr);
-    gap: 36px;
+    gap: 0;
+  }
+
+  .hero-copy {
+    display: contents;
+  }
+
+  .hero .demo {
+    order: 1;
+    margin-bottom: 28px;
+  }
+
+  .hero-sub,
+  .hero-actions,
+  .hero-stats {
+    order: 2;
   }
 
   .hero-logo img {
-    width: min(100%, 440px);
+    width: min(100%, 360px);
   }
 
   .form-picker {
