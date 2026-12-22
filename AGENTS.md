@@ -111,7 +111,7 @@ dotnet build Meltype.sln
 # コアのテスト（Linux / macOS / Windows どれでも。xUnit）
 dotnet test --project src/Meltype.Core.Tests
 dotnet test --project src/Meltype.Core.Tests --filter-class '*TypingKeysTests' # クラスの名前で絞る (--filter-method でメソッドの名前)
-MELTYPE_MOZC=native/mozc/bin/linux/mozc_server dotnet test --project src/Meltype.Core.Tests --filter-class '*ConversionCaseTests' # Mozc の変換の例 (MELTYPE_MOZC が無いと skip)
+MELTYPE_MOZC="$PWD/native/mozc/bin/linux/mozc_server" dotnet test --project src/Meltype.Core.Tests --filter-class '*ConversionCaseTests' # Mozc の変換の例 (MELTYPE_MOZC が無いと skip)
 
 # Windows 専用のテストも含めたすべてのテスト（Windows）
 dotnet test --solution Meltype.sln
