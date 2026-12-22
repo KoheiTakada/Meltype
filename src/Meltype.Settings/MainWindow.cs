@@ -89,6 +89,8 @@ internal sealed class MainWindow : Window
                     break;
                 case StartScreen.ReleaseNotes: await ReleaseNotesWindow.Show(this, _store, updated: true); break;
                 case StartScreen.Welcome: await WelcomeWindow.Show(this); break;
+                case StartScreen.Home or StartScreen.UserDictionary: break;
+                default: throw new System.Diagnostics.UnreachableException();
             }
         };
         _navigation.SelectionChanged += (_, _) =>

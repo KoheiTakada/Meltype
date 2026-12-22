@@ -237,11 +237,11 @@ Meltype キーボードで、確定した文字を 1 文字ずつ送ると取り
 
 一時停止と再開は 1 秒ほどで反映します。Meltype が動いていなければ、次に起動したときの状態になります。
 
-AutoHotkey v2 で、<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F12</kbd> に一時停止 / 再開、<kbd>Ctrl</kbd> + <kbd>F7</kbd> にユーザー辞書を割り当てる例です。`settings` は実際の場所に置き換えてください。
+AutoHotkey v2 で、<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F12</kbd> に一時停止 / 再開、<kbd>Ctrl</kbd> + <kbd>F7</kbd> にユーザー辞書を割り当てる例です。ポータブル版では、`settings` を実際の場所に置き換えてください。
 
 ```autohotkey
 #Requires AutoHotkey v2.0
-settings := "C:\Tools\Meltype\MeltypeSettings.exe"
+settings := EnvGet("LOCALAPPDATA") "\Programs\Meltype\MeltypeSettings.exe"
 ^!F12::Run('"' settings '" --enabled toggle')
 ^F7::Run('"' settings '" --page user-dictionary')
 ```
