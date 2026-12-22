@@ -309,6 +309,7 @@ kbd {
 }
 
 .site-nav a:not(.btn) {
+  white-space: nowrap;
   color: var(--ink);
   text-decoration: none;
   padding: 6px 12px;
@@ -3000,11 +3001,8 @@ em {
   }
 }
 
-@media (max-width: 860px) {
-  :root {
-    --header-h: 60px;
-  }
-
+/* ナビの項目を 1 行に並べると幅が約 830px 要り、ロゴと並べると 960px 前後で項目の中で折り返すので、それより狭い幅ではメニューのボタンにしまう */
+@media (max-width: 980px) {
   .nav-toggle {
     display: inline-flex;
   }
@@ -3034,6 +3032,12 @@ em {
 
   .site-nav .btn {
     margin: 8px 0 0;
+  }
+}
+
+@media (max-width: 860px) {
+  :root {
+    --header-h: 60px;
   }
 
   .brand img {
@@ -3221,7 +3225,7 @@ em {
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 980px) {
   .site-nav.is-open {
     animation: nav-drop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   }
