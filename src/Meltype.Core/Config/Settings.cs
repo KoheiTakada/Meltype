@@ -341,19 +341,6 @@ public sealed class Settings
      Description("例: z. → …、zh → ←")]
     public bool ZSymbols { get; set; } = true;
 
-    [Category("キー操作"), DisplayName("一時停止 / 再開"), Platforms(Platform.Windows),
-     Description("空なら Ctrl+Alt+F12。変更は再起動後に反映します。")]
-    public string PauseHotkey { get; set; } = "";
-
-    [Category("キー操作"), DisplayName("ユーザー辞書に単語を登録"), Platforms(Platform.Windows),
-     Description("Ctrl・Alt・Win のどれかと組み合わせます。空にすると無効になります。既定の Ctrl+F7 が使用中なら Ctrl+Alt+F7 を試します。")]
-    public string RegisterWordHotkey { get; set; } = "Ctrl+F7";
-
-    // 文字キーだけで登録すると、どのアプリでもその文字を打てなくなる。
-    public KeyShortcut? GetRegisterWordShortcut() =>
-        !string.IsNullOrWhiteSpace(RegisterWordHotkey) && KeyShortcut.TryParse(RegisterWordHotkey, out var key) &&
-        (key.Ctrl || key.Alt || key.Win) ? key : null;
-
     [Category("キー操作"), DisplayName("入力モード切り替えキー")]
     public List<ToggleShortcut>? ToggleShortcuts { get; set; }
 
@@ -463,7 +450,7 @@ public sealed class Settings
     [Category("更新"), DisplayName("自動更新"), Platforms(Platform.Windows)]
     public bool AutoUpdate { get; set; } = true;
 
-    [Category("更新"), DisplayName("プレリリース版も含める"), Platforms(Platform.Windows)]
+    [Category("更新"), DisplayName("プレリリース版も含める")]
     public bool UpdatePrerelease { get; set; }
 
     [Category("更新"), DisplayName("更新後にリリースノートを表示する")]
