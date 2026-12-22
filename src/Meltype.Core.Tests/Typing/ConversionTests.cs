@@ -176,6 +176,20 @@ public static class ConversionTests
         Assert.True(!sentence.Host.Document.Contains("Atmosphere"), "文の中の atm は登録語にしない: " + sentence.Host.Document);
     }
     [Fact]
+    public static void UserDictionary_SymbolReadingComesBeforeBracketCandidates()
+    {
+        // #3221: 括弧 1 つの読みに登録した語は、括弧の候補より前に出す
+        var dictionary = new UserDictionary(null);
+        dictionary.Add("(", "《");
+        dictionary.Add("((", "〈");
+        var k = new Keyboard(userDictionary: dictionary);
+        k.Type("( ");
+        Assert.Equal("《|(|（", string.Join("|", k.Host.View!.Candidates.Take(3)), "登録した語の後ろに括弧の候補");
+        k = new Keyboard(userDictionary: dictionary);
+        k.Type("(( ");
+        Assert.Equal("〈", k.Host.View!.Clauses![0], "2 文字の読みも登録した語");
+    }
+    [Fact]
     public static void Conversion_UsesTextBeforeCaretAsContext()
     {
         var k = new Keyboard();

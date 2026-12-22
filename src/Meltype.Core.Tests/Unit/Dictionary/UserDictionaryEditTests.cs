@@ -38,6 +38,18 @@ public static class UserDictionaryEditTests
     }
 
     [Fact]
+    public static void ReadingThatCannotBeTyped_IsRefused()
+    {
+        // #3221: 全角の記号 (（) と「」は、打つと半角 (( [) の読みになるので、読みにしても当たらない
+        var dictionary = new UserDictionary(null, builtIn: false);
+        foreach (var reading in new[] { "（", "「", "Ａ", "記号" })
+            Assert.True(dictionary.Add(reading, "《") is not null, "断る: " + reading);
+        foreach (var reading in new[] { "(", "[", "かっこ", "カッコ", "ね。", ";ty" })
+            Assert.Equal(null, dictionary.Add(reading, "《"), "登録できる: " + reading);
+        Assert.Equal(0, dictionary.AddRange([new UserWord("（（", "《")]), "取り込みでも飛ばす");
+    }
+
+    [Fact]
     public static void ReadingStartingWithHash_IsRefusedBecauseTheLineWouldBeAComment()
     {
         // #123 を登録できたことにすると、保存した行は次に読むときにコメントとして飛ばされ、一覧にも変換にも出ない
