@@ -53,23 +53,27 @@ public static class UtilityConversionTests
     }
 
     [Fact]
-    public static void CustomDates_ReplaceOnlyTheRequestedFormats()
+    public static void Today_OffersEachNotationAndRaisesTheChosenOne()
     {
+        // 表記は設定で選ばせず、どれも候補に出して、選んだ表記を次の日も先に出す
         var k = new Keyboard(now: () => Tuesday);
-        k.Settings.TodayPatterns = "yyMMdd|ja-JP|gregory;yyyy.MM.dd|ja-JP|gregory;M/d(E)|ja-JP;M/d(E)|en-US;Gy年M月d日|ja-JP|japanese;bad|invalid|unknown";
         k.Type("kyou ");
         var dates = k.Host.View!.Candidates;
-        foreach (var expected in new[] { "261110", "2026.11.10", "11/10(火)", "11/10(Tue)", "令和8年11月10日" })
+        foreach (var expected in new[] { "261110", "2026.11.10", "11/10(火)", "11/10(Tue)", "令和8年11月10日", "20261110" })
             Assert.True(dates.Contains(expected), expected + ": " + string.Join(", ", dates));
-        Assert.True(!dates.Contains("20261110"), "既定の年月日は出さない");
-        var t = new Keyboard(now: () => Tuesday);
-        t.Settings.TimePatterns = "h:mm a|en-US;HH:mm:ss";
-        t.Type("ima ");
-        Assert.True(t.Host.View!.Candidates.Contains("8:05 PM") && t.Host.View.Candidates.Contains("20:05:00"), "時刻を指定した書式で出す");
-        var invalid = new Keyboard(now: () => Tuesday);
-        invalid.Settings.TodayPatterns = "bad|invalid|unknown;yyyy|ja-JP|unknown";
-        invalid.Type("kyou ");
-        Assert.True(invalid.Host.View!.Candidates.Contains("2026年11月10日"), "使える書式が無ければ既定の候補を出す: " + string.Join(", ", invalid.Host.View.Candidates));
+
+        var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
+        for (var i = 0; i < 2; i++)
+        {
+            var chosen = new Keyboard(utilityFormats: formats, now: () => Tuesday);
+            chosen.Type("kyou ");
+            for (var n = 0; n < 40 && chosen.Showing != "261110"; n++) chosen.Press(VirtualKeys.Space);
+            Assert.Equal("261110", chosen.Showing);
+            chosen.Type("\n");
+        }
+        var next = new Keyboard(utilityFormats: formats, now: () => Tuesday.AddDays(1));
+        next.Type("kyou ");
+        Assert.Equal("261111", next.Host.View!.Candidates[1], "次の日も選んだ表記を先に出す: " + string.Join(", ", next.Host.View.Candidates));
     }
 
     [Fact]
