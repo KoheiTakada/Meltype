@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Diagnostics;
 using Meltype.Config;
 using Meltype.Diagnostics;
 using Meltype.UI;
@@ -11,29 +10,23 @@ namespace Meltype;
 internal static class Program
 {
     [STAThread]
-    private static int Main(string[] args) => StartupCommand.Parse(args) switch
+    private static int Main(string[] args)
     {
-        StartupCommand.Start => Start(),
-        StartupCommand.ShowVersion => ShowVersion(),
-        StartupCommand.RunSelfTest test => SelfTest.Run(test.ResultFile),
-        StartupCommand.Exit => (int)AppSignal.SendExit(),
-        StartupCommand.Pause => EditSettings(settings => settings.Enabled = false),
-        StartupCommand.Resume => EditSettings(settings => settings.Enabled = true),
-        StartupCommand.TogglePause => EditSettings(settings => settings.Enabled = !settings.Enabled),
-        _ => throw new UnreachableException(),
-    };
-
-    private static int ShowVersion()
-    {
+        // Meltype.exe --version: 版だけを出して終わる (フック・UI は起動しない)。
         // WinExe はコンソールを持たないので、親ターミナル (cmd / PowerShell) に付け直してから書く。
-        Native.AttachConsole(0xFFFFFFFF);
-        using var writer = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
-        writer.WriteLine($"Meltype {AppInfo.Version}");
-        return 0;
-    }
+        if (args.FirstOrDefault() == "--version")
+        {
+            Native.AttachConsole(0xFFFFFFFF);
+            using var writer = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
+            writer.WriteLine($"Meltype {AppInfo.Version}");
+            return 0;
+        }
+        // Meltype.exe --selftest [結果ファイル]: キーボードフックを掛けずに、主な機能が動くかだけを確かめる。
+        if (args.FirstOrDefault() == "--selftest") return SelfTest.Run(args.ElementAtOrDefault(1));
+        // Meltype.exe --exit: このフォルダーの Meltype を終了させる (インストール・アンインストールと設定アプリ用。管理者として動いていても止められる)。
+        // 終了コードは AppSignal.ExitResult。
+        if (args.FirstOrDefault() == "--exit") return (int)AppSignal.SendExit();
 
-    private static int Start()
-    {
         // フックを二重に掛けると同じ打鍵を二重に保留・再入力してしまうので、多重起動させない。
         using var mutex = new Mutex(initiallyOwned: true, @"Local\Meltype.SingleInstance", out var createdNew);
         if (!createdNew) return 0;
@@ -103,24 +96,6 @@ internal static class Program
         }
         saves.FlushAll();
         return 0;
-    }
-
-    /// <summary>config.json を変える。終了コードは、変えられれば 0、config.json を読み書きできなければ 1。</summary>
-    private static int EditSettings(Action<Settings> change)
-    {
-        try
-        {
-            SettingsFile.EditOnce(AppPaths.ConfigFile, change);
-            return 0;
-        }
-        // 利用者が書いた中身から出る例外は型で分けられない (DataFile)
-        catch (Exception ex)
-        {
-            Native.AttachConsole(0xFFFFFFFF);
-            using var writer = new StreamWriter(Console.OpenStandardError()) { AutoFlush = true };
-            writer.WriteLine($"{AppPaths.ConfigFile} を変更できませんでした: {ex.Message}");
-            return 1;
-        }
     }
 
     private static void WriteCrashLog(object exception) => CrashLog.Write($"Meltype {AppInfo.Version}", exception);

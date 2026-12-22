@@ -230,20 +230,20 @@ Meltype キーボードで、確定した文字を 1 文字ずつ送ると取り
 
 | コマンド | 動き |
 | --- | --- |
-| `Meltype.exe --toggle-pause` | 一時停止と再開を切り替える |
-| `Meltype.exe --pause` | 一時停止する |
-| `Meltype.exe --resume` | 再開する |
+| `MeltypeSettings.exe --enabled toggle` | 一時停止と再開を切り替える |
+| `MeltypeSettings.exe --enabled false` | 一時停止する |
+| `MeltypeSettings.exe --enabled true` | 再開する |
 | `MeltypeSettings.exe --page user-dictionary` | 「Meltype」のユーザー辞書のページを開く |
 
 一時停止と再開は 1 秒ほどで反映します。Meltype が動いていなければ、次に起動したときの状態になります。
 
-AutoHotkey v2 で、<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F12</kbd> に一時停止 / 再開、<kbd>Ctrl</kbd> + <kbd>F7</kbd> にユーザー辞書を割り当てる例です。`folder` は実際のフォルダーに置き換えてください。
+AutoHotkey v2 で、<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F12</kbd> に一時停止 / 再開、<kbd>Ctrl</kbd> + <kbd>F7</kbd> にユーザー辞書を割り当てる例です。`settings` は実際の場所に置き換えてください。
 
 ```autohotkey
 #Requires AutoHotkey v2.0
-folder := "C:\Tools\Meltype"
-^!F12::Run('"' folder '\Meltype.exe" --toggle-pause')
-^F7::Run('"' folder '\MeltypeSettings.exe" --page user-dictionary')
+settings := "C:\Tools\Meltype\MeltypeSettings.exe"
+^!F12::Run('"' settings '" --enabled toggle')
+^F7::Run('"' settings '" --page user-dictionary')
 ```
 
 <a name="おかしな動きがあったら"></a>

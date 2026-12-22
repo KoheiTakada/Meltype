@@ -20,6 +20,7 @@ internal static class Program
         // OS の設定 (GNOME の入力ソースなど) から開くと、標準エラー出力はどこにも残らない
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             CrashLog.Write($"Meltype の設定 {ProjectInfo.WithCommit(ProjectInfo.CoreVersion)}", e.ExceptionObject);
+        if (EnabledCommand.Run(args) is { } exitCode) return exitCode;
         FamilylessFonts.Exclude();
         // --setup <setup.exe> <setup.exe の引数>: インストールのウィザード (setup.exe が一時フォルダーに展開したこの exe を起動する)
         var setup = OperatingSystem.IsWindows() ? SetupWindow.FromArgs(args) : null;
