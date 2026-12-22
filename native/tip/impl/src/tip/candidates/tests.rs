@@ -4,7 +4,10 @@
 use std::cell::Cell;
 
 use windows::Win32::Foundation::POINT;
-use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint};
+use windows::Win32::Graphics::Gdi::{
+    CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetPixel, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, ReleaseDC,
+    SelectObject,
+};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::UI::TextServices::CLSID_TF_ThreadMgr;
 use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow, SendMessageW};
@@ -120,4 +123,34 @@ fn windows_are_owned_by_the_current_input_window() {
     show(third);
     f.list.hide();
     show(third);
+}
+
+/// 一覧と意味の中身を、渡された DC に描く。Windows の検索のプロセスでは、窓に直接描けない (#3240)
+#[test]
+fn draws_into_the_given_dc() {
+    let f = fixture();
+    f.list.show(CandidateView { meaning: Wide::from("意味"), font_scale: 1.0, ..view(0) }, f.place(None));
+    f.list.0.show_meaning();
+    let meaning = f.list.0.state.borrow().meaning.as_ref().map(|w| w.hwnd).expect("意味の窓がありません");
+    let D2D1_COLOR_F { r, g, b, .. } = Palette::current().background;
+    let byte = |v: f32| (v * 255.0).round() as u32;
+    let background = COLORREF(byte(r) | byte(g) << 8 | byte(b) << 16);
+    for (window, pane) in [(f.window(), Pane::List), (meaning, Pane::Meaning)] {
+        let mut client = RECT::default();
+        unsafe { GetClientRect(window, &mut client) }.unwrap();
+        unsafe {
+            let screen = GetDC(None);
+            let dc = CreateCompatibleDC(Some(screen));
+            let bitmap = CreateCompatibleBitmap(screen, client.right, client.bottom);
+            let previous = SelectObject(dc, bitmap.into());
+            f.list.0.paint(window, dc, pane);
+            let pixels: Vec<COLORREF> = (0..client.bottom).flat_map(|y| (0..client.right).map(move |x| GetPixel(dc, x, y))).collect();
+            SelectObject(dc, previous);
+            let _ = DeleteObject(bitmap.into());
+            let _ = DeleteDC(dc);
+            ReleaseDC(None, screen);
+            assert_eq!(pixels[0], background, "背景が描かれていない");
+            assert!(pixels.iter().any(|p| *p != background), "文字が描かれていない");
+        }
+    }
 }

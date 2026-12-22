@@ -265,7 +265,7 @@ impl Shared {
         }
     }
 
-    pub(super) fn paint(&self, hwnd: HWND, pane: Pane) {
+    pub(super) fn paint(&self, hwnd: HWND, dc: HDC, pane: Pane) {
         let mut state = self.state.borrow_mut();
         let State { list, meaning: meaning_window, layout, .. } = &mut *state;
         let (Some(layout), Some(window)) = (
@@ -280,30 +280,39 @@ impl Shared {
         if window.hwnd != hwnd {
             return;
         }
+        let mut client = RECT::default();
+        let _ = unsafe { GetClientRect(hwnd, &mut client) };
         if window.target.is_none() {
-            let mut client = RECT::default();
-            let _ = unsafe { GetClientRect(hwnd, &mut client) };
-            let properties = D2D1_RENDER_TARGET_PROPERTIES { dpiX: 96.0 * layout.scale, dpiY: 96.0 * layout.scale, ..Default::default() };
-            let hwnd_properties = D2D1_HWND_RENDER_TARGET_PROPERTIES {
-                hwnd,
-                pixelSize: D2D_SIZE_U { width: client.right as u32, height: client.bottom as u32 },
+            // 窓に直接描く ID2D1HwndRenderTarget は、Windows の検索のプロセスで作れず、枠だけの窓になる (#3240)
+            let properties = D2D1_RENDER_TARGET_PROPERTIES {
+                pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_IGNORE },
+                dpiX: 96.0 * layout.scale,
+                dpiY: 96.0 * layout.scale,
                 ..Default::default()
             };
-            let Some(target) = factories().and_then(|f| unsafe { f.d2d.CreateHwndRenderTarget(&properties, &hwnd_properties) }.ok()) else {
-                return;
+            let Some(factories) = factories() else { return };
+            let target = match unsafe { factories.d2d.CreateDCRenderTarget(&properties) } {
+                Ok(target) => target,
+                Err(error) => {
+                    log!("候補の窓の描画先を作れません: {error}");
+                    return;
+                }
             };
             unsafe { target.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE) };
             window.target = Some(target);
         }
         let Some(target) = &window.target else { return };
+        if let Err(error) = unsafe { target.BindDC(dc, &client) } {
+            log!("候補の窓の描画先を DC につなげません: {error}");
+            window.target = None;
+            return;
+        }
         let Ok(render) = target.cast::<ID2D1RenderTarget>() else { return };
         unsafe { render.BeginDraw() };
         match pane {
             Pane::List => layout.paint(&render),
             Pane::Meaning => {
                 let p = Palette::current();
-                let mut client = RECT::default();
-                let _ = unsafe { GetClientRect(hwnd, &mut client) };
                 unsafe { render.Clear(Some(&p.background)) };
                 let format = layout.meaning_format();
                 let area = rect_f(12.0, 10.0, client.right as f32 / layout.scale - 12.0, client.bottom as f32 / layout.scale - 10.0);
@@ -311,7 +320,8 @@ impl Shared {
             }
         }
         // D2DERR_RECREATE_TARGET (表示のデバイスが変わった): 次に描くときに作り直す
-        if unsafe { render.EndDraw(None, None) }.is_err() {
+        if let Err(error) = unsafe { render.EndDraw(None, None) } {
+            log!("候補の窓を描けません: {error}");
             window.target = None;
         }
     }
