@@ -27,6 +27,15 @@ internal static class Program
         // 終了コードは AppSignal.ExitResult。
         if (args.FirstOrDefault() == "--exit") return (int)AppSignal.SendExit();
 
+        // Meltype.exe --pause / --resume / --toggle-pause: 一時停止・再開する (AutoHotkey などから呼ぶ)。
+        // config.json だけを変え、動いている Meltype が読み直す。動いていなければ、次に起動したときの状態になる
+        switch (args.FirstOrDefault())
+        {
+            case "--pause": return EditSettings(settings => settings.Enabled = false);
+            case "--resume": return EditSettings(settings => settings.Enabled = true);
+            case "--toggle-pause": return EditSettings(settings => settings.Enabled = !settings.Enabled);
+        }
+
         // フックを二重に掛けると同じ打鍵を二重に保留・再入力してしまうので、多重起動させない。
         using var mutex = new Mutex(initiallyOwned: true, @"Local\Meltype.SingleInstance", out var createdNew);
         if (!createdNew) return 0;
@@ -96,6 +105,24 @@ internal static class Program
         }
         saves.FlushAll();
         return 0;
+    }
+
+    /// <summary>config.json を変える。終了コードは、変えられれば 0、config.json を読み書きできなければ 1。</summary>
+    private static int EditSettings(Action<Settings> change)
+    {
+        try
+        {
+            SettingsFile.EditOnce(AppPaths.ConfigFile, change);
+            return 0;
+        }
+        // 利用者が書いた中身から出る例外は型で分けられない (DataFile)
+        catch (Exception ex)
+        {
+            Native.AttachConsole(0xFFFFFFFF);
+            using var writer = new StreamWriter(Console.OpenStandardError()) { AutoFlush = true };
+            writer.WriteLine($"{AppPaths.ConfigFile} を変更できませんでした: {ex.Message}");
+            return 1;
+        }
     }
 
     private static void WriteCrashLog(object exception) => CrashLog.Write($"Meltype {AppInfo.Version}", exception);

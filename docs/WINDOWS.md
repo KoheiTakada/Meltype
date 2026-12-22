@@ -126,7 +126,7 @@ Meltype キーボードのときは、タスクバーの IME の表示は常に�
 
 Meltype IME では、<kbd>Win</kbd> + <kbd>Space</kbd> でほかの IME に切り替えます。
 
-Meltype キーボードのときは、Windows の IME (Microsoft IME・Google 日本語入力など) を自動で OFF にします。ほかの IME を使いたいときは、「Meltype」の最初のページで Meltype を一時停止してください。
+Meltype キーボードのときは、Windows の IME (Microsoft IME・Google 日本語入力など) を自動で OFF にします。ほかの IME を使いたいときは、「Meltype」の最初のページで Meltype を一時停止してください。よく切り替えるなら、[キーを割り当てられます](#ショートカットキーで操作する)。
 
 <a name="アプリの種類-コードエディターターミナル"></a>
 
@@ -221,6 +221,37 @@ Meltype キーボードで、確定した文字を 1 文字ずつ送ると取り
 - **アイコンを押しても「Meltype」が開かないとき**: タスクバーの「あ」「A」と、その横の Meltype のロゴは Windows の入力モードの表示です。「あ」「A」は、クリックすると日本語 ⇔ 英数を切り替え、右クリックすると「Meltype」を開きます (Meltype IME のとき)。「Meltype」が開く Meltype のアイコンは、タスクバーの右の「^」の中に入っていることがあります。それでも出ないときは、Meltype を終了してから `%LOCALAPPDATA%\Meltype` の `config.json` (設定) と `userdict.txt` (ユーザー辞書) を直接編集できます
 - **プレリリース版の自動更新**: 設定の「更新」→「プレリリース版も含める」を ON にすると、正式版の前に公開するプレリリース版 (`1.3.1-pre.4` など) にも更新します。不具合が含まれることがあります
 - **リリースノート**: 更新したあとの最初の起動で、その版のリリースノートを一度だけ出します。あとから見るときは、設定の「Meltype」のページの「リリースノート…」から開けます。自動で出すかは、設定の「更新」→「更新後にリリースノートを表示する」か、リリースノートの画面の「今後表示しない」で変えられます
+
+<a name="ショートカットキーで操作する"></a>
+
+## ショートカットキーで操作する
+
+一時停止 / 再開と、ユーザー辞書を開く操作には、Meltype のショートカットキーがありません。どのアプリでも使えるキーを Meltype が登録すると、ゲームなどほかのアプリの同じキーが使えなくなり、押し間違えて一時停止することもあるためです。
+
+キーを割り当てたいときは、[AutoHotkey](https://www.autohotkey.com/) や PowerToys の Keyboard Manager などから、Meltype のフォルダーにある次のコマンドを実行します。
+
+| コマンド | 動き |
+| --- | --- |
+| `Meltype.exe --toggle-pause` | 一時停止と再開を切り替える |
+| `Meltype.exe --pause` | 一時停止する |
+| `Meltype.exe --resume` | 再開する |
+| `MeltypeSettings.exe --page user-dictionary` | 「Meltype」のユーザー辞書のページを開く |
+
+一時停止と再開は 1 秒ほどで反映します。Meltype が動いていなければ、次に起動したときの状態になります。
+
+AutoHotkey v2 で、<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F12</kbd> に一時停止 / 再開、<kbd>Ctrl</kbd> + <kbd>F7</kbd> にユーザー辞書を割り当てる例です。`folder` は実際のフォルダーに置き換えてください。
+
+```autohotkey
+#Requires AutoHotkey v2.0
+folder := "C:\Tools\Meltype"
+^!F12::Run('"' folder '\Meltype.exe" --toggle-pause')
+^F7::Run('"' folder '\MeltypeSettings.exe" --page user-dictionary')
+```
+
+一時停止しなくても済む場合があります。
+
+- Meltype IME からほかの IME に切り替えるときは、<kbd>Win</kbd> + <kbd>Space</kbd> を使います
+- 特定のアプリで使わないときは、設定の「動作する場面」→「アプリ別設定」でそのアプリを OFF にします
 
 <a name="おかしな動きがあったら"></a>
 

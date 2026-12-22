@@ -60,6 +60,17 @@ public sealed class SettingsFile(string path, Action<Settings>? loaded = null, T
         }
     }
 
+    /// <summary>
+    /// 1 項目を変えて終わるコマンド (Meltype.exe --pause など) 用: config.json を読んで change で変えて保存する。読めない・保存できないなら例外を投げる。
+    /// instance の <see cref="Edit"/> は、最初に読めなければ既定値を保存して利用者の設定を消す。
+    /// </summary>
+    public static void EditOnce(string path, Action<Settings> change)
+    {
+        var settings = Settings.LoadOrThrow(path);
+        change(settings);
+        settings.Save(path);
+    }
+
     private Settings Read(bool force = false)
     {
         if (_settings is not null && !force && _time.GetElapsedTime(_checkedAt) < CheckInterval) return _settings;

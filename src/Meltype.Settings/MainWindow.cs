@@ -78,7 +78,10 @@ internal sealed class MainWindow : Window
             .Concat(others)
             .OrderBy(p => PageIndex(p.Title))];
         _navigation.ItemsSource = _pages.Select((p, index) => NavigationItem(p.Title, index)).ToList();
-        _view = new View.Browsing(_pages[0]);
+        // --page <ページ>: ページを開く。ページ名は利用者がスクリプトに書くので、画面の見出し (Title) を変えても変えない
+        _view = new View.Browsing(args is ["--page", "user-dictionary"] ? _pages.Single(p => p.Title == UserDictionaryPage.Title) : _pages[0]);
+        if (args is ["--page", ..] and not [_, "user-dictionary"])
+            Opened += async (_, _) => await Dialogs.Inform(this, "ページを開けませんでした", $"--page に指定できるのは user-dictionary です。\n\n指定: {string.Join(" ", args)}");
         Show(keepOffset: false);
         // --release-notes: 更新したあとの初めての起動で、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) がリリースノートを出させる
         if (args is ["--release-notes"]) Opened += async (_, _) => await ReleaseNotesWindow.Show(this, _store, updated: true);
