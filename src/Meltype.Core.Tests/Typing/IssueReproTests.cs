@@ -642,16 +642,24 @@ public static class IssueReproTests
     [Fact]
     public static void Issue2689_ControlKanaAfterResizePreservesOtherClauses()
     {
-        var k = new Keyboard();
-        k.Type("m3e4wotukau ");
-        k.Press(VirtualKeys.Right);
-        ShiftArrow(k, VirtualKeys.Left);
-        foreach (var (key, expected) in new[] { ('I', "3エ4ヲツカ"), ('U', "3え4をつか") })
+        // 区切りを変えた後は、F6・F7 と、同じ働きの Ctrl+U・Ctrl+I のどちらも選んだ文節だけに効く (設定「変換中の F6〜F10 は選んだ文節だけに効かせる」が OFF でも)
+        foreach (var control in new[] { true, false })
         {
-            k.Key(VirtualKeys.LControl);
-            k.Press(key);
-            k.Key(VirtualKeys.LControl, up: true);
-            Assert.Equal($"m|{expected}|う", string.Join("|", k.Host.View!.Clauses!), "選択中の文節だけを変える");
+            var k = new Keyboard();
+            k.Type("m3e4wotukau ");
+            k.Press(VirtualKeys.Right);
+            ShiftArrow(k, VirtualKeys.Left);
+            foreach (var (key, function, expected) in new[] { ('I', VirtualKeys.F7, "3エ4ヲツカ"), ('U', VirtualKeys.F6, "3え4をつか") })
+            {
+                if (control)
+                {
+                    k.Key(VirtualKeys.LControl);
+                    k.Press(key);
+                    k.Key(VirtualKeys.LControl, up: true);
+                }
+                else k.Press(function);
+                Assert.Equal($"m|{expected}|う", string.Join("|", k.Host.View!.Clauses!), control ? $"Ctrl+{key}" : $"F{function - 0x6F}");
+            }
         }
     }
 

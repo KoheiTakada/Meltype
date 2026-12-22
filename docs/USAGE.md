@@ -32,6 +32,8 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 
 ローマ字入力では、<kbd>Esc</kbd> でひらがなかローマ字に戻したあと、<kbd>←</kbd> <kbd>→</kbd> <kbd>Home</kbd> <kbd>End</kbd> でひらがなの読みの中を移動して打ち直せます。<kbd>BackSpace</kbd> はカーソルの前、<kbd>Delete</kbd> は後ろを消します。途中で <kbd>Space</kbd> を押すと、読み全体を変換します。
 
+変換中の <kbd>F6</kbd>〜<kbd>F10</kbd> は入力全体の形を変えます。文節の区切りを変えた後は、選んだ文節だけに効きます。同じ働きの <kbd>Ctrl</kbd> のキー (<kbd>Ctrl</kbd> + <kbd>U</kbd> / <kbd>I</kbd> / <kbd>O</kbd> / <kbd>P</kbd> など) も同じです。区切りを変える前から選んだ文節だけに効かせるには、設定「変換中の F6〜F10 は選んだ文節だけに効かせる」を ON にします。
+
 設定「変換中の矢印キーを ATOK と同じにする」を ON にすると、<kbd>←</kbd> <kbd>→</kbd> で区切りを変え、<kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> で文節を選び、<kbd>↓</kbd> で選んだ文節までを確定します。
 
 ローマ字の綴りは Microsoft IME と同じです。
@@ -246,8 +248,6 @@ macOS と Linux では、登録した CapsLock で切り替えると CapsLock �
 <a name="ほかの-ime-から移るとき"></a>
 
 ## ほかの IME から移るとき
-
-文節の区切りを変えた後は、標準の <kbd>Ctrl</kbd> + <kbd>U</kbd>（ひらがな）と <kbd>Ctrl</kbd> + <kbd>I</kbd>（カタカナ）が選んだ文節だけに効きます。
 
 全角ピリオド（．）は、半角の `z` に続けて `>`（Shift + ピリオド）を打つと入力できます。`z.` は三点リーダー（…）です。
 

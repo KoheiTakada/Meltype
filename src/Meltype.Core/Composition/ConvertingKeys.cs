@@ -53,8 +53,8 @@ internal static class ConvertingKeys
                 CompositionCommit.ThroughSelectedClause(state, scene, env);
                 return true;
             },
-            ClauseForm = form => conversion.Clauses.Count > 1 && FunctionKey(state, scene, form.Mode),
-            ClauseHalfWidth = _ => conversion.Clauses.Count > 1 &&
+            ClauseForm = form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) && FunctionKey(state, scene, form.Mode),
+            ClauseHalfWidth = form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) &&
                 FunctionKey(state, scene, FormKeys.HalfWidthMode(conversion.SelectedClause.Text)),
             BackToTyping = _ =>
             {
