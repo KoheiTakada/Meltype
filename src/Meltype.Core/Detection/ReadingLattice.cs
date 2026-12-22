@@ -71,6 +71,9 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     private const double UnknownLetterCost = 1.5;
     // 入力の最後の、知っている英単語の頭 (insta)。英単語 + 日本語 1 音 (ins + た) より軽く、日本語の語より重い
     private const double EnglishPrefixCost = 2.5;
+    // 入力途中の子音より前がローマ字として読める綴り (meetin・dissat) を、英単語の頭として見る長さの下限。
+    // 5 文字以下は日本語を打っている途中 (mala は まぁ、mits は みつ、tabes は たべす) とよく重なる
+    private const int MinReadableEnglishPrefix = 6;
     // ローマ字として読める知らない語 + . + ドメイン・拡張子 (hoge.io・llama.cpp) をまとめた区間は、知っている英単語の重み + 最後の . より前の英字 1 文字ごとにこの重み
     // (前が長いほど、句点の後ろの日本語 junbigadekita.|deha と読む方が自然になる)。
     // . でつないだ名前 (tokyo.guide.jp) の途中の語にも掛ける。最初の . の前だけに掛けると、句点で区切った文 (majinyuuryoku.oyayubisifuto.kanany) を
@@ -947,12 +950,16 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             // かな入力では足さない。キーの英字の並びが RARE の綴りに一致しても、その語を打ったとは限らない (英単語の頭・知らない英字の辺と同じ)
             edges.Add((new LatticeEdge(start, end, true, "", false, false), RareEnglishCost));
         else if (!kanaInput && end == text.Length && span.Length >= 4 && IsAllAsciiLower(span) &&
-                 unknown[Math.Max(start, Math.Min(end, prepared.Raw.Length))] > unknown[start] && Words.IsEnglishPrefix(span))
-            // 入力の最後の、英単語の頭 (insta|ll)。入力途中の子音より前に、ローマ字で読めない英字があるときだけ (mala は まぁ、mits は みつ の途中)
+                 (unknown[Math.Max(start, Math.Min(end, prepared.Raw.Length))] > unknown[start] || span.Length >= MinReadableEnglishPrefix && !IsRareWord(span)) &&
+                 Words.IsEnglishPrefix(span))
+            // 入力の最後の、英単語の頭 (insta|ll・meetin|g)
             edges.Add((new LatticeEdge(start, end, true, "", false, false), EnglishPrefixCost));
         else if (!kanaInput && unknown[end] > unknown[start])
             edges.Add(UnknownWordEdge(start, end, span, lower));
     }
+
+    // 4 文字以下の珍しい読み (appare = あっぱれ) は、ShortRareWordCost が EnglishPrefixCost より重く、打ち終わっても英単語の頭 (appare|l) に負ける
+    private bool IsRareWord(ReadOnlySpan<char> lower) => JapaneseLexicon.IsRareWord(Words.Romaji.ConvertLenient(lower.ToString(), final: true));
 
     private void AddKnownWord(List<(LatticeEdge, double)> edges, LanguageMemory? learning, ReadOnlySpan<char> span, ReadOnlySpan<char> lower, int start, int end, bool kanaInput)
     {

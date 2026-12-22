@@ -85,6 +85,20 @@ function readsAsRomaji(word: string): boolean {
   return reached[word.length]!;
 }
 
+const japaneseWords = new Set(
+  fs
+    .readFileSync(
+      path.join(
+        import.meta.dirname,
+        "../dictionaries/special/romanized-japanese.txt",
+      ),
+      "utf8",
+    )
+    .split("\n")
+    .filter((line) => !line.startsWith("#"))
+    .flatMap((line) => line.trim().split(/\s+/)),
+);
+
 const words = new Set([10, 20, 35].flatMap(read));
 // よく使う語の、前か後ろを欠いた綴り
 const parts = new Set(
@@ -97,7 +111,14 @@ const parts = new Set(
 for (const word of [40, 50, 55, 60, 70, 80].flatMap(read)) {
   // 短い語 (6 文字まで) は日本語の綴りの一部と重なりやすい。よく使う語の前後を欠いた綴り (function の unction) は、
   // よく使う語を打ったときに区切りを誤らせる (かな入力の f は は なので は + unction に割れた)
-  if (word.length >= 7 && !readsAsRomaji(word) && !parts.has(word))
+  // 日本語の語の複数形 (tatamis) は、-s がローマ字として読めないだけで、頭は日本語を打っている途中 (tatami) と同じ綴りになる。
+  // 複数形そのものは、Core が romanized-japanese.txt の語 + s として英語にする
+  if (
+    word.length >= 7 &&
+    !readsAsRomaji(word) &&
+    !parts.has(word) &&
+    !japaneseWords.has(word.replace(/s$/, ""))
+  )
     words.add(word);
 }
 
