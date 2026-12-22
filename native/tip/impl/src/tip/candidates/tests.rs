@@ -7,7 +7,7 @@ use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::UI::TextServices::CLSID_TF_ThreadMgr;
-use windows::Win32::UI::WindowsAndMessaging::SendMessageW;
+use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow, SendMessageW};
 
 use super::*;
 
@@ -32,8 +32,9 @@ fn fixture() -> Fixture {
 
 impl Fixture {
     /// 作業領域の右下の角に出す (下にも右にも入らない)
-    fn anchor(&self) -> Rect {
-        Rect { left: self.area.right - 20, top: self.area.bottom - 40, right: self.area.right - 10, bottom: self.area.bottom - 20 }
+    fn place(&self, window: Option<HWND>) -> Place {
+        let anchor = Rect { left: self.area.right - 20, top: self.area.bottom - 40, right: self.area.right - 10, bottom: self.area.bottom - 20 };
+        Place { anchor, window }
     }
 
     /// 一覧の窓 (テストは並べて流れ、ほかのテストのスレッドも同じクラスの窓を作っては消すので、クラスでは探さない)
@@ -78,7 +79,7 @@ fn view(selected: usize) -> CandidateView {
 fn huge_text_stays_inside_the_work_area() {
     let f = fixture();
     for selected in 0..11 {
-        f.list.show(view(selected), f.anchor());
+        f.list.show(view(selected), f.place(None));
         let mut rect = RECT::default();
         let _ = unsafe { GetWindowRect(f.window(), &mut rect) };
         assert!(
@@ -87,4 +88,36 @@ fn huge_text_stays_inside_the_work_area() {
         );
         assert!(f.clickable().contains(&selected), "{selected} 番目を選んだ一覧で、選んでいる候補を押せない");
     }
+}
+
+/// 入力欄の代わりの窓
+fn input_window() -> HWND {
+    unsafe { CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), w!(""), WS_POPUP, 0, 0, 1, 1, None, None, None, None) }.unwrap()
+}
+
+fn owner_of(window: HWND) -> HWND {
+    unsafe { GetWindow(window, GW_OWNER) }.expect("所有者がありません")
+}
+
+/// 一覧と意味は、入力欄の窓が所有する。別の入力欄に移っても、前の入力欄の窓が破棄されても、今の入力欄に出る (#3240)
+#[test]
+fn windows_are_owned_by_the_current_input_window() {
+    let f = fixture();
+    let view = CandidateView { meaning: Wide::from("意味"), ..view(0) };
+    let show = |input: HWND| {
+        f.list.show(view.clone(), f.place(Some(input)));
+        f.list.0.show_meaning();
+        let meaning = f.list.0.state.borrow().meaning.as_ref().map(|w| w.hwnd).expect("意味の窓がありません");
+        for window in [f.window(), meaning] {
+            assert_eq!(owner_of(window), input);
+            assert!(unsafe { IsWindowVisible(window) }.as_bool());
+        }
+    };
+    let (first, second, third) = (input_window(), input_window(), input_window());
+    show(first);
+    show(second);
+    unsafe { DestroyWindow(second) }.unwrap();
+    show(third);
+    f.list.hide();
+    show(third);
 }

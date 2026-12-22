@@ -107,7 +107,7 @@ stub が impl をロードし、Meltype の更新後は、アプリを再起動�
 | ITfCompositionSink | アプリの側が変換中の文字を確定したとき (打っている途中で、キャレットがその後ろのままなら、次のキーで変換中に戻して続ける。空のノートに最初の文字を入れたときに、アプリが入力欄を作り直して確定することがあるため) |
 | ITfDisplayAttributeProvider | 下線の種類 (打っている途中は点線、変換した文節は細線、選んでいる文節は太線) |
 | ITfCompartmentEventSink | 日本語 ⇔ 英数 (IME の ON/OFF)。半角/全角 と、タスクバーの「あ / A」のボタン (ITfLangBarItemButton) のクリックで切り替える。右クリックでは切り替えず、`{"openSettings":true}` で Meltype.exe に「Meltype」を開かせる |
-| ITfCandidateListUIElement | 候補の一覧を UI Element として `ITfUIElementMgr` に知らせる (`impl/src/tip/candidates/`)。アプリが自分で描くと答えたら (`BeginUIElement` の show が FALSE) 窓は出さない |
+| ITfCandidateListUIElement | 候補の一覧を UI Element として `ITfUIElementMgr` に知らせる (`impl/src/tip/candidates/`)。アプリが自分で描くと答えたら (`BeginUIElement` の show が FALSE) 窓は出さない。窓は入力欄の窓 (`ITfContextView::GetWnd`、取れなければ `GetFocus`) が所有する。所有者が無いと、上の層に出る Windows の検索・スタートメニューの裏に隠れる |
 
 ゲームなど、候補を自分で描くアプリ (UILess) は、スレッドを `TF_TMAE_UIELEMENTENABLEDONLY` で始め、`GUID_TFCAT_TIPCAP_UIELEMENTENABLED` に登録した IME だけを有効にする。
 登録していないと、そのアプリでは IME が動かず、打ったキーがそのまま入る。そのため、このカテゴリに登録し、候補の一覧は必ず `ITfUIElementMgr` を通して出す。

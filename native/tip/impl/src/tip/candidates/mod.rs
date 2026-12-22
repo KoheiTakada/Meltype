@@ -50,10 +50,10 @@ use windows::Win32::UI::TextServices::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetClientRect, GetWindowLongPtrW,
-    GetWindowRect, HWND_TOPMOST, IDC_ARROW, IsWindowVisible, KillTimer, LoadCursorW, MA_NOACTIVATE, RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE,
-    SWP_NOACTIVATE, SWP_SHOWWINDOW, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_DPICHANGED, WM_ERASEBKGND, WM_LBUTTONUP,
-    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_TIMER, WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_POPUP,
+    GetWindowRect, HWND_TOPMOST, IDC_ARROW, IsWindow, IsWindowVisible, KillTimer, LoadCursorW, MA_NOACTIVATE, RegisterClassExW, SW_HIDE,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_DPICHANGED, WM_ERASEBKGND,
+    WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_TIMER, WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{BOOL, BSTR, GUID, Interface, PCWSTR, Result, implement, w};
 use windows_numerics::Vector2;
@@ -139,10 +139,20 @@ struct Palette {
     border: COLORREF,
 }
 
+/// 一覧を出す入力欄
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    /// 選んでいる文節の画面上の四角形
+    pub anchor: Rect,
+    /// 入力欄の窓。一覧と意味の窓の所有者にする。
+    /// Windows の検索・スタートメニューはふつうのアプリより上の層 (z-order band) に出るので、所有者が無いと WS_EX_TOPMOST でも裏に隠れる (#3240)
+    pub window: Option<HWND>,
+}
+
 /// 出している一覧の配置。view から決まる
 struct Layout {
     view: CandidateView,
-    anchor: Rect,
+    place: Place,
     /// 画面の高さに収まる行数。文字を大きくすると、9 行が画面より高くなることがある
     visible_rows: usize,
     hover: Option<usize>,
@@ -188,6 +198,15 @@ struct State {
     meaning_key: Option<(usize, Wide)>,
 }
 
+impl State {
+    fn pane(&mut self, pane: Pane) -> &mut Option<Window> {
+        match pane {
+            Pane::List => &mut self.list,
+            Pane::Meaning => &mut self.meaning,
+        }
+    }
+}
+
 /// 一覧の窓と、意味の窓
 #[derive(Clone, Copy)]
 enum Pane {
@@ -198,6 +217,8 @@ enum Pane {
 
 struct Window {
     hwnd: HWND,
+    /// 作ったときに渡した所有者
+    owner: Option<HWND>,
     target: Option<ID2D1HwndRenderTarget>,
 }
 
@@ -223,9 +244,9 @@ impl CandidateWindow {
         self.0.hide_windows();
     }
 
-    /// anchor は選んでいる文節の画面上の四角形。その左下に出す (画面からはみ出すなら上)。
+    /// 選んでいる文節 (place.anchor) の左下に出す (画面からはみ出すなら上)。
     /// アプリが候補を自分で描くなら (BeginUIElement の show が FALSE)、窓は出さずに UI Element の更新だけを知らせる
-    pub fn show(&self, view: CandidateView, anchor: Rect) {
+    pub fn show(&self, view: CandidateView, place: Place) {
         let (element, began) = {
             let state = self.0.state.borrow();
             (state.element.clone(), state.element_id.is_some())
@@ -234,7 +255,7 @@ impl CandidateWindow {
             (Some(elements), Some(element)) if !began => {
                 // BeginUIElement の中でアプリが候補を読むので、先に入れておく (窓は置き直す)
                 self.0.hide_windows();
-                self.0.set_view(view.clone(), anchor);
+                self.0.set_view(view.clone(), place);
                 let mut show = BOOL(1);
                 let mut id = 0u32;
                 if unsafe { elements.BeginUIElement(&element, &mut show, &mut id) }.is_ok() {
@@ -246,21 +267,21 @@ impl CandidateWindow {
                     }
                 }
                 if self.0.state.borrow().drawer == Drawer::Meltype {
-                    self.0.render(view, anchor);
+                    self.0.render(view, place);
                 }
             }
             (Some(elements), Some(_)) => {
                 if self.0.state.borrow().drawer == Drawer::Meltype {
-                    self.0.render(view, anchor);
+                    self.0.render(view, place);
                 } else {
-                    self.0.set_view(view, anchor);
+                    self.0.set_view(view, place);
                 }
                 let id = self.0.state.borrow().element_id;
                 if let Some(id) = id {
                     let _ = unsafe { elements.UpdateUIElement(id) };
                 }
             }
-            _ => self.0.render(view, anchor),
+            _ => self.0.render(view, place),
         }
     }
 }

@@ -6,15 +6,15 @@
 use super::*;
 
 impl Shared {
-    pub(super) fn set_view(&self, view: CandidateView, anchor: Rect) {
+    pub(super) fn set_view(&self, view: CandidateView, place: Place) {
         let mut state = self.state.borrow_mut();
         match &mut state.layout {
             Some(layout) => {
                 layout.view = view;
-                layout.anchor = anchor;
+                layout.place = place;
             }
             None => {
-                state.layout = Some(Layout { view, anchor, visible_rows: PAGE, hover: None, scale: 1.0, width: MIN_WIDTH });
+                state.layout = Some(Layout { view, place, visible_rows: PAGE, hover: None, scale: 1.0, width: MIN_WIDTH });
             }
         }
     }
@@ -39,7 +39,29 @@ impl Shared {
         }
     }
 
-    fn create_window(self: &Rc<Self>, class: PCWSTR) -> Option<HWND> {
+    /// owner が所有する窓。所有者は後から安全に変えられないので、別の入力欄に移ったら作り直す。
+    /// 所有者が破棄されると Windows がこの窓も破棄するので、そのときも作り直す
+    fn window(self: &Rc<Self>, pane: Pane, owner: Option<HWND>) -> Option<HWND> {
+        let existing = self.state.borrow_mut().pane(pane).take();
+        let window = match existing {
+            Some(window) if window.owner == owner && unsafe { IsWindow(Some(window.hwnd)) }.as_bool() => window,
+            stale => {
+                if let Some(stale) = stale {
+                    let _ = unsafe { DestroyWindow(stale.hwnd) };
+                }
+                let class = match pane {
+                    Pane::List => CLASS,
+                    Pane::Meaning => MEANING_CLASS,
+                };
+                Window { hwnd: self.create_window(class, owner)?, owner, target: None }
+            }
+        };
+        let hwnd = window.hwnd;
+        *self.state.borrow_mut().pane(pane) = Some(window);
+        Some(hwnd)
+    }
+
+    fn create_window(self: &Rc<Self>, class: PCWSTR, owner_window: Option<HWND>) -> Option<HWND> {
         if factories().is_none() || !register_classes() {
             return None;
         }
@@ -54,7 +76,7 @@ impl Shared {
                 0,
                 1,
                 1,
-                None,
+                owner_window,
                 None,
                 Some(instance()),
                 Some(owner.cast()),
@@ -74,16 +96,9 @@ impl Shared {
     }
 
     /// 窓に出す (大きさと位置を決め直す)
-    pub(super) fn render(self: &Rc<Self>, view: CandidateView, anchor: Rect) {
-        let existing = self.state.borrow().list.as_ref().map(|w| w.hwnd);
-        let hwnd = match existing {
-            Some(hwnd) => hwnd,
-            None => {
-                let Some(hwnd) = self.create_window(CLASS) else { return };
-                self.state.borrow_mut().list = Some(Window { hwnd, target: None });
-                hwnd
-            }
-        };
+    pub(super) fn render(self: &Rc<Self>, view: CandidateView, place: Place) {
+        let Some(hwnd) = self.window(Pane::List, place.window) else { return };
+        let anchor = place.anchor;
         let scale = match unsafe { GetDpiForWindow(hwnd) } {
             0 => 1.0,
             dpi => dpi as f32 / 96.0,
@@ -94,7 +109,7 @@ impl Shared {
             state.layout.as_ref().is_some_and(|l| {
                 // DPI が変わったときも、描画 (render target) と当たり判定の scale がずれないように置き直す
                 visible
-                    && l.anchor == anchor
+                    && l.place == place
                     && l.scale == scale
                     && l.view.candidates == view.candidates
                     && l.view.suggestion == view.suggestion
@@ -106,7 +121,7 @@ impl Shared {
             })
         };
         let empty_list = view.candidates.is_empty();
-        self.set_view(view, anchor);
+        self.set_view(view, place);
         if !same_place {
             {
                 let mut state = self.state.borrow_mut();
@@ -189,25 +204,18 @@ impl Shared {
     }
 
     pub(super) fn show_meaning(self: &Rc<Self>) {
-        let (list, ready) = {
+        let (list, place) = {
             let state = self.state.borrow();
-            let ready = state.layout.as_ref().is_some_and(|l| !l.view.meaning.is_empty());
-            (state.list.as_ref().map(|w| w.hwnd), ready)
+            let place = state.layout.as_ref().filter(|l| !l.view.meaning.is_empty()).map(|l| l.place);
+            (state.list.as_ref().map(|w| w.hwnd), place)
         };
         let Some(list) = list else { return };
         let _ = unsafe { KillTimer(Some(list), MEANING_TIMER) };
-        if !ready || !unsafe { IsWindowVisible(list) }.as_bool() {
+        let Some(place) = place else { return };
+        if !unsafe { IsWindowVisible(list) }.as_bool() {
             return;
         }
-        let existing = self.state.borrow().meaning.as_ref().map(|w| w.hwnd);
-        let meaning = match existing {
-            Some(hwnd) => hwnd,
-            None => {
-                let Some(hwnd) = self.create_window(MEANING_CLASS) else { return };
-                self.state.borrow_mut().meaning = Some(Window { hwnd, target: None });
-                hwnd
-            }
-        };
+        let Some(meaning) = self.window(Pane::Meaning, place.window) else { return };
         self.place_meaning();
         unsafe {
             let _ = ShowWindow(meaning, SW_SHOWNOACTIVATE);
@@ -250,10 +258,10 @@ impl Shared {
         }
         let current = {
             let state = self.state.borrow();
-            state.element_id.and(state.layout.as_ref().map(|l| (l.view.clone(), l.anchor)))
+            state.element_id.and(state.layout.as_ref().map(|l| (l.view.clone(), l.place)))
         };
-        if let Some((view, anchor)) = current {
-            self.render(view, anchor);
+        if let Some((view, place)) = current {
+            self.render(view, place);
         }
     }
 
