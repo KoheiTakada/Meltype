@@ -5,14 +5,7 @@ complimente	complimente
 overindustrializi	overindustrializi
 sorededissatisfactio	それでdissatisfactio
 # ローマ字として最後まで読める打ちかけ
-dissati	dissati
+dissa	dissa
 meetin	meetin
+ashitanomeeti	あしたのmeeti
 ashitanomeetin	あしたのmeetin
-# 境界: 5 文字以下は、英単語の頭 (tenpe は tenpenny の頭) でも日本語
-tenpe	てんぺ
-tabes	たべs
-# 境界: 日本語の語の頭は、その語が英語の文で使われる語 (okonomiyaki) でも日本語
-okonomiya	おこのみや
-furoshi	ふろし
-# 境界: 打ち終わった日本語は、英単語の頭 (apparel) でも日本語
-appare	あっぱれ

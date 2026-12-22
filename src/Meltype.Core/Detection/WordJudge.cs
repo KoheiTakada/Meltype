@@ -210,10 +210,10 @@ internal sealed class WordJudge
     internal bool IsDictionaryWord(ReadOnlySpan<char> lower) => _english.Words.ContainsWord(lower);
 
     /// <summary>
-    /// 同梱の英単語の辞書・固有名詞・よく使う英単語の一覧の語の頭か (打ちかけの英単語)。romanized-japanese.txt の語 (okonomiyaki) の頭は除く。
+    /// 同梱の英単語の辞書・固有名詞・よく使う英単語の一覧の語の頭か (打ちかけの英単語)。
     /// 一覧を <see cref="IsLatticeEnglishWord"/> と揃える: 打ち終わると英語になる語 (dissatisfaction) の途中 (dissatisfactio) を、かなと英字に割らない (#1482)。
     /// </summary>
-    internal bool IsEnglishPrefix(ReadOnlySpan<char> lower) => _english.IsUnfinishedWord(lower) || BuiltInWordChecker.Shared.HasPrefix(lower);
+    internal bool IsEnglishPrefix(ReadOnlySpan<char> lower) => _english.IsPrefix(lower) || BuiltInWordChecker.Shared.HasPrefix(lower);
 
     /// <summary>english-even-if-romaji.txt (ローマ字として読めても英単語として読むことが多い語) の語か。</summary>
     internal static bool IsReadableEnglish(ReadOnlySpan<char> lower) => ReadableEnglish.Value.Contains(lower);

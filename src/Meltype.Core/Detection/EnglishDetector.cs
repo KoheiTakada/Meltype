@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Libraries.Lexicon;
-
 namespace Meltype.Detection;
 
 /// <summary>
@@ -14,17 +12,7 @@ internal sealed class EnglishDetector
 {
     internal WordList Words { get; }
 
-    // romanized-japanese.txt の語 (okonomiyaki) を除いた語。打ちかけは日本語を打っている途中 (おこのみや) と区別できない
-    private readonly PackedWordSet _completions;
-
-    public EnglishDetector(IEnumerable<string> words)
-    {
-        Words = new(words);
-        _completions = PackedWordSet.FromWords(Words.Words.Where(w => !WordJudge.IsJapaneseOriginWord(w)));
-    }
-
-    /// <summary>打ちかけの英単語か (日本語由来の語の頭は数えない)。</summary>
-    internal bool IsUnfinishedWord(ReadOnlySpan<char> lower) => _completions.HasPrefix(lower);
+    public EnglishDetector(IEnumerable<string> words) => Words = new(words);
 
     public bool IsPrefix(ReadOnlySpan<char> letters) => letters.Length >= 2 && Words.HasPrefix(letters);
 

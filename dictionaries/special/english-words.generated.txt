@@ -3380,6 +3380,7 @@ aigrette
 aigrettes
 aiguilles
 aiguillettes
+aikidos
 ail
 ailanthic
 ailanthus
@@ -13118,6 +13119,7 @@ bantlings
 banxring
 banxrings
 banyans
+banzais
 baobabs
 baphometic
 baptisia
@@ -18924,6 +18926,7 @@ bonnocks
 bonnyclabber
 bonnyclabbers
 bonobos
+bonsais
 bonsellas
 bonsoir
 bonspell
@@ -71891,6 +71894,7 @@ ghettoized
 ghettoizes
 ghettoizing
 ghettos
+ghiblis
 ghilgai
 ghilgais
 ghillie
@@ -80208,6 +80212,7 @@ hipsterism
 hipsterisms
 hipsters
 hirable
+hiraganas
 hircine
 hircocervus
 hircocervuses
@@ -81173,6 +81178,7 @@ homuncules
 homunculus
 honchoed
 honchoing
+honchos
 hondled
 hondles
 hondling
@@ -84436,6 +84442,7 @@ iguanid
 iguanids
 iguanodons
 ijtihad
+ikebanas
 ileitides
 ileitis
 ileostomies
@@ -93654,6 +93661,7 @@ juiciness
 juicinesses
 juicing
 juicy
+jujitsus
 jujubes
 jujuism
 jujuisms
@@ -93892,6 +93900,7 @@ kabeljouws
 kabikis
 kabinett
 kabinetts
+kabukis
 kacchas
 kachahri
 kachahris
@@ -94001,6 +94010,7 @@ kameraded
 kamerading
 kamerads
 kamichis
+kamikazes
 kamilas
 kamises
 kampong
@@ -94048,11 +94058,13 @@ karaits
 karakas
 karakul
 karakuls
+karaokes
 karat
 karate
 karateist
 karateists
 karatekas
+karates
 karats
 karites
 karmadharaya
@@ -94114,6 +94126,7 @@ katabolism
 katabothron
 katabothrons
 katadromous
+katakanas
 katanas
 katathermometer
 katathermometers
@@ -119589,6 +119602,7 @@ orifices
 orificial
 oriflamme
 oriflammes
+origamis
 origanes
 origans
 origanum
@@ -153990,6 +154004,7 @@ rollway
 rollways
 romaikas
 romaines
+romajis
 roman
 romance
 romanced
@@ -156038,6 +156053,7 @@ samsaric
 samshoo
 samshoos
 samshus
+samurais
 sanatorium
 sanatoriums
 sanatory
@@ -156583,6 +156599,7 @@ sashayed
 sashaying
 sashays
 sashes
+sashimis
 sashing
 sashless
 sasines
@@ -160286,6 +160303,7 @@ sensations
 sense
 sensed
 senseful
+senseis
 senseless
 senselessly
 senselessness
@@ -161987,6 +162005,7 @@ shifty
 shigellas
 shigelloses
 shigellosis
+shiitakes
 shikarees
 shikaris
 shikarred
@@ -162332,6 +162351,7 @@ shoggling
 shoggly
 shogunal
 shogunates
+shoguns
 sholoms
 shone
 shoneens
@@ -179564,6 +179584,8 @@ talwegs
 tamability
 tamable
 tamableness
+tamagotchi
+tamagotchis
 tamales
 tamanduas
 tamandus
@@ -179793,6 +179815,7 @@ tantrism
 tantrisms
 tantrum
 tantrums
+tanukis
 tanyard
 tanyards
 tanzanites
@@ -180115,6 +180138,7 @@ tastinesses
 tasting
 tastings
 tasty
+tatamis
 tathing
 tatlers
 tatouay
@@ -181145,6 +181169,8 @@ temptings
 temptress
 temptresses
 tempts
+tempura
+tempuras
 temsing
 temulency
 temulent
@@ -181512,6 +181538,7 @@ tergiversations
 tergiversator
 tergiversators
 tergiversatory
+teriyakis
 term
 termagancies
 termagancy
@@ -188486,6 +188513,7 @@ tsooris
 tsorriss
 tsotsis
 tsunamic
+tsunamis
 tsutsugamushis
 tuataras
 tuateras
@@ -201197,6 +201225,7 @@ warworks
 warworn
 wary
 was
+wasabis
 wasegooses
 wash
 washabilities
