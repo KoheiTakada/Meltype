@@ -479,6 +479,8 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
         try
         {
             if (!process.HasExited) process.Kill();
+            // Kill は終わるのを待たない。待たないと、次の Connect が終わりかけの mozc_server につなぎ、続く命令が時間切れになる (#3281)
+            process.WaitForExit(StartTimeoutMs);
         }
         catch (InvalidOperationException)
         {
