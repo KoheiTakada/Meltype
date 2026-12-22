@@ -411,6 +411,32 @@ public static class ClauseCandidatesTests
         Assert.Equal("...", literal.Host.Document);
     }
     [Fact]
+    public static void ArrowReading_IsOneClauseWithArrowCandidate()
+    {
+        // #3064: -> (読みは ー>) が ー と ＞ の 2 つの文節に分かれ、→ が候補に出なかった。日本語の文の後ろでも、かなに続けて打っても 1 つの文節にする
+        foreach (var (before, typed) in new[] { ("テスト", "->"), ("", "kore->"), ("これ", "->sore") })
+        {
+            var k = new Keyboard();
+            k.Host.Document = before;
+            k.Type(typed);
+            k.Press(VirtualKeys.Space);
+            var view = k.Host.View!;
+            var clauses = view.Clauses ?? [view.Text];
+            Assert.True(clauses.Contains("ー＞"), typed + ": " + string.Join("|", clauses));
+        }
+        var arrow = new Keyboard();
+        arrow.Host.Document = "テスト";
+        arrow.Type("->");
+        arrow.Press(VirtualKeys.Space);
+        Assert.True(arrow.Host.View!.Candidates.Contains("→"), string.Join(",", arrow.Host.View.Candidates));
+
+        // 確定した文字は、打っている間の表示 (ー＞) のまま
+        var entered = new Keyboard();
+        entered.Host.Document = "テスト";
+        entered.Type("->\n");
+        Assert.Equal("テストー＞", entered.Host.Document);
+    }
+    [Fact]
     public static void ReportedWords_AreCandidates()
     {
         var candidates = CandidateDictionary.Load(null);
@@ -420,7 +446,7 @@ public static class ClauseCandidatesTests
         // 報告 (#968): かんそうりつ の候補に 乾燥率
         Assert.True(CandidateDictionary.Load(null).Lookup("かんそうりつ").Contains("乾燥率"), "かんそうりつ → 乾燥率");
         Assert.True(CandidateDictionary.Load(null).Lookup("ぶるあか").Contains("ブルーアーカイブ"), "ぶるあか → ブルーアーカイブ (#1106)");
-        Assert.True(CandidateDictionary.Load(null).Lookup("ー＞").Contains("→"), "ー＞ → → (#1135)");
+        Assert.True(CandidateDictionary.Load(null).Lookup("ー>").Contains("→"), "ー> → → (#1135)");
         Assert.True(CandidateDictionary.Load(null).Lookup("みかんせい").Contains("蜜柑星"), "みかんせい → 蜜柑星 (#1155)");
         Assert.True(CandidateDictionary.Load(null).Lookup("ぶいすぽ").Contains("ぶいすぽっ！"), "ぶいすぽ → ぶいすぽっ！ (#1286)");
         foreach (var (reading, word) in new[]
