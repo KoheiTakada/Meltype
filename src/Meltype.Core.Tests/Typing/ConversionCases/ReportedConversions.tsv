@@ -24,7 +24,6 @@ funyaosu	ふにゃオス
 すきじかたり	隙自語
 すきじがた	隙自語
 karenda-	カレンダー
-pure	pure
 ninatta	になった
 printenv	printenv
 mainnipushsuru	mainにpushする
@@ -55,7 +54,6 @@ kedomala	けどまぁ
 enumerate	enumerate
 holoX	holoX
 tmux	tmux
-oemnopasokonn	OEMのパソコン
 githubya	GitHubや
 i18n	i18n
 yahoyaho	やほやほ
@@ -153,7 +151,6 @@ pien	ぴえん
 onnatsu	音圧
 guguru	ググる
 statsuruno	statするの
-himoduke	ひもづけ
 korosuzobot	殺すぞbot
 pixiv	pixiv
 sbisinnseiginnkou	sbi新生銀行
@@ -194,7 +191,6 @@ zenz	zenz
 z>	．
 linpeas	linpeas
 repro	repro
-yachi	やち
 diffmireba	diff見れば
 re-toga	レートが
 inugamikenoitizoku	犬神家の一族
@@ -216,43 +212,30 @@ shunpatu	瞬発
 bogowasha	母語話者
 obsidian	obsidian
 kurumadome	車止め
-maenogo	前の語
 Takahashi	Takahashi
 bukesyohatto	武家諸法度
 kitsuonn	吃音
 /repro	/repro
-ciochiteru	ci落ちてる
 getu	月
-getsu	月
 mou1tu	もう1つ
 alt	alt
 hituatu	筆圧
-onvif	onvif
 USENsama	USEN様
-osgawade	os側で
 sonnnawakeneledaro	そんなわけねぇだろ
 nitasune	に足すね
 kaoganitasuika	顔が似たスイカ
 watasininitasikata	私に似た仕方
 risutonitasune	リストに足すね
-sitaiwane	したいわね
 dokkanoverdeha	どっかのverでは
-sitatokini	した時に
 kuttonnnenn	食っとんねん
 --expect	--expect
 \n	\n
-sin60	sin60
 mainkannsuu	main関数
 mainochiteru	main落ちてる
 n8nwotukau	n8nを使う
-sannzennenn	三千円
-atu	圧
-atsu	圧
 .jsonnikakikondatoki	.jsonに書き込んだとき
 beepon	beep音
-issuekakuka	issue書くか
 dounikasitaisunee	どうにかしたいすねえ
-ikukaikanaika	行くか行かないか
 fanntatowirukinnsonn	ファンタとウィルキンソン
 towirukinnsonn	とウィルキンソン
 gridiiyo	gridいいよ
@@ -265,8 +248,6 @@ uchidome	打ち止め
 konocubekudasai	このcubeください
 zenbutimenisuru	全部timeにする
 subewomotanai	術を持たない
-hogezl	ほげ→
-hogezlfuga	ほげ→ふが
 kitya	きちゃ
 kityatta	来ちゃった
 Yukishiro	Yukishiro
@@ -348,36 +329,10 @@ Fabfilternoplugin	Fabfilterのplugin
 Kiloheartsnoplugin	Kiloheartsのplugin
 Omnispherenopreset	Omnisphereのpreset
 bugw	bugw
-\n	\n
---expect	--expect
-/repro	/repro
 kaigyouha\ndesu	開業は\nです
 kaizennann	改善案
 appswo	appsを
 anb	あんb
-さくさんなとりうむ	CH₃COONa
-えんかなとりうむ	NaCl
-べんぜん	C₆H₆
-さくさんかるしうむ	(CH₃COO)₂Ca
-さんかどう	CuO
-さんかどう	Cu₂O
-さんかどう2	CuO
-どういおん	Cu⁺
-どういおん	Cu²⁺
-どういちいおん	Cu⁺
-どうにいおん	Cu²⁺
-へきさしあのてつさんいおん	[Fe(CN)₆]⁴⁻
-へきさしあのてつさんいおん	[Fe(CN)₆]³⁻
-びふぇにる	C₆H₅-C₆H₅ (MW=154.212)
-あしょうさん	HNO₂
-あしょうさんなとりうむ	NaNO₂ (FW=68.995)
-あしょうさんかりうむ	KNO₂ (FW=85.103)
-あしょうさんかるしうむ	Ca(NO₂)₂ (FW=132.088)
-あしょうさんぎん	AgNO₂ (FW=153.875)
-あしょうさんばりうむ	Ba(NO₂)₂ (FW=229.34)
-さくさんめちる	CH₃COOCH₃ (MW=74.079)
-ぎさんえちる	HCOOCH₂CH₃ (MW=74.079)
-さりちるさん2なとりうむ	C₆H₄(ONa)COONa (FW=182.086)
 unix(2026-11-27t12:23:35z)	1795782215
 unix	unix
 omakan	おま環
@@ -531,7 +486,6 @@ yaritee	やりてえ
 yabe	やべ
 yabejan	やべじゃん
 yabee	やべえ
-rigure	リグレ
 riguresita	リグレした
 えーあいぼいす	A.I.VOICE
 えーあいとーく	AITalk
@@ -715,12 +669,6 @@ goudoeki	神戸駅
 たんおめ	誕おめ
 しょた	ショタ
 あおにしき	安青錦
-おねしょた	おねショタ
-ちゅうに	厨二
-きめつ	鬼滅
-おしのこ	推しの子
-すきじご	隙自語
-すきじがたり	隙自語
 かんそうりつ	乾燥率
 ぶるあか	ブルーアーカイブ
 みかんせい	蜜柑星
@@ -779,8 +727,6 @@ proxmox	proxmox
 ShaperBox	ShaperBox
 oeksound	oeksound
 u-he	u-he
-Spectrasonics	Spectrasonics
-Kilohearts	Kilohearts
 pindome	ピン留め
 supesyarite	スペシャリテ
 zellij	zellij
