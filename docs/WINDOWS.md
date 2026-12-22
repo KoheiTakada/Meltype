@@ -226,9 +226,7 @@ Meltype キーボードで、確定した文字を 1 文字ずつ送ると取り
 
 ## ショートカットキーで操作する
 
-一時停止 / 再開と、ユーザー辞書を開く操作には、Meltype のショートカットキーがありません。どのアプリでも使えるキーを Meltype が登録すると、ゲームなどほかのアプリの同じキーが使えなくなり、押し間違えて一時停止することもあるためです。
-
-キーを割り当てたいときは、[AutoHotkey](https://www.autohotkey.com/) や PowerToys の Keyboard Manager などから、Meltype のフォルダーにある次のコマンドを実行します。
+一時停止 / 再開と、ユーザー辞書を開く操作にキーを割り当てるには、[AutoHotkey](https://www.autohotkey.com/) や PowerToys の Keyboard Manager などから、Meltype のフォルダーにある次のコマンドを実行します。
 
 | コマンド | 動き |
 | --- | --- |
@@ -247,11 +245,6 @@ folder := "C:\Tools\Meltype"
 ^!F12::Run('"' folder '\Meltype.exe" --toggle-pause')
 ^F7::Run('"' folder '\MeltypeSettings.exe" --page user-dictionary')
 ```
-
-一時停止しなくても済む場合があります。
-
-- Meltype IME からほかの IME に切り替えるときは、<kbd>Win</kbd> + <kbd>Space</kbd> を使います
-- 特定のアプリで使わないときは、設定の「動作する場面」→「アプリ別設定」でそのアプリを OFF にします
 
 <a name="おかしな動きがあったら"></a>
 
