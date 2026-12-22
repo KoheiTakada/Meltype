@@ -309,6 +309,7 @@ kbd {
 }
 
 .site-nav a:not(.btn) {
+  white-space: nowrap;
   color: var(--ink);
   text-decoration: none;
   padding: 6px 12px;
@@ -316,8 +317,10 @@ kbd {
   transition: background 0.15s, color 0.15s;
 }
 
+/* is-current はトップで見えている節 (site.js の initScrollSpy)、aria-current は今いるページ (src/site-nav.ts) */
 .site-nav a:not(.btn):hover,
-.site-nav a.is-current {
+.site-nav a.is-current,
+.site-nav a[aria-current="page"] {
   background: var(--primary-soft);
   color: var(--accent);
 }
@@ -673,39 +676,14 @@ kbd {
   white-space: pre;
 }
 
-.demo-line .seg {
+/* 入力欄に入った文字と、まだ変換ボックスにある文字 (下線)。IME の変換中の表示に合わせる */
+.demo-line .committed,
+.demo-line .composing {
   white-space: pre;
-  padding-bottom: 1px;
 }
 
-.demo-line .seg.is-ja {
-  border-bottom: 2px dotted var(--ink);
-}
-
-.demo-line .seg.is-en {
-  color: var(--accent);
-  border-bottom: 2px dotted var(--sky);
-}
-
-.demo-line .seg.is-conv {
-  border-bottom: 3px solid var(--ink);
-  background: var(--primary-soft);
-  border-radius: 4px 4px 0 0;
-}
-
-.demo-line .seg.is-conv.is-en {
-  background: transparent;
-  border-bottom: 2px solid var(--sky);
-}
-
-.demo-line .seg.is-done {
-  border-bottom-color: transparent;
-  background: transparent;
-  transition: border-color 0.3s, background 0.3s;
-}
-
-.demo-line .seg.is-done.is-en {
-  color: var(--ink);
+.demo-line .composing {
+  border-bottom: 2px solid var(--ink);
 }
 
 .caret {
@@ -1059,19 +1037,6 @@ em {
   font-family: var(--font-body);
 }
 
-.modes .tag {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 8px;
-  border: 1px solid currentColor;
-  border-radius: 6px;
-  color: var(--primary-ink);
-  font-size: 0.72rem;
-  font-weight: 700;
-  line-height: 1.7;
-  vertical-align: 0.2em;
-}
-
 .card .mode-for {
   margin-top: 12px;
   padding-top: 12px;
@@ -1156,6 +1121,11 @@ em {
 
 .panel-lead {
   margin-bottom: 20px;
+}
+
+/* OS ごとの手順の後の、使い方ガイドへの案内 */
+.install-next {
+  margin-top: 28px;
 }
 
 .steps {
@@ -1363,65 +1333,6 @@ em {
   word-break: break-all;
 }
 
-.start-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  gap: 32px;
-  align-items: start;
-}
-
-.start-modes {
-  display: grid;
-  gap: 16px;
-}
-
-.mini-card {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 16px 20px;
-}
-
-.mini-card h3 {
-  font-size: 1.08rem;
-  margin-bottom: 4px;
-}
-
-.mini-card p {
-  font-size: 0.93rem;
-  color: var(--muted);
-}
-
-.keys {
-  margin: 0;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
-.keys > div {
-  display: grid;
-  grid-template-columns: 168px minmax(0, 1fr);
-  gap: 16px;
-  align-items: center;
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--line);
-}
-
-.keys > div:last-child {
-  border-bottom: 0;
-}
-
-.keys dt {
-  margin: 0;
-}
-
-.keys dd {
-  margin: 0;
-  font-size: 0.93rem;
-}
-
 .releases,
 .release-list {
   display: grid;
@@ -1479,167 +1390,29 @@ em {
   white-space: nowrap;
 }
 
-.release-notes {
-  position: relative;
+.release-summary {
   font-size: 0.93rem;
   overflow-wrap: anywhere;
-  max-height: 260px;
-  overflow: hidden;
+  margin: 0 0 10px;
 }
 
-.release-notes.is-open {
-  max-height: none;
-}
-
-.release-notes:not(.is-open)::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 80px;
-  background: linear-gradient(transparent, var(--card));
-}
-
-.release-notes h1,
-.release-notes h2,
-.release-notes h3,
-.release-notes h4 {
-  font-size: 1.02rem;
-  margin: 14px 0 6px;
-}
-
-.release-notes h4.is-section {
-  width: fit-content;
-  margin: 22px 0 10px;
-  padding: 2px 14px;
-  border-radius: 999px;
-  background: var(--primary-soft);
-  color: var(--primary-ink);
-}
-
-.release-notes h4.is-pink {
-  background: var(--secondary-soft);
+.release-summary strong {
   color: var(--secondary-ink);
 }
 
-.release-notes strong {
-  color: var(--secondary-ink);
-}
-
-.release-notes ul {
-  margin: 0 0 8px;
-  padding-left: 1.3em;
-}
-
-.release-notes li {
-  margin: 5px 0;
-}
-
-.release-notes li::marker {
-  color: var(--pink);
-}
-
-.release-notes a.issue {
+.release-summary a.issue {
   text-decoration: none;
   color: var(--muted);
   font-size: 0.88em;
 }
 
-.os-tag {
-  display: inline-block;
-  padding: 0 9px;
-  border-radius: 999px;
-  background: var(--primary-soft);
-  color: var(--primary-ink);
-  font-size: 0.82em;
-  font-weight: 700;
-}
-
-.os-tag.is-mac,
-.os-tag.is-mac-linux {
-  background: var(--secondary-soft);
-  color: var(--secondary-ink);
-}
-
-.os-tag.is-linux {
-  background: var(--tertiary-soft);
-  color: var(--tertiary-ink);
-}
-
-.os-tag.is-android {
-  background: var(--success-soft);
-  color: var(--success-ink);
-}
-
-.os-tag.is-tty {
-  background: var(--neutral-soft);
-  color: var(--neutral-ink);
-}
-
-.release-notes p {
-  margin: 0 0 8px;
-}
-
-.release-notes .table-wrap {
-  overflow-x: auto;
-  margin: 0 0 8px;
-}
-
-.release-notes table {
-  border-collapse: collapse;
-  font-size: 0.88rem;
-}
-
-.release-notes th,
-.release-notes td {
-  text-align: left;
-  padding: 6px 16px 6px 0;
-  border-bottom: 1px solid var(--line);
-}
-
 .release-more {
-  margin-top: 8px;
-  font: inherit;
-  font-family: var(--font-head);
-  font-weight: 700;
-  font-size: 0.9rem;
-  color: var(--accent);
-  background: none;
-  border: 0;
-  padding: 4px 0;
-  cursor: pointer;
-}
-
-.assets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-  padding: 0;
-  list-style: none;
-}
-
-.assets a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.82rem;
-  text-decoration: none;
-  color: var(--ink);
-  background: var(--inset);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 4px 12px;
-}
-
-.assets a:hover {
-  border-color: var(--sky);
-  color: var(--accent);
-}
-
-.assets small {
-  color: var(--muted);
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: 0.9rem;
 }
 
 .faq .fold {
@@ -1686,7 +1459,7 @@ em {
 
 .people {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 22px;
   margin-bottom: 26px;
 }
@@ -1803,49 +1576,6 @@ em {
 
 .avatars a:hover img {
   border-color: var(--accent);
-}
-
-.avatars.is-contributors {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: 14px 10px;
-}
-
-.avatars.is-contributors li {
-  text-align: center;
-}
-
-.avatars.is-contributors a {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  border-radius: 12px;
-  padding: 6px 2px;
-  text-decoration: none;
-  color: var(--ink);
-}
-
-.avatars.is-contributors a:hover {
-  color: var(--accent);
-}
-
-.avatars.is-contributors .name {
-  font-size: 0.74rem;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.avatars.is-contributors .commits {
-  font-size: 0.68rem;
-  color: var(--muted);
-  line-height: 1;
-}
-
-.avatars .fallback {
-  grid-column: 1 / -1;
 }
 
 .avatars .fallback img {
@@ -3066,13 +2796,29 @@ em {
 }
 
 @media (max-width: 1000px) {
+  /* 1 列のときは見本をキャッチコピーの直後に置き、スクロールしなくても動きが見えるようにする */
   .hero-inner {
     grid-template-columns: minmax(0, 1fr);
-    gap: 36px;
+    gap: 0;
+  }
+
+  .hero-copy {
+    display: contents;
+  }
+
+  .hero .demo {
+    order: 1;
+    margin-bottom: 28px;
+  }
+
+  .hero-sub,
+  .hero-actions,
+  .hero-stats {
+    order: 2;
   }
 
   .hero-logo img {
-    width: min(100%, 440px);
+    width: min(100%, 360px);
   }
 
   .form-picker {
@@ -3090,11 +2836,8 @@ em {
   }
 }
 
-@media (max-width: 860px) {
-  :root {
-    --header-h: 60px;
-  }
-
+/* ナビの項目を 1 行に並べると幅が約 830px 要り、ロゴと並べると 960px 前後で項目の中で折り返すので、それより狭い幅ではメニューのボタンにしまう */
+@media (max-width: 980px) {
   .nav-toggle {
     display: inline-flex;
   }
@@ -3125,20 +2868,51 @@ em {
   .site-nav .btn {
     margin: 8px 0 0;
   }
+}
+
+@media (max-width: 860px) {
+  :root {
+    --header-h: 60px;
+  }
 
   .brand img {
     height: 40px;
   }
 
+  /* 縦に積むと 1 人で画面の高さの 1/4 を使うので、アイコンの右に名前と役割を並べる */
+  .people {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .person {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 16px;
+    align-items: center;
+    text-align: left;
+  }
+
+  .person img {
+    grid-row: span 2;
+    width: 56px;
+    height: 56px;
+    margin: 0;
+  }
+
+  .avatars {
+    gap: 8px;
+  }
+
+  .avatars img {
+    width: 44px;
+    height: 44px;
+  }
+
   .cards-3,
-  .people,
   .os-tabs,
   .steps,
   .side-notes {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .start-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -3197,11 +2971,6 @@ em {
 
   .feat-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .keys > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
   }
 
   .os-panel,
@@ -3295,7 +3064,6 @@ em {
 
 .card,
 .feat,
-.mini-card,
 .person {
   transition: border-color 0.2s, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s;
 }
@@ -3321,7 +3089,7 @@ em {
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 980px) {
   .site-nav.is-open {
     animation: nav-drop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   }
