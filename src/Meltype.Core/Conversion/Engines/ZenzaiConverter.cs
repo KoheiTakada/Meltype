@@ -69,9 +69,6 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     private readonly LatestRequestWorker<LiveRequest> _worker;
     private readonly MozcConverter _mozc;
 
-    // 打鍵が続く間は最後の読みだけを推論する (CPU で計算するので、推論が積み重ならないように)
-    private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(60);
-
     private readonly TimeProvider _time;
     // 応答が遅かった (CPU の負荷が高いなど) ときは、しばらく使わず Mozc に任せる。
     internal static readonly TimeSpan Pause = TimeSpan.FromSeconds(5);
@@ -92,11 +89,6 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <param name="timeoutMs">1 回の変換を待つ時間。</param>
     /// <param name="mozc">答えを確かめて文節に分ける Mozc (<see cref="DropUntypedReading"/>・<see cref="MozcConverter.BuildNow"/>)。止めるのは持ち主。</param>
     public ZenzaiConverter(string serverPath, string modelPath, string serverRecords, MozcConverter mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null)
-        : this(serverPath, modelPath, serverRecords, mozc, timeoutMs, time, Settle)
-    {
-    }
-
-    private ZenzaiConverter(string serverPath, string modelPath, string serverRecords, MozcConverter mozc, int timeoutMs, TimeProvider? time, TimeSpan settle)
     {
         _serverRecords = serverRecords;
         _mozc = mozc;
@@ -104,7 +96,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         _serverPath = serverPath;
         _modelPath = modelPath;
         _timeoutMs = timeoutMs;
-        _worker = new LatestRequestWorker<LiveRequest>(ProcessBackground, settle, _time);
+        _worker = new LatestRequestWorker<LiveRequest>(ProcessBackground);
     }
 
     /// <summary>
@@ -126,11 +118,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         return arguments;
     }
 
-    /// <summary>
-    /// すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。打鍵が続かない (1 件ずつ頼む) ので、要求をまとめずにすぐ頼む
-    /// (まとめると、テストが偽の時計を settle だけ進めるまで裏の変換が始まらない)。
-    /// </summary>
-    internal ZenzaiConverter(Uri endpoint, MozcConverter mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", "", mozc, timeoutMs, time, TimeSpan.Zero)
+    /// <summary>すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。</summary>
+    internal ZenzaiConverter(Uri endpoint, MozcConverter mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", "", mozc, timeoutMs, time)
     {
         _fixedEndpoint = endpoint;
         _endpoint = endpoint;
@@ -174,8 +163,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             EnsureStarting();
             if (!_ready || _endpoint is null) return null;
         }
-        _worker.Submit(live);
-        if (!_worker.Wait(live, request.Deadline)) return null;
+        if (!_worker.SubmitAndWait(live, request.Deadline)) return null;
         lock (_gate) return _cache.TryGetValue(live.Key, out var answered) ? answered : null;
     }
 
@@ -386,7 +374,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         }
     }
 
-    // 英字の答えをかなの読みに当ててよい語: 知っている英単語 (DictionarySource.LoadEnglish) と英語の固有名詞 (ProperNouns)。english-words.txt は MatchLetters で引く
+    // 英字の答えをかなの読みに当ててよい語: 知っている英単語 (DictionarySource.LoadEnglish) と英語の固有名詞 (ProperNouns)。english-words.generated.txt は MatchLetters で引く
     private static readonly Lazy<FrozenSet<string>> KnownEnglish = new(() => [.. DictionarySource.LoadEnglish(null), .. Detection.ProperNouns.Load(null).LowercaseWords]);
 
     private static bool IsSymbol(char c) => char.IsPunctuation(c) || char.IsSymbol(c) || char.IsWhiteSpace(c);
@@ -677,7 +665,19 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             Kill(process);
             process.Dispose();
         }
+        // 起動の途中 (記録を書いてから _pidFile・_process に入れるまで) なら、ここでは記録を消せず、起動するスレッドが _disposed を見て llama-server を終わらせ、記録を消す。
+        // Dispose はキーを処理するスレッド (ZenzaiHolder.Get が設定の変更で止める) からも呼ぶので、それを待たない。終了するときは WaitForStart で待つ
         DeletePidFile();
         _http.Dispose();
+    }
+
+    /// <summary>
+    /// Dispose した後に、起動するスレッドが終わるまで待つ (上限 5 秒)。Dispose が起動の途中だったときは、起動するスレッドが llama-server を終わらせて記録を消すので、
+    /// Meltype を終了するときに呼ぶ (Mac・Linux にはジョブオブジェクトが無く、終了した後に llama-server を終わらせるプロセスが無い)。起動するスレッドは _disposed を見てすぐ終わるので、長く待たない。
+    /// </summary>
+    internal void WaitForStart()
+    {
+        // 起動するスレッドの例外は投げない (Wait は投げる。投げるとほかの変換エンジンを解放しない)
+        if (_starting is { } starting) Task.WaitAny([starting], TimeSpan.FromSeconds(5));
     }
 }
