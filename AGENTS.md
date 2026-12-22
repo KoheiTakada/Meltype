@@ -202,7 +202,7 @@ Windows の必須チェック `test` はダミー配布物でのインストー�
 - 報告された例
 - 偽陽性になりそうな似た入力（`midi` を英語にする修正 (#1122) に対して `midika` → `身近` (#1179) など）
 
-報告された例は `src/Meltype.Core.Tests/Typing/ConversionCases/` に、新しい TSV で `打ったもの<Tab>期待する結果` の形で追加する ([src/Meltype.Core.Tests/AGENTS.md](src/Meltype.Core.Tests/AGENTS.md))。
+報告された例は `src/Meltype.Core.Tests/Typing/ConversionCases/` に、この PR で直した挙動の名前の新しい TSV を作り、`打ったもの<Tab>期待する結果` の形で書く (既存の TSV に足すと、ほかの PR とコンフリクトする。[src/Meltype.Core.Tests/AGENTS.md](src/Meltype.Core.Tests/AGENTS.md#tsv-の例の足し方))。
 
 PR の実装で満たせない変換の期待は `*.skip.tsv` に置く。ほかのテストでは、満たせない期待をテストにしない。残すならコメントに書く。
 
