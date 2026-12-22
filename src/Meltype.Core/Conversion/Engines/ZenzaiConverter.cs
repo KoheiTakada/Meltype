@@ -11,6 +11,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Conversion.Engines;
@@ -241,7 +242,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         // 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も、Mozc の候補 (かなのまま) で作れれば使う (#1975)。
         // Mozc の候補で作れない答えは使わない。llama-server は答えたので、失敗には数えない
         var built = answer is null ? null : _mozc.BuildNow(hiragana, answer);
-        var clauses = (built as ClauseBuild.Built)?.Clauses;
+        var clauses = (built as ClauseBuild.Built)?.Clauses.Select(DropUntypedSymbols).ToList();
         lock (_gate)
         {
             if (slow) Interlocked.Exchange(ref _pausedAt, _time.GetTimestamp());
@@ -259,6 +260,19 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             else if (!slow) _cache[key] = clauses;
         }
         return built is not ClauseBuild.Unanswered;
+    }
+
+    /// <summary>
+    /// Zenzai が選んだ候補に読みに無い記号があり、それを除いた候補もあれば、除いた候補にする (どうする → どうする？ は どうする に)。
+    /// Mozc の辞書には、同じ読みで記号の付いた語 (どうする？・東京!) もある。記号が読みに当たる語 (じゅっぱーせんと → 10%) は、除いた候補が無いのでそのまま。
+    /// Mozc の 1 番目の候補 (あんはさうぇい → アン・ハサウェイ) は、除いた候補があってもそのまま。
+    /// </summary>
+    private static ConversionClause DropUntypedSymbols(ConversionClause clause)
+    {
+        var candidates = (clause.Candidates ?? []).Select(c => TextChars.NormalizeHalfWidth(c, clause.Reading)).ToList();
+        var typed = clause.Reading.Select(Normalize).ToHashSet();
+        var plain = string.Concat(clause.Text.Where(c => !IsSymbol(c) || typed.Contains(Normalize(c))));
+        return candidates.FirstOrDefault() != clause.Text && candidates.Contains(plain) ? clause with { Text = plain } : clause;
     }
 
     /// <summary>

@@ -198,6 +198,44 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
+    public static void Answers_DropSymbolsNotInTheReading()
+    {
+        // Mozc は どうする の候補に どうする？ も出すので、Zenzai が打っていない ？ を足した答えも候補で作れてしまう
+        using var server = new FakeServer
+        {
+            Answer = p => ReadingIn(p) switch
+            {
+                "どうする" => "どうする？",
+                "きしゃはどうする" => "汽車はどうする？",
+                "どうする?" => "どうする？？",
+                "じゅっぱーせんと" => "10%",
+                "あんはさうぇい" => "アン・ハサウェイ",
+                var reading => reading,
+            },
+        };
+        const string DouSuru = "どうする\u001fどうする\u001f動する\u001fどうする？";
+        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        {
+            "どうする" => DouSuru,
+            "きしゃはどうする" => "きしゃは\u001f記者は\u001f汽車は\u001e" + DouSuru,
+            "どうする？" => DouSuru + "\u001e？\u001f？\u001f?",
+            "じゅっぱーせんと" => "じゅっぱーせんと\u001f十パーセント\u001f10%",
+            "あんはさうぇい" => "あんはさうぇい\u001fアン・ハサウェイ\u001fアンハサウェイ",
+            _ => FakeMozc.Answer("", reading),
+        }));
+        using var zenzai = Zenzai(server, mozc);
+        foreach (var (reading, expected, message) in new[]
+        {
+            ("どうする", "どうする", "打っていない ？ を足さない"),
+            ("きしゃはどうする", "汽車はどうする", "ほかの文節は Zenzai が選んだ候補のまま"),
+            ("どうする？", "どうする？", "打った ？ は 1 つだけ残す"),
+            ("じゅっぱーせんと", "10%", "読みに当たる記号は残す"),
+            ("あんはさうぇい", "アン・ハサウェイ", "Mozc の 1 番目の候補の記号は残す"),
+        }) Assert.Equal(expected, Text(zenzai.ConvertClauses(reading, null)), message);
+        Assert.Contains("どうする？", zenzai.ConvertClauses("どうする", null)!.Single().Candidates!);
+    }
+
+    [Fact]
     public static void Answers_WhileMozcDoesNotAnswer_AreAskedAgainAfterMozcAnswers()
     {
         // Mozc が答えない間 (起動の途中・失敗が続いて休んでいる間) の読みを、答えが無かった読みとして覚えない
