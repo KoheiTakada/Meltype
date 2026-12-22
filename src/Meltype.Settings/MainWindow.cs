@@ -78,8 +78,17 @@ internal sealed class MainWindow : Window
             .Concat(others)
             .OrderBy(p => PageIndex(p.Title))];
         _navigation.ItemsSource = _pages.Select((p, index) => NavigationItem(p.Title, index)).ToList();
-        _view = new View.Browsing(start is StartScreen.UserDictionary ? _pages.Single(p => p.Title == UserDictionaryPage.Title) : _pages[0]);
+        var userDictionary = _pages.Single(p => p.Title == UserDictionaryPage.Title);
+        _view = new View.Browsing(start is StartScreen.UserDictionary ? userDictionary : _pages[0]);
         Show(keepOffset: false);
+        if (OperatingSystem.IsWindows())
+        {
+            RunningWindow.Listen(this, () =>
+            {
+                // もう出しているページは作り直さない (打ちかけの語が消える)
+                if (_view is not View.Browsing { Page: var current } || current != userDictionary) Go(new View.Browsing(userDictionary));
+            });
+        }
         Opened += async (_, _) =>
         {
             switch (start)
