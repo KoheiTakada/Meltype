@@ -47,6 +47,10 @@ impl Shared {
             Some(window) if window.owner == owner && unsafe { IsWindow(Some(window.hwnd)) }.as_bool() => window,
             stale => {
                 if let Some(stale) = stale {
+                    if matches!(pane, Pane::List) {
+                        // 意味の窓も前の入力欄が所有しているので隠し、今の入力欄で出し直す
+                        self.hide_windows();
+                    }
                     let _ = unsafe { DestroyWindow(stale.hwnd) };
                 }
                 let class = match pane {
@@ -87,7 +91,8 @@ impl Shared {
                 prepare_window(hwnd, Palette::current().border);
                 Some(hwnd)
             }
-            Err(_) => {
+            Err(error) => {
+                log!("候補の窓を作れません (所有者 {owner_window:?}): {error}");
                 // WM_NCCREATE が来なかった・失敗した: 渡したものはウィンドウに渡っていない
                 drop(unsafe { Box::from_raw(owner) });
                 None
@@ -283,7 +288,7 @@ impl Shared {
         let mut client = RECT::default();
         let _ = unsafe { GetClientRect(hwnd, &mut client) };
         if window.target.is_none() {
-            // 窓に直接描く ID2D1HwndRenderTarget は、Windows の検索のプロセスで作れず、枠だけの窓になる (#3240)
+            // ワークアラウンド: 窓に直接描く ID2D1HwndRenderTarget は、Windows の検索のプロセスで作れず、枠だけの窓になる (#3240)
             let properties = D2D1_RENDER_TARGET_PROPERTIES {
                 pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_IGNORE },
                 dpiX: 96.0 * layout.scale,
