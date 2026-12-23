@@ -42,6 +42,18 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 | [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Zenzai のモデル) | Apache License 2.0 (Miwa-Keita) | `/opt/meltype/zenzai/` (ライセンス: `LICENSE-zenz.txt`) |
 | 設定アプリの UI ライブラリ: [Avalonia](https://github.com/AvaloniaUI/Avalonia) (DataGrid・ColorPicker を含む)・[FluentAvaloniaUI](https://github.com/amwx/FluentAvalonia)・[SkiaSharp・HarfBuzzSharp](https://github.com/mono/SkiaSharp) | MIT License (Avalonia: Copyright The AvaloniaUI Project。FluentAvaloniaUI: Copyright amwx。SkiaSharp・HarfBuzzSharp: Copyright Microsoft Corporation) | `/opt/meltype/` (`meltype-settings` に組み込まれる。SkiaSharp・HarfBuzzSharp のネイティブライブラリは `libSkiaSharp.so`・`libHarfBuzzSharp.so`) |
 
+## 端末版 (tui/) に同梱するもの
+
+`Meltype-tty/` のフォルダーに置きます。設定アプリは同梱しません。
+
+| 部品 | ライセンス | 使い方 |
+| --- | --- | --- |
+| .NET ランタイム (NativeAOT) | MIT License | libMeltypeNative.so に組み込まれる |
+| [Mozc](https://github.com/google/mozc) の変換エンジンと辞書 (`mozc_server`。Windows 版と同じソース) | Windows 版と同じ | `Meltype-tty/mozc/` (ライセンス: `MOZC-LICENSE.txt`、辞書とライブラリの全文: `MOZC-CREDITS.html`、Mozc-UT の辞書: `MOZC-UT-NOTICE.txt`) |
+| [Protocol Buffers の C# ライブラリ](https://github.com/protocolbuffers/protobuf) (Google.Protobuf) と、Mozc の命令の定義・品詞の表 (`native/mozc/src`) から生成したコード (Mozc とやり取りするため) | BSD-3-Clause (Copyright Google Inc.) | libMeltypeNative.so に組み込まれる |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) の `llama-server` と共有ライブラリ (Linux 版と同じもの) | MIT License (Copyright The ggml authors) | `Meltype-tty/zenzai/` (ライセンス: `LICENSE-llama.cpp.txt`) |
+| [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Zenzai のモデル) | Apache License 2.0 (Miwa-Keita) | `Meltype-tty/zenzai/` (ライセンス: `LICENSE-zenz.txt`) |
+
 ## 実行時に使う Windows の機能 (同梱しない)
 
 次は Windows に標準で入っているものを実行時に呼び出すだけで、Meltype には含まれません。
@@ -130,7 +142,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### 候補の意味 (dictionaries/special/meanings.generated.txt)
 
-変換中に候補で止まったとき、その候補の日本語の意味を出すのに使います。[ウィクショナリー日本語版](https://ja.wiktionary.org/) の記事から [kaikki.org](https://kaikki.org/jawiktionary/) (wiktextract、Tatu Ylonen) が取り出したデータを元に、英訳の候補と同じよく使う語の意味の最初の文を `tools/make-meanings.ts` で取り出して作りました (長い文は途中で切っています)。
+変換中に選んでいる候補の日本語の意味を出すのに使います。[ウィクショナリー日本語版](https://ja.wiktionary.org/) の記事から [kaikki.org](https://kaikki.org/jawiktionary/) (wiktextract、Tatu Ylonen) が取り出したデータを元に、英訳の候補と同じよく使う語の意味の最初の文を `tools/make-meanings.ts` で取り出して作りました (長い文は途中で切っています)。
 
 - 著作権: ウィクショナリーの執筆者 (各記事の履歴を参照)
 - ライセンス: [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/)

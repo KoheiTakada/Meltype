@@ -172,6 +172,10 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 ゲット	CLASS SURU_NOUN	READING げっと
 ぴちょん	CLASS INTERJECTION	READING ぴちょん
 明朝	CLASS NOUN	READING みんちょう
+# 助数詞 + 目 のうち JMdict に無い読み。nitime が に + time、haime が は + ime になっていた (#3237)。
+# 数字の後ろは助数詞の読み (counters.generated.txt) で語になるが、数字を前に確定したときと 何日目 のように数字が無いときは語にならない
+日目	CLASS NOUN	READING にちめ
+杯目	CLASS NOUN	READING はいめ
 # kebabumenyuu が kebabうメニュー、namaeduke が 名前duke、shitee が しtee、yabee が やbee になっていた (辞書追加リクエストのメモ)。
 # ちじめる・みょん・りぐれ はこのファイルの上の語、してえ・やべ は dictionaries/special/cheap-zenzai-clone.txt の語の読みで日本語の語になる
 ケバブ	CLASS NOUN	READING けばぶ

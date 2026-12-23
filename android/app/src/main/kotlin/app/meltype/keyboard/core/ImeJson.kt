@@ -35,7 +35,6 @@ internal data class ImeCandidates(
     val colors: List<String?> = emptyList(),
     val numbered: Boolean = false,
     val selectedMeaning: String? = null,
-    val meaningDelayMs: Int = 1500,
 )
 
 /**
@@ -234,7 +233,6 @@ internal object ImeJson {
                 colors = if (colors == null) emptyList() else (0 until colors.length()).map { i -> if (colors.isNull(i)) null else colors.getString(i) },
                 numbered = list.optBoolean("numbered", false),
                 selectedMeaning = if (list.isNull("selectedMeaning")) null else list.optString("selectedMeaning").takeIf { it.isNotEmpty() },
-                meaningDelayMs = list.optInt("meaningDelayMs", 1500),
             )
         },
         clauses = view.getJSONArray("clauses").let { clauses -> (0 until clauses.length()).map { clauses.getString(it) } },

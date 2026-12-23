@@ -357,7 +357,8 @@ public sealed class Settings
     [Category("キー操作"), DisplayName("変換中の Esc は選んだ文節だけをかなに戻す")]
     public bool EscRevertsSelectedClause { get; set; }
 
-    [Category("キー操作"), DisplayName("変換中の F6〜F10 は選んだ文節だけに効かせる")]
+    [Category("キー操作"), DisplayName("変換中の F6〜F10 は選んだ文節だけに効かせる"),
+     Description("OFF でも、文節の区切りを変えた後は選んだ文節だけに効きます。")]
     public bool FunctionKeysAffectSelectedClause { get; set; }
 
     [Category("キー操作"), DisplayName("変換中の矢印キーを ATOK と同じにする"),
