@@ -1028,6 +1028,9 @@ public static class SegmentationTests
         CheckEnterCommits(("ebitda", "ebitda"), ("unicef", "unicef"), ("isofix", "isofix"),
             // 4 文字以下の綴り (mino・min) は入れない。日本語は今までどおり
             ("minoseki", "みのせき"), ("minnnaniaitai", "みんなにあいたい"));
+        // Minecraft の用語は英語として扱い、似た読みの日本語・英単語 tone は従来どおり (#3020)
+        CheckEnterCommits(("redstone", "redstone"), ("Redstone", "Redstone"), ("glowstone", "glowstone"), ("netherite", "netherite"), ("redstonewotukau", "redstoneをつかう"),
+            ("reddosuto-nn", "れっどすとーん"), ("soretone", "それとね"), ("tone", "tone"), ("githubtone", "GitHubとね"));
     }
 
 
