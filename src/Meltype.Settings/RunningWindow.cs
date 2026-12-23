@@ -18,13 +18,13 @@ internal static partial class RunningWindow
 {
     private static readonly uint UserDictionaryMessage = RegisterWindowMessage("Meltype.Settings.ShowUserDictionary");
 
-    /// <summary>開いている窓に start を出して前に出す。窓が無いか、start が別の窓で出すもの (使い方・リリースノート・エラー) なら false。</summary>
+    /// <summary>開いている窓に start を出して前に出す。窓が無いか、start が別の窓で出すもの (使い方・リリースノート) なら false。</summary>
     public static bool Show(StartScreen start)
     {
         if (start is not (StartScreen.Home or StartScreen.UserDictionary)) return false;
         if (Find(TimeSpan.FromSeconds(10)) is not { } window) return false;
         // 管理者として動いている設定アプリには送れない
-        if (start is StartScreen.UserDictionary && !PostMessage(window, UserDictionaryMessage, 0, 0)) return false;
+        if (start == StartScreen.UserDictionary && !PostMessage(window, UserDictionaryMessage, 0, 0)) return false;
         if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
         SetForegroundWindow(window);
         return true;

@@ -79,7 +79,7 @@ internal sealed class MainWindow : Window
             .OrderBy(p => PageIndex(p.Title))];
         _navigation.ItemsSource = _pages.Select((p, index) => NavigationItem(p.Title, index)).ToList();
         var userDictionary = _pages.Single(p => p.Title == UserDictionaryPage.Title);
-        _view = new View.Browsing(start is StartScreen.UserDictionary ? userDictionary : _pages[0]);
+        _view = new View.Browsing(start == StartScreen.UserDictionary ? userDictionary : _pages[0]);
         Show(keepOffset: false);
         if (OperatingSystem.IsWindows())
         {
@@ -93,15 +93,6 @@ internal sealed class MainWindow : Window
         {
             switch (start)
             {
-                case StartScreen.UnknownArguments unknown:
-                    await Dialogs.Inform(this, "引数が分かりません", $"""
-                        指定: {unknown.Given}
-
-                        使える引数:
-                        --enabled true / false / toggle (再開 / 一時停止 / 切り替え)
-                        --page user-dictionary (ユーザー辞書を開く)
-                        """);
-                    break;
                 case StartScreen.ReleaseNotes: await ReleaseNotesWindow.Show(this, _store, updated: true); break;
                 case StartScreen.Welcome: await WelcomeWindow.Show(this); break;
                 case StartScreen.Home or StartScreen.UserDictionary: break;
