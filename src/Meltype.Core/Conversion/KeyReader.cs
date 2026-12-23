@@ -90,6 +90,24 @@ internal static class KeyReader
         return true;
     }
 
+    /// <summary>
+    /// 続けて打った / の三点リーダー (<see cref="ReadEllipsis"/> の … ……) を、/ を 1 つずつ読んだ中点 (・) に戻した text。打った / の数だけ中点にする (//// → ・・・・)。
+    /// 中点を並べたい文のために変換の候補に出す。raw の / の並びと text の … の並びの数が合わなければ、どれを戻すか決まらないので null。
+    /// </summary>
+    public static string? SlashesAsDots(string text, string raw)
+    {
+        // ReadEllipsis と同じく、: の後ろの / (file:///) は … にしていない
+        var slashes = System.Text.RegularExpressions.Regex.Matches(raw, "(?<!:)/{3,}");
+        var ellipses = System.Text.RegularExpressions.Regex.Matches(text, "…+");
+        if (slashes.Count == 0 || slashes.Count != ellipses.Count) return null;
+        var dots = new StringBuilder(text);
+        for (var i = ellipses.Count - 1; i >= 0; i--)
+        {
+            dots.Remove(ellipses[i].Index, ellipses[i].Length).Insert(ellipses[i].Index, new string('・', slashes[i].Length));
+        }
+        return dots.ToString();
+    }
+
     private static void ReadAsciiLetter(TextReading state, TextEnv env, char c)
     {
         // 大文字に続けて打った大文字 (TS, IME の S, M) は略語の 1 文字。後ろのローマ字 (yu) とつなげて かな (しゅ) にしない。
