@@ -24,4 +24,5 @@ test("先頭タグではない・対応表にないタグはラベルを返さ�
   assert.equal(labelFromTitle("[相談] 仕様を決めたい"), null);
   assert.equal(labelFromTitle("[要望] 半角スペースの追加"), null);
   assert.equal(labelFromTitle("タグなし"), null);
+  assert.equal(labelFromTitle("[constructor] 題名"), null);
 });
