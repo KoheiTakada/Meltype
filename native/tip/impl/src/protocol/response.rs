@@ -73,7 +73,6 @@ pub enum LanguageMode {
 #[serde(rename_all = "camelCase")]
 pub struct Capture {
     pub printable_ascii: bool,
-    pub printable_ascii_except: String,
     pub shortcuts: Vec<Shortcut>,
     pub ctrl_keys_while_composing: Vec<Shortcut>,
 }

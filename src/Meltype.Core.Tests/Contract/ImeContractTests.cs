@@ -30,20 +30,17 @@ public static class ImeContractTests
         private ImeHost? _host;
         private readonly List<string> _trace = [];
 
-        // Converter・Services・ClassifyDirect を初期化子で決めてから作る
+        // Converter・Services を初期化子で決めてから作る
         private ImeHost Host => _host ??= Create();
 
         private ImeHost Create()
         {
             MeltypeRuntime.Connect(Detection.CompositionDetector.CreateDefault(), Services);
-            return new ImeHost(this, new SessionParts(Detection.CompositionDetector.CreateDefault(), new ConversionService(Converter), Services) { ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
+            return new ImeHost(this, new SessionParts(Detection.CompositionDetector.CreateDefault(), new ConversionService(Converter), Services) { LateResults = () => LateResults }, () => Settings);
         }
 
         /// <summary>変換エンジンの答えを待たず、後から受け取るか (<see cref="SessionParts.LateResults"/>)。入力欄を作った後に変えてもよい。</summary>
         public bool LateResults { get; set; }
-
-        /// <summary>英数状態で打ち始めた英字がローマ字 (日本語) かの判定。null なら判定しない。</summary>
-        public Func<string, bool, Settings, Verdict>? ClassifyDirect { get; init; }
 
         // 入力モードの表示の既定は OS と入力方式で違うので、どの OS でも同じに決めておく
         public Settings Settings { get; set; } = new() { LiveConversion = false, ModeIndicator = ModeIndicatorTiming.OnSwitchAndFocus };
@@ -426,12 +423,9 @@ public static class ImeContractTests
             App = "chrome.exe",
             Open = japanese,
             Services = parts.Services,
-            ClassifyDirect = (_, _, _) => Verdict.Undecided,
         };
-        front.Settings.DirectModeAutoDetect = true;
         front.Event("CaretMoved", extra: Entered);
         Assert.Equal(!japanese, Japanese(front.Key(ToggleShortcut.Hankaku)), front.Trace);
-        // 英数の判定中 (k) と、Space で判定が終わった後のどちらでも、1 回で切り替わる。
         front.Type(typed);
         var text = front.Document;
         var switched = front.Key(ToggleShortcut.Hankaku);
@@ -649,72 +643,6 @@ public static class ImeContractTests
     }
 
     [Fact]
-    public static void DirectEnglish_CaretDistinguishesTextFromMovement()
-    {
-        foreach (var (before, notification) in new[]
-        {
-            ("hellka ", ",\"caret\":{\"moved\":true,\"passedKey\":32,\"passedChar\":32}"),
-            // Alt+F で、同じ f で終わる別の位置へ移動する。文字の追加はない。
-            ("hellka staff", ",\"caret\":{\"moved\":true,\"passedKey\":70}"),
-            // アプリが文字を追加せず、同じ a で終わる別の位置へキャレットだけを移動する。
-            ("hellka data", ",\"caret\":{\"moved\":true,\"passedKey\":0}"),
-        })
-        {
-            var front = new Front
-            {
-                InputMethod = InputMode.Tsf,
-                Open = false,
-                ClassifyDirect = (letters, _, _) => letters switch
-                {
-                    "hel" => Verdict.English,
-                    "ka" => Verdict.Japanese,
-                    _ => Verdict.Undecided,
-                },
-            };
-            front.Settings.DirectModeAutoDetect = true;
-            front.Type("hel");
-            front.Document += "l";
-            front.Event("CaretMoved", extra: ",\"caret\":{\"moved\":true,\"passedKey\":76,\"passedChar\":108}");
-            front.Type("ka");
-            Assert.Equal("hellka", front.Document, "空白のない続きは英字のまま\n" + front.Trace);
-
-            front.Document = before;
-            front.Event("CaretMoved", extra: notification);
-            front.Type("ka");
-            Assert.Equal("か", front.Composition["t1"], "空白またはキャレット移動の後では日本語を検知する\n" + front.Trace);
-            Assert.Equal(before, front.Document, front.Trace);
-        }
-    }
-
-    [Fact]
-    public static void DirectEnglish_KeyboardCaretMayArriveBeforeTheAppInsertsText()
-    {
-        foreach (var sends in new[] { "Document", null })
-        {
-            var front = new Front
-            {
-                InputMethod = InputMode.Keyboard,
-                Open = false,
-                Sends = sends,
-                ClassifyDirect = (letters, _, _) => letters switch
-                {
-                    "hel" => Verdict.English,
-                    "ka" => Verdict.Japanese,
-                    _ => Verdict.Undecided,
-                },
-            };
-            front.Settings.DirectModeAutoDetect = true;
-            front.Type("hel");
-            // フックの通知を先に処理し、あとからアプリが o を挿入する。
-            front.Event("CaretMoved", extra: ",\"caret\":{\"moved\":true,\"passedKey\":79,\"passedChar\":111}");
-            front.Document += "o";
-            front.Type("ka");
-            Assert.Equal("heloka", front.Document, front.Trace);
-            Assert.True(!front.Open && front.Composition["t1"] is null, front.Trace);
-        }
-    }
-
-    [Fact]
     public static void InputFieldTraits_DecideWhatCoreDoes()
     {
         var front = new Front();
@@ -779,7 +707,6 @@ public static class ImeContractTests
     {
         // OS の IME そのもののフロントは、ゲームでも止めない。止めるとチャットで日本語を打てない (#1805)
         var front = new Front { InputMethod = InputMode.Tsf };
-        front.Settings.DirectModeAutoDetect = true;
         front.Traits.Add("Game");
         var entered = front.Event("CaretMoved", extra: Entered);
         Assert.True(Active(entered) && !front.Open, "英数で始める\n" + front.Trace);
@@ -947,26 +874,6 @@ public static class ImeContractTests
                 Assert.Equal(password ? 0 : 1, languages.Count, front.Trace);
                 Assert.Equal(0, front.Sessions, front.Trace);
             }
-    }
-
-    [Fact]
-    public static void Password_EndsDirectInputDetectionWithoutDeletingPassedKeys()
-    {
-        var front = new Front
-        {
-            Open = false,
-            ClassifyDirect = (letters, _, _) => letters == "ka" ? Verdict.Japanese : Verdict.Undecided,
-        };
-        front.Settings.DirectModeAutoDetect = true;
-        front.Key('k');
-        Assert.Equal("k", front.Document, front.Trace);
-        front.Traits.Add("Password");
-        AssertPasswordPass(front, front.Event("StateRequested"));
-        front.Traits.Clear();
-        var resumed = front.Key('a');
-        Assert.True(!Consumed(resumed) && !Japanese(resumed), front.Trace);
-        Assert.Equal(0, Commits(resumed).GetArrayLength(), front.Trace);
-        Assert.Equal("ka", front.Document, front.Trace);
     }
 
     [Fact]
@@ -1685,32 +1592,6 @@ public static class ImeContractTests
         }
     }
 
-    [Fact]
-    public static void DirectModeCapsLock_ReclaimsRomajiAndPreservesEnglish()
-    {
-        var engine = TestSupport.CreateEngine();
-        foreach (var method in new[] { InputMode.Tsf, InputMode.Keyboard })
-        {
-            var japanese = new Front { InputMethod = method, SendsImeOpen = method == InputMode.Tsf, ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(engine, letters, final, settings) };
-            japanese.Settings.Mode = method;
-            japanese.Settings.DirectModeAutoDetect = true;
-            japanese.Settings.CapsLockTypesCapitals = false;
-            japanese.Event("AlphanumericModeSelected");
-            foreach (var c in "TEMOTONOPUROJEKUTO") japanese.Key(c, c, capsLock: true);
-            Assert.Equal("", japanese.Document, japanese.Trace);
-            Assert.Equal("てもとのぷろじぇくと", japanese.Composition["t1"], japanese.Trace);
-
-            var english = new Front { InputMethod = method, SendsImeOpen = method == InputMode.Tsf, ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(engine, letters, final, settings) };
-            english.Settings.Mode = method;
-            english.Settings.DirectModeAutoDetect = true;
-            english.Settings.CapsLockTypesCapitals = false;
-            english.Event("AlphanumericModeSelected");
-            foreach (var c in "TEMPLATE") english.Key(c, c, capsLock: true);
-            Assert.Equal("TEMPLATE", english.Document, english.Trace);
-            Assert.True(!english.Open, english.Trace);
-        }
-    }
-
     /// <summary>文字を入力するキーを、仮想キーコードを付けずに evdev のキーコードと文字で送る (Linux のフロント)。</summary>
     private static JsonElement EvdevKey(Front front, int code, char ch) =>
         front.Event("KeyPressed", extra: $",\"key\":{{\"vk\":0,\"ch\":{(int)ch},\"physical\":{{\"type\":\"Evdev\",\"code\":{code}}}}}");
@@ -1944,20 +1825,17 @@ public static class ImeContractTests
             capture.GetProperty("shortcuts").EnumerateArray().Any(k => k.GetProperty("vk").GetInt32() == key && k.GetProperty("modifiers").GetInt32() == mods);
         var front = new Front();
         var japanese = Capture(front.Event("StateRequested"));
-        Assert.True(japanese.GetProperty("printableAscii").GetBoolean() && japanese.GetProperty("printableAsciiExcept").GetString() == "", "日本語では文字を受け取る\n" + front.Trace);
+        Assert.True(japanese.GetProperty("printableAscii").GetBoolean(), "日本語では文字を受け取る\n" + front.Trace);
         Assert.True(HasKey(japanese, VirtualKeys.Space, 1) && !HasKey(japanese, VirtualKeys.Space, 0), "Shift+Space は受け取り、半角の Space は通す\n" + front.Trace);
         front.Settings.SpaceWidth = SpaceWidth.FullWidth;
         Assert.True(HasKey(Capture(front.Event("StateRequested")), VirtualKeys.Space, 0), "全角スペースなら Space も受け取る\n" + front.Trace);
         front.Open = false;
         var english = Capture(front.Event("StateRequested"));
-        Assert.True(!english.GetProperty("printableAscii").GetBoolean() && !HasKey(english, VirtualKeys.Space, 1), "既定の英数ではアプリへ通す\n" + front.Trace);
+        Assert.True(!english.GetProperty("printableAscii").GetBoolean() && !HasKey(english, VirtualKeys.Space, 1), "英数ではアプリへ通す\n" + front.Trace);
         Assert.True(HasKey(english, ToggleShortcut.Hankaku, 0), "英数でも切り替えキーは受け取る\n" + front.Trace);
         front.Type("kyouha");
         Assert.Equal("kyouha", front.Document, front.Trace);
         Assert.True(!front.Open && front.Composition["t1"] is null, "英数のまま確定先に入る\n" + front.Trace);
-        front.Settings.DirectModeAutoDetect = true;
-        english = Capture(front.Event("StateRequested"));
-        Assert.True(english.GetProperty("printableAscii").GetBoolean(), "設定を ON にしたときだけ英数でも判定する\n" + front.Trace);
     }
 
     [Fact]

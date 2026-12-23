@@ -135,9 +135,6 @@ internal sealed class WordJudge
     // 日本語のローマ字の途中を英語の接頭辞と誤認しないよう、日本語に続けて拾うのは明示した英数字表記だけ。
     internal static readonly FrozenSet<string> NumericHyphenatedWords = ["r-18", "sub-6", "gpt-6.7"];
 
-    /// <summary>- を付けて使う英語の接頭辞か (e、re、co …)。英数状態で、- の後を見てから英語か決めるのに使う。</summary>
-    public static bool IsHyphenPrefix(string lower) => HyphenPrefixes.Contains(lower);
-
     /// <summary>- の入った英単語か (e-mail、co-op、re-do、x-ray)。</summary>
     public bool IsHyphenatedEnglishWord(LanguageMemory? learning, string lower)
     {

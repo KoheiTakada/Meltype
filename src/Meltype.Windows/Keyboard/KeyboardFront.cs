@@ -153,16 +153,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             }
             if (input.Event is { } key && Captures(e, key)) return Enqueue(input);
             // アプリに通したキーはキャレットを動かすかもしれない (後のキーより先に本体に知らせる)
-            if (!VirtualKeys.IsModifier(e.Vk))
-            {
-                Enqueue(new Input(Caret: new ImeCaret
-                {
-                    Moved = true,
-                    PassedKey = e.Vk,
-                    PassedChar = input.Event?.Ch ?? 0,
-                    Ctrl = input.Event?.Ctrl == true,
-                }));
-            }
+            if (!VirtualKeys.IsModifier(e.Vk)) Enqueue(new Input(Caret: new ImeCaret { Moved = true, PassedKey = e.Vk, Ctrl = input.Event?.Ctrl == true }));
         }
         return false;
     }
@@ -218,7 +209,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             if (state.Capture.Shortcuts.Any(shortcut => ToggleShortcut.NormalizeKey(shortcut.Vk) == key.Vk && shortcut.Modifiers == mods)) return true;
             // テンキー (0x60〜0x6F) は文字を生んでも受け取らない (ImeCapture の契約)
             return (mods & ~(int)ShortcutModifiers.Shift) == 0 && e.Vk is not (>= 0x60 and <= 0x6F) &&
-                key.Ch is > ' ' and <= '~' && state.Capture.PrintableAscii && !state.Capture.PrintableAsciiExcept.Contains((char)key.Ch);
+                key.Ch is > ' ' and <= '~' && state.Capture.PrintableAscii;
         }
         if ((mods & ~(int)ShortcutModifiers.Shift) != 0) return false;
         return _stale || TextFocusRechecked();

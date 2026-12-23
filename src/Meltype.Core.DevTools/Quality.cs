@@ -7,7 +7,6 @@ using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Ime;
 using Meltype.Libraries.CodeText;
-using Meltype.Libraries.Lexicon;
 
 namespace Meltype.DevTools;
 
@@ -431,19 +430,6 @@ internal static class Quality
         ("Windows PowerShell", false),
     ];
 
-    /// <summary>よく使う英単語 (英数状態の検知で日本語と誤判定しないか)。</summary>
-    internal static readonly ImmutableArray<string> CommonEnglish =
-    [
-        "the", "this", "that", "with", "from", "have", "what", "when", "where", "which", "there", "their", "would", "could", "should",
-        "about", "after", "before", "because", "people", "think", "know", "want", "need", "like", "just", "only", "also", "very", "really",
-        "hello", "thanks", "please", "sorry", "okay", "great", "good", "nice", "cool", "awesome", "right", "left", "yes",
-        "google", "github", "python", "javascript", "windows", "microsoft", "apple", "amazon", "youtube", "twitter", "discord", "slack",
-        "function", "return", "class", "const", "static", "public", "private", "import", "export", "default", "async", "await",
-        "string", "number", "boolean", "array", "object", "value", "index", "count", "length", "result", "error", "debug", "test",
-        "meeting", "schedule", "project", "update", "message", "email", "password", "account", "settings", "download", "install",
-        "morning", "tonight", "tomorrow", "yesterday", "weekend", "holiday", "birthday", "friend", "family", "school", "office",
-    ];
-
     /// <summary>1 つの例の結果。Key は「[分類] 入力」(版をまたいで同じ例を比べるのに使う)。</summary>
     public sealed record Case(string Key, bool Ok, string Detail);
 
@@ -504,20 +490,6 @@ Dictionary<string, (int Pass, int Total)> ByCategory, List<string> Failures, Lis
         {
             var actual = LineContext.IsDocumentTitle(title);
             Score("文章ファイル", actual == expected, $"「{title}」→ {actual} (期待: {expected})");
-        }
-
-        // 英数状態の検知 (打ち始めの数文字がローマ字なら日本語入力に戻すか): 日本語の辞書の語は英語と決めつけない、よく使う英単語は日本語にしない。
-        var scoreEngine = TestSupport.CreateEngine();
-        var japaneseWords = DictionarySource.ParseWords(DictionarySource.ReadEmbedded("treat-as-japanese.txt")).Where(w => w.Length >= 4).Distinct().ToList();
-        foreach (var word in japaneseWords)
-        {
-            var result = TestSupport.Classify(scoreEngine, word);
-            Score("英数状態の検知: 日本語", result.Verdict != Verdict.English, $"{word} → {result.Verdict} ({result.Summary})");
-        }
-        foreach (var word in CommonEnglish)
-        {
-            var result = TestSupport.Classify(scoreEngine, word);
-            Score("英数状態の検知: 英語", result.Verdict != Verdict.Japanese, $"{word} → {result.Verdict} ({result.Summary})");
         }
 
         // 絵文字・顔文字の候補
