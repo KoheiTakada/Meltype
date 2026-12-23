@@ -12,8 +12,8 @@ internal abstract record StartScreen
 
     public sealed record UserDictionary : StartScreen;
 
-    /// <summary>--page のページ名が違う。</summary>
-    public sealed record UnknownPage(string Given) : StartScreen;
+    /// <summary>引数が違う (--help も含む)。使える引数の一覧を出す。</summary>
+    public sealed record UnknownArguments(string Given) : StartScreen;
 
     /// <summary>更新したあとの初めての起動で、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) がリリースノートを出させる。</summary>
     public sealed record ReleaseNotes : StartScreen;
@@ -23,11 +23,11 @@ internal abstract record StartScreen
 
     public static StartScreen Parse(string[] args) => args switch
     {
+        [] => new Home(),
         // ページ名は利用者がスクリプトに書くので、画面の見出し (Title) を変えても変えない
         ["--page", "user-dictionary"] => new UserDictionary(),
-        ["--page", .. var page] => new UnknownPage(string.Join(" ", page)),
         ["--release-notes"] => new ReleaseNotes(),
         ["--welcome"] => new Welcome(),
-        _ => new Home(),
+        _ => new UnknownArguments(string.Join(" ", args)),
     };
 }
