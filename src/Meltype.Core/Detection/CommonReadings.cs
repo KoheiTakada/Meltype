@@ -40,6 +40,11 @@ internal static class CommonReadings
     /// <summary>日本人の姓・名の読み (dictionaries/special/names.generated.txt)。長音を除いた形 (さとう → さと) で入れる。<see cref="WithoutLongVowels"/> で引く。</summary>
     public static PackedWordSet Names => SharedNames.Value;
 
+    private static readonly Lazy<PackedWordSet> SharedNameReadings = new(() => PackedWordSet.FromLines(DictionarySource.ReadEmbedded("names.generated.txt")));
+
+    /// <summary>日本人の姓・名の読み (dictionaries/special/names.generated.txt) を、書いてあるとおりの形で入れたもの。小文字で打った名前 (yukihide) を日英の区切りで 1 つの日本語の語にする。</summary>
+    public static PackedWordSet NameReadings => SharedNameReadings.Value;
+
     /// <summary>
     /// お段の後ろの う・お と、う段の後ろの う を除く (さとう・おおの・ゆうき → さと・おの・ゆき)。
     /// ヘボン式のローマ字は長音を書かない (Sato・Ono・Yuki) ので、打った綴りの読みと名前の読みを、両方この形にして比べる。
@@ -69,13 +74,13 @@ internal static class CommonReadings
     /// <summary>英字の固有名詞 (CLASS PROPER_NOUN で SPELLING のある語) の読み (GitHub の ぎっとはぶ)。</summary>
     public static PackedWordSet Brands => SharedBrands.Value;
 
-    private static readonly Lazy<ImmutableArray<string>> SharedLetterKana = new(() => [.. WordDictionary.LetterKanaReadings().SelectMany(WordDictionary.MozcReadings).Distinct()]);
+    private static readonly Lazy<ImmutableArray<string>> SharedAsciiKana = new(() => [.. WordDictionary.AsciiKanaReadings().SelectMany(WordDictionary.MozcReadings).Distinct()]);
 
     /// <summary>
-    /// 語の辞書の、英字とかなが混ざる読み (IgGそがいやく・みとうjr) と、英字を小文字にした読み (iggそがいやく)。Mozc のデータにある読みと同じ。
+    /// 語の辞書の、英数字とかなが混ざる読み (IgGそがいやく・みとうjr) と、英字を小文字にした読み (iggそがいやく)。Mozc のデータにある読みと同じ。
     /// 日英の区切りで、打った英字とかなにまたがる日本語の語にする。
     /// </summary>
-    public static ImmutableArray<string> LetterKana => SharedLetterKana.Value;
+    public static ImmutableArray<string> AsciiKana => SharedAsciiKana.Value;
 
     private static readonly Lazy<PackedWordSet> SharedRare = new(() => PackedWordSet.FromLines(RareText(), firstField: true));
 
