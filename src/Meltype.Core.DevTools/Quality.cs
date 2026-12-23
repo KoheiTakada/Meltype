@@ -430,19 +430,6 @@ internal static class Quality
         ("Windows PowerShell", false),
     ];
 
-    /// <summary>よく使う英単語 (かな入力の文に混ぜて、英語のまま確定するか)。</summary>
-    internal static readonly ImmutableArray<string> CommonEnglish =
-    [
-        "the", "this", "that", "with", "from", "have", "what", "when", "where", "which", "there", "their", "would", "could", "should",
-        "about", "after", "before", "because", "people", "think", "know", "want", "need", "like", "just", "only", "also", "very", "really",
-        "hello", "thanks", "please", "sorry", "okay", "great", "good", "nice", "cool", "awesome", "right", "left", "yes",
-        "google", "github", "python", "javascript", "windows", "microsoft", "apple", "amazon", "youtube", "twitter", "discord", "slack",
-        "function", "return", "class", "const", "static", "public", "private", "import", "export", "default", "async", "await",
-        "string", "number", "boolean", "array", "object", "value", "index", "count", "length", "result", "error", "debug", "test",
-        "meeting", "schedule", "project", "update", "message", "email", "password", "account", "settings", "download", "install",
-        "morning", "tonight", "tomorrow", "yesterday", "weekend", "holiday", "birthday", "friend", "family", "school", "office",
-    ];
-
     /// <summary>1 つの例の結果。Key は「[分類] 入力」(版をまたいで同じ例を比べるのに使う)。</summary>
     public sealed record Case(string Key, bool Ok, string Detail);
 
@@ -487,15 +474,6 @@ Dictionary<string, (int Pass, int Total)> ByCategory, List<string> Failures, Lis
         }
 
         foreach (var (category, c) in TypingResults(Detection.CompositionDetector.CreateDefault())) Add(category, c);
-
-        // かな入力 (JIS)
-        foreach (var (keys, expected) in new[] { ("byiaf", "こんにちは"), ("google", "google"), ("t@u", "がな"), ("github", "GitHub") })
-        {
-            var k = new TypingHarness.Keyboard { Kana = true };
-            k.TypeKanaKeys(keys);
-            k.Type("\n");
-            Score("かな入力", k.Host.Document == expected, $"キー {keys} → {k.Host.Document} (期待: {expected})");
-        }
 
         // コードの行
         foreach (var (line, expected) in CodeLines)

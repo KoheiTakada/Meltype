@@ -9,7 +9,7 @@ namespace Meltype.Detection;
 /// <see cref="CompositionDetector"/> の部品。どれも作った後は書き換えない。
 /// 組み込みの辞書だけから作る部品は、作るのに数 ms かかるので、プロセスで 1 つを共有する。
 /// </summary>
-internal sealed record DetectorParts(RomajiDetector Romaji, EnglishDetector English, ProperNouns Proper, KanaDetector Kana)
+internal sealed record DetectorParts(RomajiDetector Romaji, EnglishDetector English, ProperNouns Proper, JapaneseKanaWords JapaneseKana)
 {
     private static readonly Lazy<DetectorParts> BuiltIn = new(() => Create(null, Config.RomajiTable.Standard));
 
@@ -23,6 +23,6 @@ internal sealed record DetectorParts(RomajiDetector Romaji, EnglishDetector Engl
         var japaneseWords = DictionarySource.ParseWords(DictionarySource.ReadEmbedded("treat-as-japanese.txt")).Concat(DictionarySource.LoadUser("japanese.txt", userDictionaryDirectory)).ToList();
         var proper = ProperNouns.Load(userDictionaryDirectory);
         var english = new EnglishDetector(DictionarySource.LoadEnglish(userDictionaryDirectory).Concat(proper.LowercaseWords));
-        return new(romaji, english, proper, new KanaDetector(japaneseWords, romaji));
+        return new(romaji, english, proper, new JapaneseKanaWords(japaneseWords, romaji));
     }
 }

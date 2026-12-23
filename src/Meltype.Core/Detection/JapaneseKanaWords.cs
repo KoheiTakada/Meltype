@@ -5,12 +5,12 @@ using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Detection;
 
-/// <summary>辞書 (treat-as-japanese.txt と、ユーザーの japanese.txt) の日本語の語を、かなで引く。</summary>
-internal sealed class KanaDetector
+/// <summary>日本語の辞書 (treat-as-japanese.txt) の語の、かなの集合。</summary>
+internal sealed class JapaneseKanaWords
 {
     private readonly PackedWordSet _words;
 
-    public KanaDetector(IEnumerable<string> canonicalRomajiWords, RomajiDetector romaji)
+    public JapaneseKanaWords(IEnumerable<string> canonicalRomajiWords, RomajiDetector romaji)
     {
         var words = new List<string>();
         foreach (var word in canonicalRomajiWords)
@@ -23,5 +23,5 @@ internal sealed class KanaDetector
     }
 
     /// <summary>辞書 (treat-as-japanese.txt) の日本語の語のかなか。</summary>
-    public bool IsJapaneseWord(string kana) => _words.Contains(kana);
+    public bool Contains(string kana) => _words.Contains(kana);
 }
