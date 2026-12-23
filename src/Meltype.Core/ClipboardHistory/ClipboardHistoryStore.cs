@@ -341,8 +341,8 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
     private static HistoryClip? MakeClip(ClipboardCaptureItem item, string self, ClipboardSource source, long copiedAt)
     {
         var package = source.PackageName ?? (source.PreserveExisting ? null : ClipboardSourceTracker.ExternalPackage(item.ProviderPackage, self));
-        if (item.Uri is { } uri && ClipboardUrl.IsNetworkUrl(uri))
-            return new(0, ClipboardKind.Link, Truncate(uri), null, "text/plain", null, null, copiedAt, package);
+        // URI だけのコピーは、空白などが混ざっていてリンクにできなくてもテキストとして残す。
+        if (item.Uri is { } uri && ClipboardUrl.HasNetworkScheme(uri)) return TextClip(uri, html: null, copiedAt, package);
         // 取り込んだ実体は型を問わず記録する。画像の型でなければ、貼り付けられるかは入力欄が mime で決める。
         if (IsOwnedName(item.StoredName))
         {

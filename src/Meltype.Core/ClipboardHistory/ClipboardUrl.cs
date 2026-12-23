@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Text;
+
 namespace Meltype.ClipboardHistory;
 
 internal static class ClipboardUrl
 {
     public static bool IsNetworkUrl(string value) =>
         // Uri は本文中の空白や改行もエスケープして受理する。コピー全体が URL のときだけ扱う。
-        !value.Any(char.IsWhiteSpace) && Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
-        (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) && uri.IsWellFormedOriginalString();
+        // IsWellFormedOriginalString は、実際の URL によくある ?x[]=1 や ?q=a|b を拒否するので使わない。
+        HasNetworkScheme(value) && !value.Any(char.IsWhiteSpace) && Uri.TryCreate(value, UriKind.Absolute, out _);
+
+    public static bool HasNetworkScheme(string value) =>
+        value.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || value.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
 
     public static string StripParameters(string value)
     {
-        int index = value.AsSpan().IndexOfAny('?', '#');
-        return index >= 0 && IsNetworkUrl(value.Trim()) ? value[..index] : value;
+        var url = value.Trim();
+        int index = url.AsSpan().IndexOfAny('?', '#');
+        // 「?id=1の件」のように URL の直後へ続く本文は、日本語をそのまま含むパラメータと区別できない。消さずに残す。
+        return index >= 0 && IsNetworkUrl(url) && Ascii.IsValid(url.AsSpan(index)) ? url[..index] : value;
     }
 }

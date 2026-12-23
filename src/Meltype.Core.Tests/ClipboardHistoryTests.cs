@@ -154,6 +154,7 @@ public static class ClipboardHistoryTests
     [Theory]
     [InlineData("https://example.com/a?id=1 の件、明日 10 時までに確認お願いします")]
     [InlineData("https://example.com/a#top\n次の行")]
+    [InlineData("https://example.com/a?id=1　全角の空白で続く本文")]
     public static void CleaningALinkCannotReplaceTextStartingWithAUrl(string text)
     {
         using var fixture = new ClipboardFixture();
@@ -163,6 +164,65 @@ public static class ClipboardHistoryTests
         Assert.False(clip.CanCleanUrl);
         Assert.False(fixture.Store.CleanLink(clip.Id, generation, Now).Ok);
         Assert.Equal(text, fixture.Store.Get(clip.Id, Now).Clip!.Text);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/a?id=1の件、確認お願いします")]
+    [InlineData("https://example.com/a#topを見てください")]
+    [InlineData("https://example.com/検索?q=日本語")]
+    public static void CleaningALinkCannotRemoveJapaneseFollowingAUrl(string text)
+    {
+        using var fixture = new ClipboardFixture();
+        var generation = fixture.Enable();
+        var clip = Assert.Single(fixture.Copy(generation, text).Clips!);
+        Assert.False(clip.CanCleanUrl);
+        Assert.False(fixture.Store.CleanLink(clip.Id, generation, Now).Ok);
+        Assert.Equal(text, fixture.Store.Get(clip.Id, Now).Clip!.Text);
+    }
+
+    [Theory]
+    [InlineData(" https://example.com/a?id=1\n", "https://example.com/a")]
+    [InlineData("HTTP://example.com/a?x[]=1&q=a|b", "HTTP://example.com/a")]
+    [InlineData("https://example.com/a?q=%E6%97%A5#top", "https://example.com/a")]
+    [InlineData("https://example.com/記事?utm=1", "https://example.com/記事")]
+    public static void CleaningALinkRemovesParametersWhenTheWholeCopyIsAUrl(string text, string expected)
+    {
+        using var fixture = new ClipboardFixture();
+        var generation = fixture.Enable();
+        var clip = Assert.Single(fixture.Copy(generation, text).Clips!);
+        Assert.Equal(ClipboardKind.Link, clip.Kind);
+        Assert.Equal(expected, fixture.Store.CleanLink(clip.Id, generation, Now).NormalizedText);
+        Assert.Equal(expected, fixture.Store.Get(clip.Id, Now).Clip!.Text);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/a?id=1 の件", "text")]
+    [InlineData("https://example.com/a?x[]=1", "link")]
+    public static void CopiedUrisAreKeptEvenWhenTheyAreNotASingleUrl(string uri, string kind)
+    {
+        using var fixture = new ClipboardFixture();
+        var clip = Assert.Single(fixture.Capture(fixture.Enable(), Now, [new(Uri: uri)]).Clips!);
+        Assert.Equal((kind, uri), (clip.Kind.ToString().ToLowerInvariant(), clip.Text));
+    }
+
+    [Fact]
+    public static void SavedHistoryKeepsTextInOldLinksAndMediaWithoutAHash()
+    {
+        using var fixture = new ClipboardFixture();
+        var generation = fixture.Enable();
+        const string text = "https://example.com/a?id=1 の件";
+        string media = fixture.WriteMedia("以前の画像");
+        File.WriteAllText(System.IO.Path.Combine(fixture.Path, "clipboard-history.json"), $$"""
+            {"nextId":3,"clips":[
+              {"clip":{"id":1,"kind":"link","text":"{{text}}","html":null,"mime":"text/plain","fileName":null,"storedName":null,"createdAtMs":{{Now}} } },
+              {"clip":{"id":2,"kind":"image","text":"image","html":null,"mime":"image/png","fileName":"image","storedName":"{{media}}","createdAtMs":{{Now}} } }]}
+            """);
+
+        Assert.Equal([2L, 1L], fixture.Store.List(Now, ClipboardFilter.All).Clips!.Select(clip => clip.Id));
+        Assert.False(fixture.Store.CleanLink(1, generation, Now).Ok);
+        Assert.Equal(text, fixture.Store.Get(1, Now).Clip!.Text);
+        Assert.Equal(3, fixture.Copy(generation, "新しいコピー", Now + 1).Clips!.Length);
+        Assert.True(File.Exists(fixture.MediaPath(media)));
     }
 
     [Fact]
