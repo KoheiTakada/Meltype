@@ -41,6 +41,8 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 従	CLASS NOUN	READING じゅう
 # Issue #3373 (週刊少年ジャンプの作品名)
 マッシュル	CLASS PROPER_NOUN	READING まっしゅる
+# Issue #3254 (3 つ以上の数の比。Mozc は レンピ・連pi にする)
+連比	CLASS NOUN	READING れんぴ
 # 英字とかなが混ざる読みの語。英字の部分は、当てる大文字・小文字で書く (IgG は igg・IgG で打つと当たり、IGG では当たらない)
 IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 未踏ジュニア	CLASS PROPER_NOUN	READING みとうjr
