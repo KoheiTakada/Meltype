@@ -32,10 +32,6 @@ internal class CoreClipboardClient(context: Context, onNativeUnavailable: () -> 
         call("setEnabled", "enabled" to enabled, "nowMs" to now).state()
     }
 
-    fun setRetention(days: Int) = synchronized(CoreConfig.writeLock) {
-        call("setRetention", "days" to days).state()
-    }
-
     fun list(filter: String): ClipboardList {
         val result = call("list", "filter" to filter)
         return ClipboardList(result.getJSONArray("clips").objects().map(HistoryClip::fromJson),
@@ -84,12 +80,10 @@ internal class CoreClipboardClient(context: Context, onNativeUnavailable: () -> 
 
     private fun JSONObject.state(): ClipboardState {
         val state = getJSONObject("state")
-        val options = state.getJSONArray("retentionOptions")
         return ClipboardState(
             enabled = state.getBoolean("enabled"),
             generation = state.getLong("generation"),
-            retentionDays = state.getInt("retentionDays"),
-            retentionMs = state.getLong("retentionMs"), retentionOptions = List(options.length(), options::getInt),
+            retentionMs = state.getLong("retentionMs"),
         )
     }
 }
@@ -115,9 +109,7 @@ internal class ClipboardNativeCall(
 internal data class ClipboardState(
     val enabled: Boolean? = null,
     val generation: Long = 0,
-    val retentionDays: Int = 0,
     val retentionMs: Long = 0,
-    val retentionOptions: List<Int> = emptyList(),
 )
 
 internal data class ClipboardList(val items: List<HistoryClip>, val pill: HistoryClip?, val pillExpiresAtMs: Long?)

@@ -35,7 +35,6 @@ public sealed class ClipboardRequests
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "op")]
 [JsonDerivedType(typeof(GetState), "getState")]
 [JsonDerivedType(typeof(SetEnabled), "setEnabled")]
-[JsonDerivedType(typeof(SetRetention), "setRetention")]
 [JsonDerivedType(typeof(RegisterInternalCopy), "registerInternalCopy")]
 [JsonDerivedType(typeof(EnterEditor), "enterEditor")]
 [JsonDerivedType(typeof(LeaveEditor), "leaveEditor")]
@@ -65,12 +64,6 @@ internal sealed record SetEnabled(bool Enabled) : ClipboardRequest
 {
     internal override ClipboardResponse Apply(ClipboardHistoryStore store) =>
         store.SetEnabled(Enabled, Time);
-}
-
-internal sealed record SetRetention(int Days) : ClipboardRequest
-{
-    internal override ClipboardResponse Apply(ClipboardHistoryStore store) =>
-        store.SetRetention(Days, Time);
 }
 
 internal sealed record RegisterInternalCopy(string Token, string? SourcePackage = null) : ClipboardRequest

@@ -440,7 +440,7 @@ class MainActivity : Activity() {
             entry("ユーザー辞書", "読みから変換する単語の一覧と登録", "✎",
                 selected = selected == Page.DICTIONARY || selected == Page.WORD_EDIT) { navigate(Page.DICTIONARY) }
             divider()
-            entry("クリップボード", "履歴へのアクセスと保存期間", "❐", selected = selected == Page.CLIPBOARD) {
+            entry("クリップボード", "履歴へのアクセス", "❐", selected = selected == Page.CLIPBOARD) {
                 navigate(Page.CLIPBOARD)
             }
         }
@@ -670,8 +670,7 @@ class MainActivity : Activity() {
 
     private fun clipboard(content: LinearLayout) {
         clipboardAccess.initialize()
-        val state = clipboardAccess.current
-        val enabled = state.enabled
+        val enabled = clipboardAccess.current.enabled
         title(content, "クリップボード")
         card(content) {
             entry(
@@ -680,16 +679,9 @@ class MainActivity : Activity() {
                 checked = enabled,
                 onToggle = { clipboardAccess.setEnabled(it) },
             )
-            divider()
-            val days = state.retentionDays
-            val options = state.retentionOptions
-            entry("履歴の保存期間", if (options.isEmpty()) "履歴を確認中…" else "${days}日") {
-                if (options.isNotEmpty()) choose("履歴の保存期間", options.indexOf(days),
-                    options.map { count -> "${count}日" to { clipboardAccess.setRetention(count) } })
-            }
         }
         hint(content, "コピーした文字・画像・ファイルを端末の中に残し、キーボードのクリップボードのボタンから貼り付ける。" +
-            "保存期間を短くすると、期限を過ぎた履歴は削除される。")
+            "コピーから 30 日を過ぎた履歴は削除される。")
     }
 
     private fun dictionary(content: LinearLayout) {

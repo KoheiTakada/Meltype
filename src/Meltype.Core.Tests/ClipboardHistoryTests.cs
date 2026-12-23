@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using Meltype.ClipboardHistory;
+using Meltype.Config;
 
 namespace Meltype.Tests;
 
@@ -83,17 +84,17 @@ public static class ClipboardHistoryTests
     public static void ClipboardExpiresAtTheRetentionBoundaryAndPrunesOwnedAndOrphanMedia()
     {
         using var fixture = new ClipboardFixture();
-        var generation = fixture.Enable(Now - 3 * Day);
+        var generation = fixture.Enable(Now - Day);
         string media = fixture.WriteMedia("期限切れになる画像");
         string orphan = fixture.WriteMedia("孤立した画像");
         string staging = fixture.WriteMedia("受け渡し前の画像");
         File.SetLastWriteTimeUtc(fixture.MediaPath(orphan), DateTimeOffset.FromUnixTimeMilliseconds(Now - Day).UtcDateTime);
-        File.SetLastWriteTimeUtc(fixture.MediaPath(staging), DateTimeOffset.FromUnixTimeMilliseconds(Now).UtcDateTime);
+        File.SetLastWriteTimeUtc(fixture.MediaPath(staging), DateTimeOffset.FromUnixTimeMilliseconds(Now + 29 * Day).UtcDateTime);
         var clip = fixture.Capture(generation, Now, [new(StoredName: media, Mime: "image/png")], copiedAt: Now - Day).Clips![0];
         Assert.Equal(clip, fixture.Store.Get(clip.Id, Now + 29 * Day).Clip);
         Assert.Null(fixture.Store.Get(clip.Id, Now + 29 * Day + 1).Clip);
         Assert.True(File.Exists(fixture.MediaPath(media)));
-        Assert.Equal(1, fixture.Store.SetRetention(1, Now + 1).PrunedCount);
+        Assert.Equal(1, fixture.Store.Prune(Now + 29 * Day + 1));
         Assert.False(File.Exists(fixture.MediaPath(media)));
         Assert.False(File.Exists(fixture.MediaPath(orphan)));
         Assert.True(File.Exists(fixture.MediaPath(staging)));
@@ -147,7 +148,7 @@ public static class ClipboardHistoryTests
 
         Assert.True(fixture.Store.Delete(unknown.Id, generation, Now + 2).Ok);
         Assert.False(File.Exists(fixture.MediaPath(untyped)));
-        Assert.Equal(2, fixture.Store.SetRetention(1, Now + 2 * Day).PrunedCount);
+        Assert.Equal(2, fixture.Store.Prune(Now + 31 * Day));
         Assert.False(File.Exists(fixture.MediaPath(pdf)));
     }
 
@@ -430,6 +431,18 @@ public static class ClipboardHistoryTests
             reopened.SetEnabled(true, Now);
             Assert.Equal("許可中の履歴", reopened.List(Now, ClipboardFilter.All).Clips!.Single().Text);
         }
+    }
+
+    [Fact]
+    public static void ConfigWithTheRemovedRetentionSettingStillLoads()
+    {
+        using var fixture = new ClipboardFixture();
+        File.WriteAllText(System.IO.Path.Combine(fixture.Path, "config.json"),
+            """{"ClipboardHistoryEnabled":true,"ClipboardRetentionDays":365,"LiveConversion":false}""");
+        Assert.True(fixture.Store.GetState(true, false).State!.Enabled);
+        Assert.False(new SettingsFile(System.IO.Path.Combine(fixture.Path, "config.json")).Current.LiveConversion);
+        var clip = fixture.Copy(0, "コピー").Clips![0];
+        Assert.Null(fixture.Store.Get(clip.Id, Now + 30 * Day + 1).Clip);
     }
 
     [Fact]

@@ -121,16 +121,6 @@ internal class ClipboardAccess private constructor(private val app: Context) {
         }
     }
 
-    fun setRetention(days: Int) {
-        val revision = permissionRevision
-        execute {
-            val updated = core.setRetention(days)
-            mainHandler.post {
-                if (revision == permissionRevision) publish(updated)
-            }
-        }
-    }
-
     private fun publish(updated: ClipboardState) {
         state = updated
         notifyListeners()

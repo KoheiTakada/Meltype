@@ -48,24 +48,6 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         }
     }
 
-    public ClipboardResponse SetRetention(int days, long now)
-    {
-        if (!Settings.ClipboardRetentionOptions.Contains(days))
-            return new(State: State(), Error: "保存期間が選択肢にありません。");
-
-        lock (_stateLock)
-        {
-            _config.Edit(config =>
-            {
-                var changed = config.Clone();
-                changed.ClipboardRetentionDays = days;
-                return changed;
-            });
-        }
-        int pruned = Prune(now);
-        return new(State: State(), PrunedCount: pruned);
-    }
-
     public ClipboardResponse Capture(Capture request)
     {
         long now = request.Time;
@@ -106,7 +88,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
                 }
                 if (!saved) return new(State: State(), Saved: false);
 
-                RemoveExpired(entries, now, State().RetentionMs);
+                RemoveExpired(entries, now);
                 if (!Commit(new(nextId, entries.ToArray()), CanWrite))
                     return new(State: State(), Saved: false);
                 return VisibleResponse(now) with { Saved = true };
@@ -129,7 +111,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         {
             var state = State();
             var clip = state.Enabled ? FindClip(id) : null;
-            return new(State: state, Clip: clip?.IsRetained(now, state.RetentionMs) == true ? clip : null);
+            return new(State: state, Clip: clip?.IsRetained(now) == true ? clip : null);
         }
     }
 
@@ -161,7 +143,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
                 var existing = entries[duplicate].Clip;
                 replacement = existing with { CreatedAtMs = now, SourcePackage = previous.SourcePackage ?? existing.SourcePackage };
                 entries[duplicate] = new(replacement);
-                RemoveExpired(entries, now, State().RetentionMs);
+                RemoveExpired(entries, now);
             }
             else
             {
@@ -202,7 +184,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         {
             var history = History();
             var entries = history.Entries.ToList();
-            int removed = RemoveExpired(entries, now, State().RetentionMs);
+            int removed = RemoveExpired(entries, now);
             if (removed > 0) Commit(new(history.NextId, entries.ToArray()));
             SweepOrphans(now);
             return removed;
@@ -226,8 +208,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         lock (_stateLock)
         {
             var runtime = Runtime();
-            var config = _config.Current;
-            return new(config.ClipboardHistoryEnabled, runtime.Generation, runtime.EnabledAtMs, config.ClipboardRetentionDays);
+            return new(_config.Current.ClipboardHistoryEnabled, runtime.Generation, runtime.EnabledAtMs);
         }
     }
 
@@ -312,7 +293,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         var state = State();
         if (!state.Enabled) return new(State: state, Clips: []);
         var clips = History().Entries.Select(entry => entry.Clip)
-            .Where(clip => clip.IsRetained(now, state.RetentionMs))
+            .Where(clip => clip.IsRetained(now))
             .OrderByDescending(clip => clip.CreatedAtMs).ThenByDescending(clip => clip.Id).ToArray();
         // タブは一覧だけを絞り込む。候補バーには全履歴の最新のコピーを使う。
         var latest = clips.FirstOrDefault();
@@ -412,8 +393,8 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         }, mediaHash);
     }
 
-    private static int RemoveExpired(List<ClipboardEntry> entries, long now, long retention) =>
-        entries.RemoveAll(entry => !entry.Clip.IsRetained(now, retention));
+    private static int RemoveExpired(List<ClipboardEntry> entries, long now) =>
+        entries.RemoveAll(entry => !entry.Clip.IsRetained(now));
 
     private static bool IsOwnedName(string? name) => name?.Length == 36 &&
         Guid.TryParseExact(name, "D", out var uuid) && name == uuid.ToString("D");

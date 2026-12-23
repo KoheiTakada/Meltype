@@ -101,7 +101,7 @@ internal class CoreConfig(private val directory: File) {
     }
 
     companion object {
-        // 履歴の許可・保存期間も同じ config.json を読み直して書く。設定画面同士の変更を互いに上書きさせない。
+        // 履歴の許可も同じ config.json を読み直して書く。設定画面同士の変更を互いに上書きさせない。
         val writeLock = Any()
 
         /** The JSON Schema the Core writes next to config.json (SettingsSchema.FileName). */

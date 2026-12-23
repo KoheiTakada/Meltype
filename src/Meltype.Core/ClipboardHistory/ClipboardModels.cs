@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json.Serialization;
-using Meltype.Config;
 
 namespace Meltype.ClipboardHistory;
 
@@ -28,7 +26,7 @@ internal enum ClipboardAccessState
 
 internal static class ClipboardLimits
 {
-    public const long DayMs = 24L * 60 * 60 * 1000;
+    public const long RetentionMs = 30L * 24 * 60 * 60 * 1000;
     public const int MaxText = 200_000;
     public const int MaxMediaBytes = 16 * 1024 * 1024;
     public const int MaxItemsPerCapture = 8;
@@ -37,10 +35,10 @@ internal static class ClipboardLimits
 
 internal sealed record ClipboardRuntimeState(long Generation = 0, long EnabledAtMs = 0, string? ConsumedCopyToken = null);
 
-internal sealed record ClipboardState(bool Enabled, long Generation, long EnabledAtMs, int RetentionDays)
+internal sealed record ClipboardState(bool Enabled, long Generation, long EnabledAtMs)
 {
-    public long RetentionMs => RetentionDays * ClipboardLimits.DayMs;
-    public ImmutableArray<int> RetentionOptions { get; } = Settings.ClipboardRetentionOptions;
+    // キーボードは、表示中の履歴を貼り付ける直前にもこの値で期限を確かめる。
+    public long RetentionMs { get; } = ClipboardLimits.RetentionMs;
 }
 
 internal sealed record ClipboardField(bool IsNoField = false, bool IsPassword = false, bool IsPrivate = false,
@@ -58,7 +56,7 @@ internal sealed record HistoryClip(
     public bool IsMedia => Kind is ClipboardKind.Image or ClipboardKind.File;
     public bool CanCleanUrl => Kind == ClipboardKind.Link && ClipboardUrl.StripParameters(Text) != Text;
 
-    public bool IsRetained(long nowMs, long retentionMs) => CreatedAtMs >= nowMs - retentionMs;
+    public bool IsRetained(long nowMs) => CreatedAtMs >= nowMs - ClipboardLimits.RetentionMs;
     public string CopyToken() => CopyToken(Id, CreatedAtMs);
     public static string CopyToken(long id, long createdAt) => string.Create(CultureInfo.InvariantCulture, $"{id}:{createdAt}");
 }

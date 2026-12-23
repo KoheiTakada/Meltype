@@ -34,5 +34,5 @@ internal static class ClipboardPolicy
         observedEnabled && observedGeneration == current.Generation;
 
     public static bool AllowsAction(ClipboardState current, long observedGeneration, HistoryClip clip, long nowMs) =>
-        current.Enabled && current.Generation == observedGeneration && clip.IsRetained(nowMs, current.RetentionMs);
+        current.Enabled && current.Generation == observedGeneration && clip.IsRetained(nowMs);
 }
