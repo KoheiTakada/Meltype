@@ -129,16 +129,15 @@ internal static class EngineClauses
     /// 変換エンジンに渡すと別の記号 (© ．．． ＠) にされるので、そのままの文節にする。数字は、記号・英字とつながっていればそのまま
     /// (3.0 の 3 を 1 文字だけ渡すと ❸ にされる)、それ以外は変換エンジンに渡す (2026ねん → 2026年)。
     /// 語の辞書の英字とかなが混ざる読み (みとうjr・iggそがいやく) は Mozc のデータにあるので、英字も変換エンジンに渡す。
+    /// 語の辞書の記号とかなが混ざる読み (→ の ー>) は Mozc のデータに無いので、かなもそのままにして 1 つの文節にし、候補を語の辞書で引く (KeptClause)。
+    /// かなだけを変換エンジンに渡すと、ー と > の 2 つの文節に分かれ、読み全体の語 (→) が出ない (#3064)。
     /// </summary>
     private static bool[] KeptChars(string kana)
     {
         var keep = new bool[kana.Length];
         for (var i = 0; i < kana.Length; i++) keep[i] = kana[i] is >= '!' and <= '~' && !char.IsAsciiDigit(kana[i]);
-        foreach (var reading in CommonReadings.LetterKana)
-        {
-            for (var at = kana.IndexOf(reading, StringComparison.Ordinal); at >= 0; at = kana.IndexOf(reading, at + reading.Length, StringComparison.Ordinal))
-                Array.Fill(keep, false, at, reading.Length);
-        }
+        foreach (var reading in CommonReadings.LetterKana) Fill(reading, false);
+        foreach (var reading in SymbolKana.Value) Fill(reading, true);
         for (var i = 0; i < kana.Length; i++)
         {
             if (!char.IsAsciiDigit(kana[i])) continue;
@@ -149,7 +148,15 @@ internal static class EngineClauses
             i = end - 1;
         }
         return keep;
+
+        void Fill(string reading, bool value)
+        {
+            for (var at = kana.IndexOf(reading, StringComparison.Ordinal); at >= 0; at = kana.IndexOf(reading, at + reading.Length, StringComparison.Ordinal))
+                Array.Fill(keep, value, at, reading.Length);
+        }
     }
+
+    private static readonly Lazy<System.Collections.Immutable.ImmutableArray<string>> SymbolKana = new(Libraries.Lexicon.WordDictionary.SymbolKanaReadings);
 
     /// <summary>そのままにする英字・記号の文節。ユーザー辞書に英字のまま登録した読み (zh → ←) はここでも引く。</summary>
     private static Clause KeptClause(CompositionTextState text, ConversionEnv env, string run)
@@ -216,12 +223,14 @@ internal static class EngineClauses
 
     /// <summary>
     /// 句読点か打った記号だけの文節で、最初の候補の文字がどれも、打った文字のままか打っている間の表示と同じ形 (句読点は , . にした形も) のもの。
+    /// 記号とかなが混ざる読みの文節 (ー>: <see cref="KeptChars"/>) も、かなが読みのままなら含める。
     /// 変換エンジン・学習で選んだ別の記号は変えない。
     /// </summary>
     private static bool IsTypedSymbols(Clause clause, SymbolStyle symbols) =>
         clause.Reading.Length > 0 && clause.First.Length == clause.Reading.Length &&
         clause.Reading.Zip(clause.First).All(p => ComposedText.IsMark(p.First) ? p.Second == p.First || p.Second == (p.First == '、' ? ',' : '.')
-            : NotationRules.IsTypedSymbol(p.First) && (p.Second == p.First || p.Second == NotationRules.Symbol(p.First, symbols, closing: false) || p.Second == NotationRules.Symbol(p.First, symbols, closing: true)));
+            : NotationRules.IsTypedSymbol(p.First) ? p.Second == p.First || p.Second == NotationRules.Symbol(p.First, symbols, closing: false) || p.Second == NotationRules.Symbol(p.First, symbols, closing: true)
+            : p.Second == p.First && clause.Reading.Any(NotationRules.IsTypedSymbol));
 
     /// <summary>
     /// 変換エンジンで文節に区切って変換する。use は頼む用途。打っている間に見せる答え (env.LiveQuery) なら、その問い合わせを通す。
