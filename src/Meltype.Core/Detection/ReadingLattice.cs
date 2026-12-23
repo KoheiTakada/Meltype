@@ -1011,40 +1011,19 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     private static bool Standalone(string text, int start, int end, bool afterEnglish) =>
         (start == 0 ? afterEnglish : !char.IsAsciiLetter(text[start - 1])) && (end == text.Length || !char.IsAsciiLetter(text[end]));
 
-    /// <summary>
-    /// 選んだ候補の並びを、英語・日本語の区間の並びにする (続いた日本語の候補は 1 つの区間にする。英語の候補は 1 つずつの区間)。
-    /// 記号・数字の候補は日本語の区間に入れる。ただし英語の候補のすぐ後ろの数字は、後ろに日本語が続かなければ (入力の最後か英語の前)、
-    /// その英単語の一部として英語の区間に入れる (MP3・Base64・IPv4)。日本語の区間にすると、入力が日本語で終わる扱いになり、
-    /// Space で確定して空白を入れずに変換していた (#3187)。後ろに日本語が続く数字 (sample3ko の 3個) と、記号 (x64, の読点) は日本語の区間のまま。
-    /// </summary>
+    /// <summary>選んだ候補の並びを、英語・日本語の区間の並びにする (続いた日本語の候補は 1 つの区間にする。英語の候補は 1 つずつの区間)。</summary>
     private List<CompositionSegment> ToSegments(Prepared prepared, string text, int[] unitAt, int unitsEnd, List<LatticeEdge> edges)
     {
         var segments = new List<CompositionSegment>();
-        for (var i = 0; i < edges.Count; i++)
+        foreach (var edge in edges)
         {
-            var edge = edges[i];
             var raw = text[edge.Start..edge.End];
-            if (segments.Count > 0 && segments[^1].IsEnglish && IsDigitEdge(text, edge) && EndsEnglishWord(text, edges, i))
-            {
-                segments[^1] = segments[^1] with { Raw = segments[^1].Raw + raw };
-                continue;
-            }
             var kana = edge.English ? "" : EdgeKana(prepared, text, unitAt, unitsEnd, edge);
             if (segments.Count > 0 && !edge.English && !segments[^1].IsEnglish)
                 segments[^1] = segments[^1] with { Kana = segments[^1].Kana + kana, Raw = segments[^1].Raw + raw };
             else segments.Add(new CompositionSegment(edge.English, kana, raw));
         }
         return segments.Count > 0 ? segments : [new CompositionSegment(false, "", text)];
-    }
-
-    private static bool IsDigitEdge(string text, LatticeEdge edge) =>
-        edge.Neutral && edge.End > edge.Start && !text.AsSpan(edge.Start, edge.End - edge.Start).ContainsAnyExceptInRange('0', '9');
-
-    /// <summary>edges[i] から続く数字の候補の後ろが、入力の最後か英語の候補か (数字が前の英単語の終わりか)。</summary>
-    private static bool EndsEnglishWord(string text, List<LatticeEdge> edges, int i)
-    {
-        while (i < edges.Count && IsDigitEdge(text, edges[i])) i++;
-        return i == edges.Count || edges[i].English;
     }
 
     /// <summary>
