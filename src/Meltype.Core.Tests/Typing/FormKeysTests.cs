@@ -399,6 +399,31 @@ public static class FormKeysTests
         Assert.Equal("hoge", kana.Showing, "かなに見えているときも 1 回目は打ったまま");
     }
 
+    // #2689
+    [Fact]
+    public static void ControlKanaAfterResizePreservesOtherClauses()
+    {
+        // 区切りを変えた後は、F6・F7 と、同じ働きの Ctrl+U・Ctrl+I のどちらも選んだ文節だけに効く (設定「変換中の F6〜F10 は選んだ文節だけに効かせる」が OFF でも)
+        foreach (var control in new[] { true, false })
+        {
+            var k = new Keyboard();
+            k.Type("m3e4wotukau ");
+            k.Press(VirtualKeys.Right);
+            ShiftArrow(k, VirtualKeys.Left);
+            foreach (var (key, function, expected) in new[] { ('I', VirtualKeys.F7, "3エ4ヲツカ"), ('U', VirtualKeys.F6, "3え4をつか") })
+            {
+                if (control)
+                {
+                    k.Key(VirtualKeys.LControl);
+                    k.Press(key);
+                    k.Key(VirtualKeys.LControl, up: true);
+                }
+                else k.Press(function);
+                Assert.Equal($"m|{expected}|う", string.Join("|", k.Host.View!.Clauses!), control ? $"Ctrl+{key}" : $"F{function - 0x6F}");
+            }
+        }
+    }
+
     // #678
     [Fact]
     public static void FunctionKeysCanAffectOnlyTheSelectedClause()
