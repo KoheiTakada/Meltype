@@ -436,19 +436,20 @@ public static class ConversionTests
         }
     }
     [Fact]
-    public static void LetterKanaReading_ReachesEngineAsTyped()
+    public static void AsciiKanaReading_ReachesEngineAsTyped()
     {
-        // 語の辞書の英字とかなが混ざる読み (みとうjr → 未踏ジュニア・IgGそがいやく → IgG阻害薬) は、英字を打ったまま読みに入れて変換エンジンに頼む
-        // (Mozc のデータに読みがある。この FakeMozc は読みをそのまま返す)。英字は読みのとおりか、すべて小文字で打ったときだけ
+        // 語の辞書の英数字とかなが混ざる読み (みとうjr → 未踏ジュニア・IgGそがいやく → IgG阻害薬) は、英数字を打ったまま読みに入れて変換エンジンに頼む
+        // (Mozc のデータに読みがある。この FakeMozc は読みを 1 つの文節で返す)。英字は読みのとおりか、すべて小文字で打ったときだけ
         foreach (var (typed, reading) in new[]
         {
             ("mitoujr", "みとうjr"), ("kyouhamitoujr", "きょうはみとうjr"),
             ("iggsogaiyaku", "iggそがいやく"), ("IgGsogaiyaku", "IgGそがいやく"),
+            ("ginrou999", "ぎんろう999"), ("9rou", "9ろう"), ("ginroureberu999", "ぎんろうれべる999"),
         })
         {
             var k = new Keyboard();
             k.Type(typed + " ");
-            Assert.Equal(reading, string.Concat(k.Host.View!.Clauses!), typed);
+            Assert.Equal(reading, string.Join("|", k.Host.View!.Clauses!), typed);
         }
 
         // ライブ変換の確定 (Enter) も、Space と同じ読み (入力途中の子音 r を含む みとうjr) で変換する
