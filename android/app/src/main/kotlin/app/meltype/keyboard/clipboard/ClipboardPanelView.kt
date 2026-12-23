@@ -67,6 +67,7 @@ class ClipboardPanelView(
 ) : LinearLayout(context) {
     var onPick: ((HistoryClip) -> Unit)? = null
     var onAction: ((HistoryClip, String) -> Unit)? = null
+    var onFilterChanged: (() -> Unit)? = null
     var onClose: (() -> Unit)? = null
     var onRequestPermission: (() -> Unit)? = null
 
@@ -151,7 +152,8 @@ class ClipboardPanelView(
     private val previews = ArrayList<PreviewTarget>()
     private val timeLabels = ArrayList<TimeLabel>()
     private val displayState = ClipboardPanelDisplayState()
-    private var filter = "all"
+    internal var filter = "all"
+        private set
 
     init {
         orientation = VERTICAL
@@ -266,10 +268,12 @@ class ClipboardPanelView(
                 background = shape(if (active) palette.accent else palette.functionKey, 14f)
                 isClickable = true
                 setOnClickListener {
+                    if (filter == id) return@setOnClickListener
                     filter = id
                     renderTabs()
                     scroll.scrollTo(0, 0)
-                    renderList()
+                    display(null, permissionRequired = displayState.mode == ClipboardPanelMode.PERMISSION_REQUIRED)
+                    onFilterChanged?.invoke()
                 }
             }, LayoutParams(LayoutParams.WRAP_CONTENT, dp(29)).apply {
                 if (filters.childCount > 0) marginStart = dp(FILTER_GAP_DP)
@@ -308,8 +312,7 @@ class ClipboardPanelView(
             renderPlaceholderCards()
             return
         }
-        val current = displayState.clips ?: return
-        val shown = current.filter { filter == "all" || it.kind == filter }
+        val shown = displayState.clips ?: return
         if (shown.isEmpty()) {
             list.addView(label("まだ履歴がありません", 13f, palette.subText).apply {
                 gravity = Gravity.CENTER

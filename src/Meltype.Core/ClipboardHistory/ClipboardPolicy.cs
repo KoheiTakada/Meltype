@@ -13,9 +13,6 @@ internal static class ClipboardPolicy
             true => ClipboardAccessState.Allowed,
         };
 
-    public static bool CanObserveCopy(bool enabled, ClipboardField? field) =>
-        enabled && field?.Access != ClipboardFieldAccess.Blocked;
-
     public static bool ShouldCaptureCopy(ClipboardField? atCopy, ClipboardField? now)
     {
         if (atCopy?.Access == ClipboardFieldAccess.Blocked || now?.Access == ClipboardFieldAccess.Blocked) return false;

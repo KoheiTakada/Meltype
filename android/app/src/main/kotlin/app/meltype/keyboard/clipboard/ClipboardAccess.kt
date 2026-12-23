@@ -12,21 +12,9 @@ import android.util.Log
 import java.util.concurrent.Executors
 
 internal enum class ClipboardAccessState {
-    INITIALIZING,
     APP_DISABLED,
     OS_DENIED,
     ALLOWED,
-}
-
-internal fun resolveClipboardAccessState(
-    appEnabled: Boolean?,
-    osAllowed: Boolean,
-    securityExceptionObserved: Boolean,
-): ClipboardAccessState = when {
-    appEnabled == null -> ClipboardAccessState.INITIALIZING
-    !appEnabled -> ClipboardAccessState.APP_DISABLED
-    !osAllowed || securityExceptionObserved -> ClipboardAccessState.OS_DENIED
-    else -> ClipboardAccessState.ALLOWED
 }
 
 /** Android 9 以前は unsafeCheckOpNoThrow がない。照会できない端末では読み取り時の例外で判定する。 */
@@ -185,9 +173,6 @@ internal class ClipboardAccess private constructor(private val app: Context) {
             },
         )
     }
-
-    fun state(securityDenied: Boolean): ClipboardAccessState =
-        resolveClipboardAccessState(current.enabled, isOsAccessAllowed(), securityDenied)
 
     companion object {
         private const val TAG = "ClipboardAccess"

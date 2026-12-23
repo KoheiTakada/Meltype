@@ -18,10 +18,9 @@ public static class ClipboardHistoryTests
     public static void ClipboardStartsOffAndIgnoresCopiesUntilEnabled()
     {
         using var fixture = new ClipboardFixture();
-        var state = fixture.Store.GetState(null, true, false);
+        var state = fixture.Store.GetState(true, false);
         Assert.Equal(ClipboardAccessState.AppDisabled, state.Access);
         Assert.False(state.State!.Enabled);
-        Assert.False(state.CanObserveCopy);
         Assert.False(fixture.Copy(0, "許可前").Saved);
         Assert.False(fixture.Capture(0, Now, [new("許可前")], observedEnabled: false).Saved);
         Assert.Empty(fixture.Store.List(Now, ClipboardFilter.All).Clips!);
@@ -64,7 +63,7 @@ public static class ClipboardHistoryTests
         Assert.False(fixture.Capture(generation, Now, [new("機密")], allowed, allowed, sensitive: true).Saved);
         Assert.False(fixture.Capture(generation, Now, [new("別の欄")], allowed, allowed with { EditorId = 11 }).Saved);
         Assert.Equal(Browser, fixture.Capture(generation, Now, [new("ページから")], noField, allowed).Clips![0].SourcePackage);
-        Assert.Equal(ClipboardAccessState.OsDenied, fixture.Store.GetState(allowed, false, false).Access);
+        Assert.Equal(ClipboardAccessState.OsDenied, fixture.Store.GetState(false, false).Access);
     }
 
     [Fact]
@@ -124,31 +123,6 @@ public static class ClipboardHistoryTests
     }
 
     [Fact]
-    public static void ClipboardRecognizesLegacyMediaWhenItIsCopiedAgain()
-    {
-        using var fixture = new ClipboardFixture();
-        var generation = fixture.Enable();
-        var name = fixture.WriteMedia("旧形式の画像");
-        var original = fixture.Capture(generation, Now, [new(StoredName: name, Mime: "image/png")]).Clips![0];
-        var path = System.IO.Path.Combine(fixture.Path, "clipboard-history.json");
-        var history = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
-        var entry = history["clips"]![0]!.AsObject();
-        entry.Remove("mediaHash");
-        entry["fingerprint"] = "image:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(fixture.MediaPath(name))));
-        File.WriteAllText(path, history.ToJsonString());
-
-        var store = new ClipboardHistoryStore(fixture.Path);
-        var duplicate = fixture.WriteMedia("旧形式の画像");
-        var result = store.Capture(new()
-        {
-            ObservedGeneration = generation, ObservedEnabled = true, NowMs = Now + 1,
-            Items = [new(StoredName: duplicate, Mime: "image/png")],
-        });
-        Assert.Equal(original with { CreatedAtMs = Now + 1 }, Assert.Single(result.Clips!));
-        Assert.False(File.Exists(fixture.MediaPath(duplicate)));
-    }
-
-    [Fact]
     public static void ClipboardRecordsNonImageMediaOnlyUnderAll()
     {
         using var fixture = new ClipboardFixture();
@@ -175,6 +149,35 @@ public static class ClipboardHistoryTests
         Assert.False(File.Exists(fixture.MediaPath(untyped)));
         Assert.Equal(2, fixture.Store.SetRetention(1, Now + 2 * Day).PrunedCount);
         Assert.False(File.Exists(fixture.MediaPath(pdf)));
+    }
+
+    [Theory]
+    [InlineData("https://example.com/a?id=1 の件、明日 10 時までに確認お願いします")]
+    [InlineData("https://example.com/a#top\n次の行")]
+    public static void CleaningALinkCannotReplaceTextStartingWithAUrl(string text)
+    {
+        using var fixture = new ClipboardFixture();
+        var generation = fixture.Enable();
+        var clip = Assert.Single(fixture.Copy(generation, text).Clips!);
+        Assert.Equal(ClipboardKind.Text, clip.Kind);
+        Assert.False(clip.CanCleanUrl);
+        Assert.False(fixture.Store.CleanLink(clip.Id, generation, Now).Ok);
+        Assert.Equal(text, fixture.Store.Get(clip.Id, Now).Clip!.Text);
+    }
+
+    [Fact]
+    public static void FilteringHistoryKeepsTheLatestCopyInThePill()
+    {
+        using var fixture = new ClipboardFixture();
+        var generation = fixture.Enable();
+        var link = fixture.Copy(generation, "https://example.com/").Clips![0];
+        var latest = fixture.Copy(generation, "最新の本文", Now + 1).Clips![0];
+        var filtered = fixture.Store.List(Now + 2, ClipboardFilter.Link);
+        Assert.Equal(link, Assert.Single(filtered.Clips!));
+        Assert.Equal(latest, filtered.Clip);
+        Assert.Equal(Now + 1 + 300_000, filtered.PillExpiresAtMs);
+        fixture.Store.ConsumePill(latest.Id, latest.CreatedAtMs);
+        Assert.Null(fixture.Store.List(Now + 2, ClipboardFilter.Link).PillExpiresAtMs);
     }
 
     [Fact]
@@ -226,14 +229,14 @@ public static class ClipboardHistoryTests
     public static void ClipboardKeepsBrokenJsonAndContinuesWithNewData()
     {
         using var fixture = new ClipboardFixture();
-        string settingsPath = System.IO.Path.Combine(fixture.Path, "clipboard-settings.json");
+        string runtimePath = System.IO.Path.Combine(fixture.Path, "clipboard-state.json");
         string historyPath = System.IO.Path.Combine(fixture.Path, "clipboard-history.json");
-        File.WriteAllText(settingsPath, "{");
+        File.WriteAllText(runtimePath, "{");
         File.WriteAllText(historyPath, "{");
-        Assert.False(fixture.Store.GetState(null, true, false).State!.Enabled);
+        Assert.False(fixture.Store.GetState(true, false).State!.Enabled);
         var generation = fixture.Enable();
         Assert.True(fixture.Copy(generation, "復旧").Saved);
-        Assert.Equal("{", File.ReadAllText(settingsPath + ".broken"));
+        Assert.Equal("{", File.ReadAllText(runtimePath + ".broken"));
         Assert.Equal("{", File.ReadAllText(historyPath + ".broken"));
         Assert.Equal("復旧", new ClipboardHistoryStore(fixture.Path).List(Now, ClipboardFilter.Text).Clips![0].Text);
     }
@@ -270,7 +273,7 @@ public static class ClipboardHistoryTests
             else if (i % 3 == 1) fixture.Store.Get(seed.Id, Now);
             else
             {
-                var state = fixture.Store.GetState(null, true, false).State!;
+                var state = fixture.Store.GetState(true, false).State!;
                 fixture.Copy(state.Generation, "同じコピー");
             }
         });
@@ -280,7 +283,22 @@ public static class ClipboardHistoryTests
         var clips = reopened.List(Now, ClipboardFilter.All).Clips!;
         Assert.Equal(1, clips.Count(clip => clip.Text == "最後"));
         Assert.True(clips.Count(clip => clip.Text == "同じコピー") <= 1);
-        Assert.Equal(generation, reopened.GetState(null, true, false).State!.Generation);
+        Assert.Equal(generation, reopened.GetState(true, false).State!.Generation);
+    }
+
+    [Theory]
+    [InlineData(false, false, true, "appDisabled")]
+    [InlineData(true, true, false, "allowed")]
+    [InlineData(true, false, false, "osDenied")]
+    [InlineData(true, true, true, "osDenied")]
+    public static void PanelGetsTheAccessStateForTheObservedOsPermission(bool enabled, bool osAllowed,
+        bool securityDenied, string expected)
+    {
+        using var fixture = new ClipboardFixture();
+        if (enabled) fixture.Enable();
+        var request = JsonSerializer.Serialize(new { op = "getState", osAllowed, securityDenied });
+        using var result = JsonDocument.Parse(new ClipboardRequests().Handle(fixture.Path, request));
+        Assert.Equal(expected, result.RootElement.GetProperty("access").GetString());
     }
 
     [Fact]
@@ -320,25 +338,6 @@ public static class ClipboardHistoryTests
         Assert.Equal(expiry + 1, fixture.Copy(generation, "同じコピー", Now + 1).PillExpiresAtMs);
     }
 
-    [Fact]
-    public static void ClipboardMigratesSettingsAndPreservesOtherConfiguration()
-    {
-        using var fixture = new ClipboardFixture();
-        var legacy = System.IO.Path.Combine(fixture.Path, "clipboard-settings.json");
-        var config = System.IO.Path.Combine(fixture.Path, "config.json");
-        File.WriteAllText(legacy, """{"enabled":true,"generation":7,"enabledAtMs":42,"retentionDays":14,"consumedCopyToken":"1:1800000000000"}""");
-        new Meltype.Config.Settings { LiveConversion = false }.Save(config);
-        var state = fixture.Store.GetState(null, true, false).State!;
-        Assert.Equal((true, 7L, 42L, 14), (state.Enabled, state.Generation, state.EnabledAtMs, state.RetentionDays));
-        Assert.False(File.Exists(legacy));
-        Assert.Null(fixture.Copy(7, "消費済みと同じコピー").PillExpiresAtMs);
-        var saved = Meltype.Config.Settings.Load(config);
-        Assert.True(saved.ClipboardHistoryEnabled);
-        Assert.False(saved.LiveConversion);
-        Assert.Equal(14, saved.ClipboardRetentionDays);
-        Assert.DoesNotContain("consumedCopyToken", File.ReadAllText(config), StringComparison.OrdinalIgnoreCase);
-    }
-
     [Theory]
     [InlineData("""{"op":"setEnabled"}""")]
     [InlineData("""{"op":"get"}""")]
@@ -366,7 +365,7 @@ public static class ClipboardHistoryTests
             else File.Delete(settings);
 
             var reopened = new ClipboardHistoryStore(fixture.Path);
-            Assert.False(reopened.GetState(null, true, false).State!.Enabled);
+            Assert.False(reopened.GetState(true, false).State!.Enabled);
             Assert.Empty(reopened.List(Now, ClipboardFilter.All).Clips!);
             reopened.SetEnabled(true, Now);
             Assert.Equal("許可中の履歴", reopened.List(Now, ClipboardFilter.All).Clips!.Single().Text);
@@ -410,7 +409,7 @@ public static class ClipboardHistoryTests
             revoke?.GetAwaiter().GetResult();
         }
         Assert.True(capture.Result.Saved);
-        Assert.False(store.GetState(null, true, false).State!.Enabled);
+        Assert.False(store.GetState(true, false).State!.Enabled);
         Assert.False(store.Capture(new()
         {
             ObservedGeneration = generation, ObservedEnabled = true,

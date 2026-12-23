@@ -57,7 +57,6 @@ import app.meltype.keyboard.clipboard.ClipboardPanelView
 import app.meltype.keyboard.clipboard.ClipboardPill
 import app.meltype.keyboard.clipboard.ClipboardPillGate
 import app.meltype.keyboard.clipboard.HistoryClip
-import app.meltype.keyboard.clipboard.resolveClipboardAccessState
 import app.meltype.keyboard.clipboard.clipboardPillThumbnailPx
 import app.meltype.keyboard.clipboard.decodeClipboardThumbnail
 import app.meltype.keyboard.core.CaretWatch
@@ -708,7 +707,7 @@ class KeyboardService : InputMethodService(), KeyListener {
             onClose = ::closeClipboardPanel
             onPick = { if (visibility == View.VISIBLE) pasteClipboardItem(it) }
             onAction = ::clipboardAction
-            onRequestPermission = ::requestClipboardPermission
+            onFilterChanged = ::updateLatestClipboard
         }
         clipboardPanel = clipboard
         val normal = LinearLayout(this).apply {
@@ -1571,10 +1570,12 @@ class KeyboardService : InputMethodService(), KeyListener {
         val osGeneration: Long,
         val permissionRevision: Int,
         val opening: Int,
+        val filter: String,
     )
 
     private fun clipboardOperation() = ClipboardOperation(
         clipboardAccess.current, clipboardOsGeneration, clipboardAccess.permissionRevision, clipboardOpening,
+        clipboardPanel?.filter ?: "all",
     )
 
     private fun clipboardOsAllowed(operation: ClipboardOperation): Boolean =
@@ -1592,20 +1593,11 @@ class KeyboardService : InputMethodService(), KeyListener {
             System.currentTimeMillis(), clipboardAccess.current.retentionMs,
         )
 
-    private fun showClipboardHistory(items: List<HistoryClip>? = null) {
-        val access = resolveClipboardAccessState(clipboardAccess.current.enabled, !clipboardOsDenied, clipboardSecurityDenied)
-        clipboardPanel?.takeIf { it.visibility == View.VISIBLE }?.display(
-            if (access == ClipboardAccessState.ALLOWED) items else null,
-            permissionRequired = access == ClipboardAccessState.APP_DISABLED || access == ClipboardAccessState.OS_DENIED,
-        )
-    }
-
     private fun clipboardAccessChanged() {
         clipboardPillGate.cancelEmptyCheck()
         pillPreview = null
         refreshClipboardPill()
-        if (clipboardPanel?.visibility != View.VISIBLE) clipboardPanel?.display(null)
-        showClipboardHistory()
+        clipboardPanel?.display(null)
         updateLatestClipboard()
     }
 
@@ -1622,12 +1614,10 @@ class KeyboardService : InputMethodService(), KeyListener {
 
     private fun updateLatestClipboard() {
         val operation = clipboardOperation()
-        if (!clipboardAllowed(operation)) return
+        if (operation.permission.enabled == null ||
+            (!clipboardAllowed(operation) && clipboardPanel?.visibility != View.VISIBLE)) return
         val field = clipboardViewField()
-        clipboardTask {
-            if (!clipboardAllowed(operation)) return@clipboardTask
-            clipboardChanged(field, operation)
-        }
+        clipboardTask { clipboardChanged(field, operation) }
     }
 
     /** 履歴の I/O とコピー通知を同じキューで処理する。 */
@@ -1672,6 +1662,7 @@ class KeyboardService : InputMethodService(), KeyListener {
             return@OnPrimaryClipChangedListener
         } ?: return@OnPrimaryClipChangedListener
         if (clipboardSecurityDenied) {
+            clipboardOsGeneration++
             clipboardSecurityDenied = false
             clipboardAccessChanged()
         }
@@ -1704,12 +1695,23 @@ class KeyboardService : InputMethodService(), KeyListener {
 
     /** Core が選んだ候補と履歴を、読み取りを始めた入力欄にだけ表示する。 */
     private fun clipboardChanged(field: ClipboardFieldState?, operation: ClipboardOperation, copiedAt: Long? = null) {
-        if (field == null || clipboardViewField() !== field || !clipboardAllowed(operation)) return
-        val result = clipboardCore.list()
+        if (field == null || clipboardViewField() !== field) return
+        val access = clipboardCore.access(!clipboardOsDenied, clipboardSecurityDenied)
+        if (access != ClipboardAccessState.ALLOWED) {
+            mainHandler.post {
+                if (clipboardDestroyed || clipboardViewField() !== field || clipboardOperation() != operation) return@post
+                clipboardPanel?.takeIf { it.visibility == View.VISIBLE }?.apply {
+                    onRequestPermission = { requestClipboardPermission(access) }
+                    display(null, permissionRequired = true)
+                }
+            }
+            return
+        }
+        if (!clipboardAllowed(operation)) return
+        val result = clipboardCore.list(operation.filter)
         val expires = result.pillExpiresAtMs
-        val preview = expires?.let {
-            val latest = result.items.first()
-            PillPreview(latest, loadPillThumbnail(latest), it)
+        val preview = result.pill?.let { latest ->
+            expires?.let { PillPreview(latest, loadPillThumbnail(latest), it) }
         }
         mainHandler.post {
             if (!clipboardAllowed(operation) || clipboardViewField() !== field || clipboardOpening != operation.opening) return@post
@@ -1721,7 +1723,7 @@ class KeyboardService : InputMethodService(), KeyListener {
             // 履歴の読み直しや同じ入力欄の再起動では復帰させず、実際のコピー通知だけで空欄を確認する。
             if (copiedAt != null) checkClipboardPillAfterEdit(copiedAt)
             refreshClipboardPill()
-            showClipboardHistory(result.items)
+            clipboardPanel?.takeIf { it.visibility == View.VISIBLE && it.filter == operation.filter }?.display(result.items)
         }
     }
 
@@ -1736,25 +1738,31 @@ class KeyboardService : InputMethodService(), KeyListener {
         clipboardOpening++
         normalKeyboard?.visibility = View.INVISIBLE
         panel.visibility = View.VISIBLE
-        showClipboardHistory()
+        panel.display(null)
         updateLatestClipboard()
     }
 
-    private fun requestClipboardPermission() {
+    private fun requestClipboardPermission(access: ClipboardAccessState) {
         if (clipboardViewField() == null) return
-        when (clipboardAccess.state(clipboardSecurityDenied)) {
+        when (access) {
             ClipboardAccessState.APP_DISABLED -> {
                 clipboardSecurityDenied = false
                 val field = clipboardViewField()
                 clipboardAccess.setEnabled(true) {
                     if (clipboardViewField() !== field) return@setEnabled
-                    if (clipboardAccess.state(clipboardSecurityDenied) == ClipboardAccessState.OS_DENIED) {
-                        openClipboardAppSettings()
+                    val granted = clipboardOperation()
+                    clipboardTask {
+                        val accessAfterGrant = clipboardCore.access(clipboardAccess.isOsAccessAllowed(), clipboardSecurityDenied)
+                        mainHandler.post {
+                            if (accessAfterGrant == ClipboardAccessState.OS_DENIED && !clipboardDestroyed &&
+                                clipboardViewField() === field && clipboardOperation() == granted &&
+                                clipboardPanel?.visibility == View.VISIBLE) openClipboardAppSettings()
+                        }
                     }
                 }
             }
             ClipboardAccessState.OS_DENIED -> openClipboardAppSettings()
-            ClipboardAccessState.ALLOWED, ClipboardAccessState.INITIALIZING -> Unit
+            ClipboardAccessState.ALLOWED -> Unit
         }
     }
 

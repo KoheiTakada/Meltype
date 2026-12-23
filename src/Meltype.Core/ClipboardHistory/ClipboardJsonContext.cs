@@ -13,7 +13,6 @@ namespace Meltype.ClipboardHistory;
     RespectNullableAnnotations = true)]
 [JsonSerializable(typeof(ClipboardRequest))]
 [JsonSerializable(typeof(ClipboardResponse))]
-[JsonSerializable(typeof(LegacyClipboardSettings))]
 [JsonSerializable(typeof(ClipboardRuntimeState))]
 [JsonSerializable(typeof(ClipboardHistoryData))]
 internal sealed partial class ClipboardJsonContext : JsonSerializerContext;

@@ -19,13 +19,15 @@ internal class CoreClipboardClient(context: Context, onNativeUnavailable: () -> 
         onNativeUnavailable,
     )
 
-    // 最初の呼び出しが定期ジョブや ContentProvider でも、旧設定の移行をほかの設定書き込みと直列化する。
-    private val initialized by lazy(CoreConfig.writeLock) {
-        call(clipboardJson("op" to "getState"))
-        Unit
-    }
-
     fun state() = call("getState").state()
+    fun access(osAllowed: Boolean, securityDenied: Boolean): ClipboardAccessState =
+        when (call("getState", "osAllowed" to osAllowed, "securityDenied" to securityDenied).getString("access")) {
+            "allowed" -> ClipboardAccessState.ALLOWED
+            "appDisabled" -> ClipboardAccessState.APP_DISABLED
+            "osDenied" -> ClipboardAccessState.OS_DENIED
+            else -> throw IOException("クリップボードのアクセス状態を読めませんでした。")
+        }
+
     fun setEnabled(enabled: Boolean, now: Long) = synchronized(CoreConfig.writeLock) {
         call("setEnabled", "enabled" to enabled, "nowMs" to now).state()
     }
@@ -34,9 +36,10 @@ internal class CoreClipboardClient(context: Context, onNativeUnavailable: () -> 
         call("setRetention", "days" to days).state()
     }
 
-    fun list(): ClipboardList {
-        val result = call("list")
+    fun list(filter: String): ClipboardList {
+        val result = call("list", "filter" to filter)
         return ClipboardList(result.getJSONArray("clips").objects().map(HistoryClip::fromJson),
+            result.optJSONObject("clip")?.let(HistoryClip::fromJson),
             if (result.isNull("pillExpiresAtMs")) null else result.getLong("pillExpiresAtMs"))
     }
     fun get(id: Long) = call("get", "id" to id).optJSONObject("clip")?.let(HistoryClip::fromJson)
@@ -71,11 +74,7 @@ internal class CoreClipboardClient(context: Context, onNativeUnavailable: () -> 
     ).getBoolean("saved")
 
     private fun call(op: String, vararg args: Pair<String, Any?>, allowRejection: Boolean = false): JSONObject {
-        initialized
-        return call(clipboardJson("op" to op, *args), allowRejection)
-    }
-
-    private fun call(request: JSONObject, allowRejection: Boolean = false): JSONObject {
+        val request = clipboardJson("op" to op, *args)
         val result = native.invoke(request.toString().encodeToByteArray())
             ?: throw IOException("クリップボードの処理に失敗しました。")
         return JSONObject(result.decodeToString()).also {
@@ -121,7 +120,7 @@ internal data class ClipboardState(
     val retentionOptions: List<Int> = emptyList(),
 )
 
-internal data class ClipboardList(val items: List<HistoryClip>, val pillExpiresAtMs: Long?)
+internal data class ClipboardList(val items: List<HistoryClip>, val pill: HistoryClip?, val pillExpiresAtMs: Long?)
 
 internal data class CleanedLink(val text: String, val sourcePackage: String?)
 

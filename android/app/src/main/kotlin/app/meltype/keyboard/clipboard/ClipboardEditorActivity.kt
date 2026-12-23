@@ -31,7 +31,7 @@ class ClipboardEditorActivity : Activity() {
     private var cancelButton: TextView? = null
     private var saveButton: TextView? = null
     private val access by lazy { ClipboardAccess.get(this) }
-    private val accessListener: () -> Unit = { if (access.state(false) != ClipboardAccessState.ALLOWED) finish() }
+    private val accessListener: () -> Unit = { if (!canUse(access.current)) finish() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

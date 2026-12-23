@@ -4,7 +4,6 @@ package app.meltype.keyboard
 
 import android.app.AppOpsManager
 import app.meltype.keyboard.clipboard.CLIPBOARD_LIST_TOP_MARGIN_DP
-import app.meltype.keyboard.clipboard.ClipboardAccessState
 import app.meltype.keyboard.clipboard.ClipboardPanelDisplayState
 import app.meltype.keyboard.clipboard.ClipboardPanelMode
 import app.meltype.keyboard.clipboard.ClipboardPanelUpdate
@@ -18,7 +17,6 @@ import app.meltype.keyboard.clipboard.PLACEHOLDER_CARD_COUNT
 import app.meltype.keyboard.clipboard.clipboardListTopMarginPx
 import app.meltype.keyboard.clipboard.computeClipboardPillGeometry
 import app.meltype.keyboard.clipboard.computeImageSampleSize
-import app.meltype.keyboard.clipboard.resolveClipboardAccessState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -97,13 +95,7 @@ class ClipboardPanelDisplayStateTest {
         assertEquals(ClipboardPanelMode.PERMISSION_REQUIRED, state.mode)
     }
 
-    @Test fun accessStateResolutionCoversAppToggleAndOsDenial() {
-        assertEquals(ClipboardAccessState.ALLOWED, resolveClipboardAccessState(appEnabled = true, osAllowed = true, securityExceptionObserved = false))
-        assertEquals(ClipboardAccessState.APP_DISABLED, resolveClipboardAccessState(appEnabled = false, osAllowed = true, securityExceptionObserved = false))
-        assertEquals(ClipboardAccessState.APP_DISABLED, resolveClipboardAccessState(appEnabled = false, osAllowed = false, securityExceptionObserved = true))
-        assertEquals(ClipboardAccessState.OS_DENIED, resolveClipboardAccessState(appEnabled = true, osAllowed = false, securityExceptionObserved = false))
-        assertEquals(ClipboardAccessState.OS_DENIED, resolveClipboardAccessState(appEnabled = true, osAllowed = true, securityExceptionObserved = true))
-
+    @Test fun permissionPromptHasPlaceholdersAndATappableButton() {
         assertTrue(PLACEHOLDER_CARD_COUNT in 2..3)
         assertTrue(PERMISSION_BUTTON_MIN_HEIGHT_DP >= 44)
     }

@@ -35,10 +35,6 @@ internal static class ClipboardLimits
     public const long PillMaxOfferAgeMs = 5L * 60 * 1000;
 }
 
-// 初回に限り、旧版が設定と実行時状態を一緒に保存したファイルを読み込む。
-internal sealed record LegacyClipboardSettings(bool Enabled = false, int? RetentionDays = null,
-    long Generation = 0, long EnabledAtMs = 0, string? ConsumedCopyToken = null);
-
 internal sealed record ClipboardRuntimeState(long Generation = 0, long EnabledAtMs = 0, string? ConsumedCopyToken = null);
 
 internal sealed record ClipboardState(bool Enabled, long Generation, long EnabledAtMs, int RetentionDays)

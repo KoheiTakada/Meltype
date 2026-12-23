@@ -22,11 +22,10 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
 
     public ClipboardSourceTracker Source { get; } = new();
 
-    public ClipboardResponse GetState(ClipboardField? field, bool osAllowed, bool securityDenied)
+    public ClipboardResponse GetState(bool osAllowed, bool securityDenied)
     {
         var state = State();
-        return new(State: state, Access: ClipboardPolicy.ResolveAccessState(state.Enabled, osAllowed, securityDenied),
-            CanObserveCopy: ClipboardPolicy.CanObserveCopy(state.Enabled, field));
+        return new(State: state, Access: ClipboardPolicy.ResolveAccessState(state.Enabled, osAllowed, securityDenied));
     }
 
     public ClipboardResponse SetEnabled(bool enabled, long now)
@@ -56,7 +55,6 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
 
         lock (_stateLock)
         {
-            Runtime();
             _config.Edit(config =>
             {
                 var changed = config.Clone();
@@ -233,31 +231,10 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         }
     }
 
-    // _stateLock の中で呼ぶ。移行途中で終了しても、旧ファイルから同じ組を再度保存できる。
+    // 世代と許可時刻を一緒に読み書きするため、_stateLock の中で呼ぶ。
     private ClipboardRuntimeState Runtime()
     {
         if (_runtime is not null) return _runtime;
-        var legacyPath = Path.Combine(directory, "clipboard-settings.json");
-        if (File.Exists(legacyPath))
-        {
-            var legacy = new LegacyClipboardSettings();
-            if (DataFile.Load(legacyPath, "クリップボードの旧設定", json =>
-                legacy = JsonSerializer.Deserialize(json, ClipboardJsonContext.Default.LegacyClipboardSettings)
-                    ?? throw new InvalidDataException("設定がありません。")) == DataFileRead.Unreadable)
-                throw new IOException("クリップボードの旧設定を読めませんでした。");
-            var migrated = new ClipboardRuntimeState(legacy.Generation, legacy.EnabledAtMs, legacy.ConsumedCopyToken);
-            WriteRuntime(migrated);
-            _config.Edit(config =>
-            {
-                var changed = config.Clone();
-                changed.ClipboardHistoryEnabled = legacy.Enabled;
-                changed.ClipboardRetentionDays = legacy.RetentionDays ?? Settings.DefaultClipboardRetentionDays;
-                return changed;
-            });
-            File.Delete(legacyPath);
-            return _runtime = migrated;
-        }
-
         var state = new ClipboardRuntimeState();
         if (DataFile.Load(_runtimePath, "クリップボードの状態", json =>
             state = JsonSerializer.Deserialize(json, ClipboardJsonContext.Default.ClipboardRuntimeState)
@@ -292,12 +269,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
                         (clip.IsMedia ? !IsOwnedName(clip.StoredName) : clip.StoredName is not null)) ||
                     loaded.Entries.Select(entry => entry.Clip.Id).Distinct().Count() != loaded.Entries.Length)
                     throw new InvalidDataException("クリップボード履歴の形式が正しくありません。");
-                // 旧版の SHA-256 は比較できないため、以前のメディアだけ実体から読み直す。
-                history = loaded with
-                {
-                    Entries = loaded.Entries.Select(entry =>
-                    entry.Clip.IsMedia && entry.MediaHash is null ? entry with { MediaHash = MediaHash(entry.Clip) } : entry).ToArray()
-                };
+                history = loaded;
             }) == DataFileRead.Unreadable)
             throw new IOException("クリップボード履歴を読めませんでした。");
         return _history = history;
@@ -340,15 +312,18 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         var state = State();
         if (!state.Enabled) return new(State: state, Clips: []);
         var clips = History().Entries.Select(entry => entry.Clip)
-            .Where(clip => clip.IsRetained(now, state.RetentionMs) && MatchesFilter(clip.Kind, filter))
+            .Where(clip => clip.IsRetained(now, state.RetentionMs))
             .OrderByDescending(clip => clip.CreatedAtMs).ThenByDescending(clip => clip.Id).ToArray();
+        // タブは一覧だけを絞り込む。候補バーには全履歴の最新のコピーを使う。
+        var latest = clips.FirstOrDefault();
+        if (filter != ClipboardFilter.All) clips = Array.FindAll(clips, clip => MatchesFilter(clip.Kind, filter));
         lock (_stateLock)
         {
-            // 旧メディアの読み込みや並べ替えの間にも許可を解除できる。
+            // 履歴の読み込みや並べ替えの間にも許可を解除できる。
             var current = State();
             if (current.Generation != state.Generation || !current.Enabled) return new(State: current, Clips: []);
-            var latest = clips.FirstOrDefault();
-            return new(State: state, Clips: clips, PillExpiresAtMs: ClipboardPolicy.PillExpiry(latest, now, Runtime().ConsumedCopyToken));
+            var expiry = ClipboardPolicy.PillExpiry(latest, now, Runtime().ConsumedCopyToken);
+            return new(State: state, Clips: clips, Clip: expiry.HasValue ? latest : null, PillExpiresAtMs: expiry);
         }
     }
 

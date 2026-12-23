@@ -55,10 +55,10 @@ internal abstract record ClipboardRequest
     internal abstract ClipboardResponse Apply(ClipboardHistoryStore store);
 }
 
-internal sealed record GetState(ClipboardField? FieldNow = null, bool OsAllowed = true, bool SecurityDenied = false) : ClipboardRequest
+internal sealed record GetState(bool OsAllowed = true, bool SecurityDenied = false) : ClipboardRequest
 {
     internal override ClipboardResponse Apply(ClipboardHistoryStore store) =>
-        store.GetState(FieldNow, OsAllowed, SecurityDenied);
+        store.GetState(OsAllowed, SecurityDenied);
 }
 
 internal sealed record SetEnabled(bool Enabled) : ClipboardRequest
@@ -166,4 +166,4 @@ internal sealed record ClipboardResponse(
     int? PrunedCount = null, bool? Ok = null, bool? Saved = null,
     HistoryClip[]? Clips = null, HistoryClip? Clip = null,
     string? NormalizedText = null, string? SourcePackage = null, long? PillExpiresAtMs = null,
-    string? Error = null, ClipboardAccessState? Access = null, bool? CanObserveCopy = null);
+    string? Error = null, ClipboardAccessState? Access = null);
