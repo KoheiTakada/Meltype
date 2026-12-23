@@ -115,7 +115,7 @@ public enum ControlKeyLayout
     /// <summary>標準に加えて、変換中の Ctrl + K / L で文節を縮める / 伸ばす。</summary>
     [Description("ATOK 風 (標準 + Ctrl + K / L で文節の長さ)")] Atok,
     /// <summary>macOS 標準の日本語入力と同じ。</summary>
-    [Description("macOS 風")] Mac,
+    [Description("macOS 風 (Ctrl + J/K/L/; で F6/F7/F9/F10)")] Mac,
 }
 
 /// <summary>Meltype キーボードで、入力モード (あ / A) をカーソルの近くに出すとき。</summary>
