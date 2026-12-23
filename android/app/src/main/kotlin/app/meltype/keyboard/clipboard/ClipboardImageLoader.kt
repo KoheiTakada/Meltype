@@ -43,14 +43,11 @@ internal class ClipboardThumbnailSlot<T>(private val show: (T?) -> Unit) {
 
     private var request: Request? = null
 
-    fun update(nearby: Boolean, load: (Request, (T?) -> Unit) -> Unit) {
-        if (!nearby) {
-            release()
-        } else if (request == null) {
-            val started = Request()
-            request = started
-            load(started) { if (started.active) show(it) }
-        }
+    fun start(load: (Request, (T?) -> Unit) -> Unit) {
+        if (request != null) return
+        val started = Request()
+        request = started
+        load(started) { if (started.active) show(it) }
     }
 
     fun release() {
@@ -61,10 +58,9 @@ internal class ClipboardThumbnailSlot<T>(private val show: (T?) -> Unit) {
     }
 }
 
-internal fun clipboardThumbnailInRange(
-    cardTop: Int, cardBottom: Int, viewportTop: Int, viewportHeight: Int, margin: Int,
-): Boolean = viewportHeight > 0 && cardBottom > cardTop &&
-    cardBottom > viewportTop - margin && cardTop < viewportTop + viewportHeight + margin
+/** 画像を読み込んでおく履歴の位置。見えている範囲の前後 1 件を含む。 */
+internal fun clipboardPreviewRange(first: Int, visible: Int, total: Int): IntRange =
+    if (visible <= 0) IntRange.EMPTY else (first - 1).coerceAtLeast(0)..(first + visible).coerceAtMost(total - 1)
 
 /**
  * 履歴カードの画像プレビューを裏のスレッドでデコードし、LruCache で再利用する。

@@ -9,7 +9,7 @@ import app.meltype.keyboard.clipboard.ClipboardPanelMode
 import app.meltype.keyboard.clipboard.ClipboardPanelUpdate
 import app.meltype.keyboard.clipboard.ClipboardThumbnailSlot
 import app.meltype.keyboard.clipboard.clipboardCardHeightPx
-import app.meltype.keyboard.clipboard.clipboardThumbnailInRange
+import app.meltype.keyboard.clipboard.clipboardPreviewRange
 import app.meltype.keyboard.clipboard.isClipboardAppOpAllowed
 import app.meltype.keyboard.clipboard.HistoryClip
 import app.meltype.keyboard.clipboard.PERMISSION_BUTTON_MIN_HEIGHT_DP
@@ -116,34 +116,40 @@ class ClipboardPanelDisplayStateTest {
         assertFalse(isClipboardAppOpAllowed(29, { error("legacy path") }, { AppOpsManager.MODE_IGNORED }))
     }
 
-    @Test fun imageSlotsLoadInsideMarginAndReleaseWhenScrolledOutOrClosed() {
+    @Test fun imagesLoadForVisibleCardsAndTheirNeighbors() {
+        assertEquals(2..6, clipboardPreviewRange(first = 3, visible = 3, total = 100))
+        assertEquals(0..3, clipboardPreviewRange(first = 0, visible = 3, total = 100))
+        assertEquals(96..99, clipboardPreviewRange(first = 97, visible = 3, total = 100))
+        assertTrue(clipboardPreviewRange(first = 0, visible = 0, total = 100).isEmpty())
+        // 仮枠や案内の行は表示されていても、履歴は 0 件。
+        assertTrue(clipboardPreviewRange(first = 0, visible = 3, total = 0).isEmpty())
+    }
+
+    @Test fun imageSlotsLoadOnceAndIgnoreImagesArrivingAfterRelease() {
         var shown: String? = null
         val slot = ClipboardThumbnailSlot<String> { shown = it }
         val callbacks = mutableListOf<(String?) -> Unit>()
         val requests = mutableListOf<ClipboardThumbnailSlot.Request>()
-        fun update(top: Int) = slot.update(clipboardThumbnailInRange(top, top + 100, 100, 200, 40)) { request, ready ->
+        fun start() = slot.start { request, ready ->
             requests += request
             callbacks += ready
         }
 
-        update(400)
-        assertTrue(callbacks.isEmpty())
-        update(325)
-        update(320)
+        start()
+        start()
         assertEquals(1, callbacks.size)
         callbacks[0]("image")
         assertEquals("image", shown)
-        update(400)
+        slot.release()
         assertFalse(requests[0].active)
         assertNull(shown)
 
-        update(150)
+        start()
         slot.release()
-        assertFalse(requests[1].active)
         callbacks[1]("late decode")
         assertNull(shown)
 
-        update(150)
+        start()
         callbacks[2]("reopened")
         assertEquals("reopened", shown)
     }
