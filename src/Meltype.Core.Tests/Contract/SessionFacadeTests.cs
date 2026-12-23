@@ -471,7 +471,7 @@ public static class SessionFacadeTests
         var typing = Type(session, "decis", "I made ")[^1];
         Assert.True(typing.View?.Predictions?.Contains("decision") == true, string.Join(",", typing.View?.Predictions ?? []));
         Assert.Equal("Tab 予測の候補を選ぶ", typing.View!.ContextHint, "予測の選択案内は固定の操作一覧と分けて返す");
-        Assert.Equal("Tab 予測の候補を選ぶ" + Guide("　Space 変換　←→ 文節　Enter 確定　F7 カタカナ　F10 英字"), typing.View.Hint, "従来の予測の案内は変えない");
+        Assert.Equal("Tab 予測の候補を選ぶ" + Guide("　Enter 確定　Space 確定+空白　Shift+Space 日本語で変換　半角/全角 日本語に"), typing.View.Hint, "従来の予測の案内は変えない");
         Assert.True(typing.View.Suggestion is null, "予測の案内は書き間違いの修正ではない");
         Assert.True(typing.ToJson(null, null).Contains("\"candidates\":{\"items\":[\"") && typing.ToJson(null, null).Contains("\"selected\":-1,"), typing.ToJson(null, null));
         var tab = session.HandleKey(VirtualKeys.Tab, null, false, false, false, false, "I made ");
@@ -647,7 +647,7 @@ public static class SessionFacadeTests
             var guide = settings.ShowsGuide;
             var session = new TestSession(() => settings, services: new CompositionServices { Predictor = new Predictor(null, null, null) });
             var typing = Type(session, "decis", "I made ")[^1];
-            Assert.Equal(guide ? "Tab 予測の候補を選ぶ　Space 変換　←→ 文節　Enter 確定　F7 カタカナ　F10 英字" : "Tab 予測の候補を選ぶ", typing.View!.Hint,
+            Assert.Equal(guide ? "Tab 予測の候補を選ぶ　Enter 確定　Space 確定+空白　Shift+Space 日本語で変換　半角/全角 日本語に" : "Tab 予測の候補を選ぶ", typing.View!.Hint,
                 "ガイドを出さない設定では文脈の案内だけ");
             using var json = JsonDocument.Parse(typing.ToJson(null, null));
             Assert.Equal(typing.View.Hint, json.RootElement.GetProperty("view").GetProperty("hint").GetString(), "JSON は表示のまま");
