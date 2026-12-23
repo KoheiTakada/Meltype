@@ -275,12 +275,14 @@ struct Cookies {
 
 impl Owner for Ime {
     fn mode(&self) -> LanguageMode {
-        let told = match &*self.server.borrow() {
-            Server::Known(known) if known.handling == Handling::Active => Some(known.mode),
-            _ => None,
-        };
-        // 受け持たない間は、IME の開閉 (コンパートメント) のまま
-        told.unwrap_or(if self.open() { LanguageMode::Japanese } else { LanguageMode::Alphanumeric })
+        // 一時停止中も IME は開いたままなので、本体が返す英数を表示する。
+        if let Server::Known(known) = &*self.server.borrow()
+            && known.handling != Handling::Password
+        {
+            return known.mode;
+        }
+        // 応答がまだ無いときとパスワード欄では、IME の開閉 (コンパートメント) に従う
+        if self.open() { LanguageMode::Japanese } else { LanguageMode::Alphanumeric }
     }
 
     fn toggle(&self) {

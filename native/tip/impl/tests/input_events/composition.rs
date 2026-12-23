@@ -304,9 +304,12 @@ pub(crate) fn composition_and_focus(env: &Env, checks: &mut Checks) -> (ITfDocum
 
     // 一時停止を解いた知らせ (TipServer.NotifySettingsChanged) で、フォーカスを移さなくても次のキーから受け取る (#2675)
     let takes_letter = || service.test_key_down(&context, 'K' as u32, 1) == Some(true);
+    let button = mode_button(manager);
+    checks.check(japanese(&button), "the taskbar shows Japanese before pausing");
     f().handles_input = false;
     service.key_focus(true);
     checks.check(!takes_letter(), "a paused Meltype.exe leaves keys to the application");
+    checks.check(unsafe { button.GetText() }.is_ok_and(|text| text == "A"), "the taskbar shows A while input is paused");
     f().handles_input = true;
     // ほかのアプリの Meltype IME も同じクラスのウィンドウを持つので、このスレッドのものだけに送る
     let mut messages = None;
@@ -317,6 +320,7 @@ pub(crate) fn composition_and_focus(env: &Env, checks: &mut Checks) -> (ITfDocum
         messages = Some(found);
     }
     checks.check(takes_letter(), "resuming Meltype.exe takes keys again in the same field");
+    checks.check(japanese(&button), "resuming input restores the Japanese indicator in the same field");
 
     (document, context)
 }
