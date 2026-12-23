@@ -234,17 +234,17 @@ public sealed partial class KeyCounter
     public List<(string Title, List<string> Lines)> Tables(CultureInfo culture)
     {
         string N(long value) => value.ToString("N0", culture);
-        lock (_lock)
-        {
-            var keys = _data.Keys.OrderByDescending(p => p.Value).ThenBy(p => p.Key, StringComparer.Ordinal).ToList();
-            var total = (double)Math.Max(1, keys.Sum(p => p.Value));
-            return
-            [
-                ("キーごと", [.. keys.Select(p => $"{p.Key}\t{N(p.Value)}\t{(100.0 * p.Value / total).ToString("0.0", culture)}%")]),
-                ("日ごと", [.. _data.Days.OrderByDescending(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}\t{N(p.Value)}")]),
-                ("時間帯ごと", [.. _data.Hours.Select((count, hour) => $"{hour} 時台\t{N(count)}")]),
-            ];
-        }
+        // キーと日の並び順は、図も使う TopKeys・RecentDays のものを使う (順を 2 か所に書くと、片方だけ変えたときにずれる)
+        var keys = TopKeys();
+        var total = (double)Math.Max(1, keys.Sum(p => p.Value));
+        long[] hours;
+        lock (_lock) hours = (long[])_data.Hours.Clone();
+        return
+        [
+            ("キーごと", [.. keys.Select(p => $"{p.Key}\t{N(p.Value)}\t{(100.0 * p.Value / total).ToString("0.0", culture)}%")]),
+            ("日ごと", [.. RecentDays().Select(p => $"{p.Key}\t{N(p.Value)}")]),
+            ("時間帯ごと", [.. hours.Select((count, hour) => $"{hour} 時台\t{N(count)}")]),
+        ];
     }
 
     public sealed record Analysis(
