@@ -240,14 +240,14 @@ internal static class EngineClauses
     {
         // 読みのすぐ後ろに打った ! ? は、変換エンジンに全角で付けて渡し、答えから外す。変換エンジンは文の終わりの ？ ！ で区切りを変える
         // (ちがくない だけでは 土地学内、ちがくない？ なら 違くない？)。答えの最後が付けた記号で終わらなければ、付けずに変換し直す。
-        // Mozc は付けた記号の読みを半角 (?) で返す
+        // Mozc は付けた記号の読みと答えを半角 (?) で返す
         if (following is '!' or '?' && (char)(following + 0xFEE0) is var mark && Engine(env, kana + mark, before, use) is [.. var init, var last] &&
-            last.Reading is [.., var typed] && (typed == mark || typed == following) && last.Text.EndsWith(mark))
+            last.Reading is [.., var typed] && (typed == mark || typed == following) && last.Text is [.., var end] && (end == mark || end == following))
         {
             return last.Reading.Length == 1 ? init : [.. init, last with
             {
                 Reading = last.Reading[..^1], Text = last.Text[..^1],
-                Candidates = last.Candidates?.Where(c => c.EndsWith(mark)).Select(c => c[..^1]).ToList(),
+                Candidates = last.Candidates?.Where(c => c.EndsWith(mark) || c.EndsWith(following.Value)).Select(c => c[..^1]).ToList(),
             }];
         }
         var (reading, context) = EngineRequest(kana, before);
@@ -269,7 +269,7 @@ internal static class EngineClauses
 
     /// <summary>
     /// 読みの頭に付けた語 head の分を、答えの文節から除く。head の途中で終わる文節は除き、head にまたがる文節は読みと候補から head を除く
-    /// (Mozc は英字を全角にするので、半角にそろえて比べる)。head で始まる候補が無い文節は、かなのまま。
+    /// (Mozc は英字を全角にした候補も返すので、半角にそろえて比べる)。head で始まる候補が無い文節は、かなのまま。
     /// </summary>
     private static List<ConversionClause>? WithoutHead(IReadOnlyList<ConversionClause> clauses, string head)
     {
