@@ -195,9 +195,7 @@ internal sealed class JapaneseLexicon
                 foreach (var ending in (string[])["", "て", "た", "てる", "ちゃ", "ちゃっ", "ろ", "れ"]) forms.Add(stem + ending);
                 break;
             case "i":
-                if (word[^1] != 'い') break;
-                foreach (var ending in (string[])["く", "かっ", "けれ", "さ", "そう"]) forms.Add(stem + ending);
-                if (word == "いい") foreach (var ending in (string[])["よく", "よかっ", "よけれ"]) forms.Add(ending);
+                if (word[^1] == 'い') forms.AddRange(AdjectiveForms(word));
                 break;
             case "vk":
                 if (word.EndsWith("くる", StringComparison.Ordinal)) foreach (var form in (string[])["き", "きて", "きた", "きちゃ", "きちゃっ", "こ", "く", "くれ"]) forms.Add(word[..^2] + form);
@@ -230,6 +228,15 @@ internal sealed class JapaneseLexicon
                 if (kind == "v5aru") forms.Add(stem + "い");
                 break;
         }
+    }
+
+    // い形容詞の、付属語が続く形 (はやく・はやかっ)
+    private static IEnumerable<string> AdjectiveForms(string word)
+    {
+        foreach (var ending in (string[])["く", "かっ", "けれ", "さ", "そう"]) yield return word[..^1] + ending;
+        // 〜たい で終わる形容詞のくだけた形 (ねむたい → ねむてえ)。語幹 (ねむ) は連用形でないので、付属語の てえ は付かない
+        if (word.EndsWith("たい", StringComparison.Ordinal)) yield return word[..^2] + "てえ";
+        if (word == "いい") foreach (var form in (string[])["よく", "よかっ", "よけれ"]) yield return form;
     }
 
     // 五段の語尾 → あ段・い段・え段・お段
