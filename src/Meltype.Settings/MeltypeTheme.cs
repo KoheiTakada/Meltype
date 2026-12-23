@@ -166,6 +166,11 @@ internal static class MeltypeTheme
             HighContrast(FluentOverrides().Select(o => o.Key), Colors.Select(c => (c.Key, c.HighContrast)));
         app.Resources["ControlCornerRadius"] = new CornerRadius(ControlRadius);
         app.Resources["OverlayCornerRadius"] = new CornerRadius(CardRadius);
+        // スイッチは ON / OFF の文字を出さない。FluentAvalonia の型紙は、空の見出しの下に 4、スイッチの上下に 10 を空けるので、
+        // スイッチの行がプルダウンの行より高くなる。上下を 6 にし、スイッチの高さをプルダウンと同じ 32 にする
+        app.Resources["ToggleSwitchTopHeaderMargin"] = new Thickness(0);
+        app.Resources["ToggleSwitchPreContentMargin"] = new GridLength(6);
+        app.Resources["ToggleSwitchPostContentMargin"] = new GridLength(6);
         foreach (var style in Styles()) app.Styles.Add(style);
     }
 
@@ -209,6 +214,27 @@ internal static class MeltypeTheme
         {
             Setters = { new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(0)) },
         };
+        // ワークアラウンド: FluentAvalonia のスイッチの型紙は、ON / OFF の文字の前に幅 12 の列を必ず空け (Meltype は文字を出さない)、
+        // フォーカスの枠 (SwitchAreaGrid) はその列を含む幅 52 になる。スイッチ (幅 40) が枠の左に寄り、右に 12 の空きができる。
+        // スイッチを 6 右へずらして枠の中央に置き、右の残りの 6 を右の余白で打ち消して、見える部分の右端をプルダウンなどの右端にそろえる。
+        // 枠はスイッチの外へ出すと切れて描かれないので、枠ではなくスイッチを動かす
+        yield return new Style(x => x.OfType<ToggleSwitch>())
+        {
+            Setters = { new Setter(Layoutable.MarginProperty, new Thickness(0, 0, -6, 0)) },
+        };
+        foreach (var part in new[] { "OuterBorder", "SwitchKnobBounds", "PART_SwitchKnob" })
+        {
+            yield return new Style(x => x.OfType<ToggleSwitch>().Template().Name(part))
+            {
+                Setters = { new Setter(Layoutable.MarginProperty, new Thickness(6, 0, -6, 0)) },
+            };
+        }
+        // 枠の上下の 5 を消し、スイッチ (高さ 32) いっぱいにする (上下左右に 6 ずつ空く)。
+        // 型紙の中で付けた値はスタイルより優先されるので、状態 (:focus-visible) のスタイルで上書きする。枠はフォーカスを見せるときにしか出ない
+        yield return new Style(x => x.OfType<ToggleSwitch>().Class(":focus-visible").Template().OfType<Border>().Name("SwitchAreaGrid"))
+        {
+            Setters = { new Setter(Layoutable.MarginProperty, new Thickness(0)) },
+        };
         // 独立したまとまり (辞書の登録欄・図など) のカード
         yield return new Style(x => x.OfType<Border>().Class("card"))
         {
@@ -241,7 +267,7 @@ internal static class MeltypeTheme
                 new Setter(Visual.ClipToBoundsProperty, true),
             },
         };
-        // 行の高さは最小 48 (部品の高さ 32 の上下に 8)。説明の行数と、スイッチの高さで伸びる
+        // 行の高さは最小 48 (部品の高さ 32 の上下に 8)。説明の行数で伸びる
         yield return new Style(x => x.OfType<Border>().Class("row"))
         {
             Setters =
