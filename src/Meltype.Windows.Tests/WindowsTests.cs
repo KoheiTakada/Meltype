@@ -104,6 +104,13 @@ public static class WindowsTests
     }
 
     [StaFact]
+    public static void Blender_DropsTypedText()
+    {
+        Assert.True(ForegroundTracker.DropsTypedTextClass("GHOST_WindowClass"), "Blender (#1289)");
+        Assert.True(!ForegroundTracker.DropsTypedTextClass("Chrome_WidgetWin_1"), "ふつうのアプリ");
+    }
+
+    [StaFact]
     public static void Games_AreDetectedFromInstallFolder()
     {
         Assert.True(ForegroundTracker.LooksLikeGame(@"D:\SteamLibrary\steamapps\common\Apex Legends\r5apex.exe"), "Steam のゲーム");

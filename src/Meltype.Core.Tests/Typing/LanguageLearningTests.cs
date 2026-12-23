@@ -564,6 +564,34 @@ public static class LanguageLearningTests
         Assert.Equal("ごおgぇ", next.Showing);
     }
 
+    // #2549
+    [Fact]
+    public static void OppositeExplicitChoice_ForgetsLearnedLanguage()
+    {
+        // F10 で英字として覚えた文を F6 で直すと、すべてかなとして覚えて、自動の判定 (きょうはgoogle) に戻せなかった
+        foreach (var (typed, automatic, first, second) in new[]
+        {
+            ("kyouhagoogle", "きょうはgoogle", VirtualKeys.F10, VirtualKeys.F6),
+            ("tao", "たお", VirtualKeys.F10, VirtualKeys.F6),
+            // F6 でかなとして覚えた語も、F10 で直したら自動の判定に戻す
+            ("google", "google", VirtualKeys.F6, VirtualKeys.F10),
+        })
+        {
+            var memory = new LanguageMemory(null);
+            foreach (var key in new[] { first, second })
+            {
+                var k = new TypingHarness.Keyboard(languages: memory);
+                k.Type(typed);
+                k.Press(key);
+                k.Press(VirtualKeys.Return);
+            }
+            Assert.Equal(null, memory.Get(typed), typed + ": 覚えた向きと逆に直したら忘れる");
+            var next = new TypingHarness.Keyboard(languages: memory);
+            next.Type(typed);
+            Assert.Equal(automatic, next.Showing, typed + ": 自動の判定に戻る");
+        }
+    }
+
     [Fact]
     public static void ExplicitEnglish_BeatsLattice()
     {

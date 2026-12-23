@@ -448,7 +448,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (!inspector.IsCurrent(focus)) return Unconfirmed();
         if (focus.IsPassword) traits.Add(ImeTrait.Password);
         if (!text) traits.Add(ImeTrait.NonText);
-        if (app.Window == IntPtr.Zero || app.IsOwnProcess || !ForegroundTracker.CanSendInputTo(app)) traits.Add(ImeTrait.Unreachable);
+        if (app.Window == IntPtr.Zero || app.IsOwnProcess || !ForegroundTracker.CanSendInputTo(app) || app.DropsTypedText) traits.Add(ImeTrait.Unreachable);
         if (WindowsIme.ImeTarget.FromForeground() is not { ThreadId: not 0 } target || !IsJapaneseLayout(Native.GetKeyboardLayout(target.ThreadId))) traits.Add(ImeTrait.OtherLanguage);
         return new ImeField
         {
