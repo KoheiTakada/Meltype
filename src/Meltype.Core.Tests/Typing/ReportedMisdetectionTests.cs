@@ -53,7 +53,7 @@ public static class ReportedMisdetectionTests
     [Fact]
     public static void Dictionary_WordDictionaryReadings()
     {
-        // 分野の辞書の読み (domain-names.txt の いたくらひでのり・えがみあやの)。hide・mia を英語にしない
+        // 分野の辞書の読み (domain-names.generated.txt の いたくらひでのり・えがみあやの)。hide・mia を英語にしない
         Check(("itakurahidenori", "いたくらひでのり"), ("egamiayano", "えがみあやの"), ("kinouhagazounoharidukewositta", "きのうはがぞうのはりづけをしった"),
             // 分野の辞書の読みは重い日本語の語なので、英単語は今までどおり (she を しぇ・babe を ばべ にしない)
             ("she", "she"), ("babe", "babe"), ("awaken", "awaken"),
@@ -68,6 +68,10 @@ public static class ReportedMisdetectionTests
         Check(("ebitda", "ebitda"), ("unicef", "unicef"), ("isofix", "isofix"),
             // 4 文字以下の綴り (mino・min) は入れない。日本語は今までどおり
             ("minoseki", "みのせき"), ("minnnaniaitai", "みんなにあいたい"));
+        // Minecraft の用語 (brands.txt の redstone・glowstone・netherite)。reds + とね・glows + とね・net + へりて にしない (#3020)
+        Check(("redstone", "redstone"), ("Redstone", "Redstone"), ("glowstone", "glowstone"), ("netherite", "netherite"), ("redstonewotukau", "redstoneをつかう"),
+            // 読みと、とね を打った日本語・英単語の tone は今までどおり
+            ("reddosuto-nn", "れっどすとーん"), ("soretone", "それとね"), ("tone", "tone"), ("githubtone", "GitHubとね"));
     }
 
     [Fact]

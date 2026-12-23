@@ -12,9 +12,9 @@ namespace Meltype.Detection;
 internal sealed class WordJudge
 {
     private readonly EnglishDetector _english;
-    private readonly KanaDetector _kana;
+    private readonly JapaneseKanaWords _japaneseKana;
 
-    public WordJudge(RomajiDetector romaji, EnglishDetector english, ProperNouns proper, KanaDetector kana, IEnumerable<string> userJapaneseWords)
+    public WordJudge(RomajiDetector romaji, EnglishDetector english, ProperNouns proper, JapaneseKanaWords japaneseKana, IEnumerable<string> userJapaneseWords)
     {
         var userJapanese = new HashSet<string>(StringComparer.Ordinal);
         var userJapanesePrefixes = new HashSet<string>(StringComparer.Ordinal);
@@ -27,7 +27,7 @@ internal sealed class WordJudge
         Romaji = romaji;
         _english = english;
         ProperNouns = proper;
-        _kana = kana;
+        _japaneseKana = japaneseKana;
         UserJapanese = userJapanese;
         UserJapanesePrefixes = userJapanesePrefixes;
     }
@@ -85,7 +85,7 @@ internal sealed class WordJudge
         return _english.Words.ContainsWord(lower) || IsCommonEnglishWord(lower);
     }
 
-    /// <summary>同梱のよく使う英単語の一覧 (english-words.txt) にある語か。</summary>
+    /// <summary>同梱のよく使う英単語の一覧 (english-words.generated.txt) にある語か。</summary>
     internal static bool IsCommonEnglishWord(ReadOnlySpan<char> lower) => BuiltInWordChecker.Shared.IsWord(lower);
 
     /// <summary>同梱の英単語の辞書・固有名詞にある語か、ユーザーが英字に直して覚えた語か (ok、github)。よく使う英単語の一覧は使わない。</summary>
@@ -149,7 +149,7 @@ internal sealed class WordJudge
         return Romaji.AnalyzeFragment(rest) is not { IsValid: true, Partial: "" } || IsListedEnglishWord(learning, rest);
     }
 
-    /// <summary>大文字 1 文字の後ろが小文字だけで、ローマ字で読むと日本人の姓・名の読み (dictionaries/special/names.txt) になるか (Takahashi・Sato)。</summary>
+    /// <summary>大文字 1 文字の後ろが小文字だけで、ローマ字で読むと日本人の姓・名の読み (dictionaries/special/names.generated.txt) になるか (Takahashi・Sato)。</summary>
     internal bool IsJapaneseName(ReadOnlySpan<char> span, ReadOnlySpan<char> lower)
     {
         for (var i = 1; i < span.Length; i++)
@@ -184,7 +184,7 @@ internal sealed class WordJudge
         for (var i = 0; i < span.Length; i++)
             if (!char.IsAsciiLetterLower(span[i])) return false;
         return learning?.Get(span) is null && ProperNouns.Contains(span) &&
-            _kana.IsJapaneseWord(Romaji.ConvertLenient(span.ToString(), final: true));
+            _japaneseKana.Contains(Romaji.ConvertLenient(span.ToString(), final: true));
     }
 
     /// <summary>
@@ -192,7 +192,7 @@ internal sealed class WordJudge
     /// 1 文字は a・i と、チャットの略し方の u (you)・r (are) だけ。
     /// </summary>
     /// <remarks>
-    /// 知っている英単語 (DictionarySource.LoadEnglish) の -s の形 (deploys) も語にする。english-words.txt は deploy を持たず ploys を持つので、deploys を de|ploys に割ってしまう。
+    /// 知っている英単語 (DictionarySource.LoadEnglish) の -s の形 (deploys) も語にする。english-words.generated.txt は deploy を持たず ploys を持つので、deploys を de|ploys に割ってしまう。
     /// </remarks>
     internal bool IsLatticeEnglishWord(LanguageMemory? learning, ReadOnlySpan<char> lower)
     {

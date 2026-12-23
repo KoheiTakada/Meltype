@@ -17,24 +17,13 @@ internal static class CompositionController
     /// <summary>
     /// キーを押した。
     /// 変換ボックスに入力していないときは、<see cref="CompositionKeys"/> が入力を始めるキーだけを受け取り、ほかはアプリに通す。
-    /// releaseFollows なら、離したことは <see cref="Release"/> で届く (false なら押した直後に離したとみなす)。
     /// </summary>
-    public static SessionResult Press(CompositionState state, CompositionEnv env, KeyPress key, bool releaseFollows = false)
+    public static SessionResult Press(CompositionState state, CompositionEnv env, KeyPress key)
     {
         env = env.WaitingForInput();
         var consumed = CompositionKeys.Handle(state, env, key);
-        if (!releaseFollows) CompositionKeys.HandleRelease(state, env, key.Vk, key.Position);
-        Settle(state, env);
+        CompositionPresentation.UpdateView(state, env);
         return CompositionOutput.Result(env, consumed);
-    }
-
-    /// <summary>ワークアラウンド: releaseFollows を付けて押したキーを離した (親指シフトの親指キー・中指NICOLA のシフトのキー)。</summary>
-    public static SessionResult Release(CompositionState state, CompositionEnv env, int vk, int position)
-    {
-        CompositionKeys.HandleRelease(state, env, vk, position);
-        Settle(state, env);
-        // 文字に使わずに離した親指キーが元の働きでも使われなければ、フロントは保留していた押下と解放を通せる
-        return CompositionOutput.Result(env, consumed: true);
     }
 
     /// <summary>キーをアプリに通す。変換ボックスの状態は変えない。</summary>
@@ -44,13 +33,6 @@ internal static class CompositionController
     public static SessionResult Current(CompositionState state, CompositionEnv env)
     {
         return CompositionOutput.Result(env, consumed: true) with { Consumed = false };
-    }
-
-    /// <summary>出来事を処理した後。表示を作り直し、入力が終わったら押したキーを忘れる。</summary>
-    private static void Settle(CompositionState state, CompositionEnv env)
-    {
-        CompositionPresentation.UpdateView(state, env);
-        CompositionLifecycle.EndEvent(state);
     }
 
     /// <summary>
@@ -118,9 +100,9 @@ internal static class CompositionController
     {
         env = env.WaitingForInput();
         if (state.Scene is CompositionScene.WithInput { Input: var editing }) CompositionLifecycle.UpdateInput(state, editing, editing with { Text = editing.Text.MergeTail() });
-        // e + 結合アクセントを「え + アクセント」にしない。明示した表示モード・候補・かな入力は尊重する。
+        // e + 結合アクセントを「え + アクセント」にしない。明示した表示モード・候補は尊重する。
         // ASCII 英字だけの原文に Latin アクセントが続く場合に限り、変換や学習を経由せず確定する。
-        if (preserveLatinRaw && state.Scene is CompositionScene.Typing { Input: { Reconversion: null, Text: { Options.KanaInput: false, Mode: DisplayMode.Auto or DisplayMode.HalfWidthAlphanumeric } text } } &&
+        if (preserveLatinRaw && state.Scene is CompositionScene.Typing { Input: { Reconversion: null, Text: { Mode: DisplayMode.Auto or DisplayMode.HalfWidthAlphanumeric } text } } &&
             TypedText.Of(text, env).Raw.All(char.IsAsciiLetter))
         {
             CompositionCommit.CommitText(state, env, ComposedText.English(TypedText.Of(text, env).Raw), preserveText: true, rule: "英字にアクセント記号が続くので打ったまま");
@@ -145,5 +127,7 @@ internal static class CompositionController
 
     internal static void CancelPending(CompositionState state) => CompositionLifecycle.CancelPending(state);
 
-    internal static IReadOnlyList<int> ComposingControlKeys(CompositionState state, CompositionEnv env) => ControlShortcuts.ComposingControlKeys(state, env);
+    /// <summary>入力中に Ctrl と一緒に押すと、変換ボックスで使うキー。入力していなければ空。ほかの Ctrl のキーは、確定してアプリへ送る。</summary>
+    internal static IReadOnlyList<int> ComposingControlKeys(CompositionState state, CompositionEnv env) =>
+        state.Scene is CompositionScene.WithInput scene ? [.. env.Keymap.ControlKeys(scene is CompositionScene.Converting).Distinct().Order()] : [];
 }

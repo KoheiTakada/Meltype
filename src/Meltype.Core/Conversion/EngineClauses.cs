@@ -27,6 +27,9 @@ internal static class EngineClauses
     {
         var clauses = new List<Clause>();
         var rewritten = TextComposer.Rewritten(segments, env);
+        // 英語の文節は打った英字 (github) を変換エンジンに渡す (TextComposer.SegmentClauses と同じ)。
+        // 最初の候補が大文字小文字だけ違う (書き換えた GitHub) なら打った英字、それ以外 (ユーザー辞書の ;ty → ありがとうございます) は最初の候補
+        string Before() => SegmentBefore(env, string.Concat(clauses.Select(c => c is Clause.English && string.Equals(c.First, c.Reading, StringComparison.OrdinalIgnoreCase) ? c.Reading : c.First)));
         for (var s = 0; s < segments.Count; s++)
         {
             var segment = segments[s];
@@ -42,7 +45,7 @@ internal static class EngineClauses
                 if (segment.Raw.All(c => !char.IsLetterOrDigit(c)))
                     english = ClauseCandidates.Distinct([.. english, .. env.Sources.Candidates?.Lookup(segment.Raw) ?? []]);
                 var reading = ClauseCandidates.RomajiReading(env, segment.Raw);
-                List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, SegmentBefore(env, string.Concat(clauses.Select(c => c.First))), use);
+                List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, Before(), use);
                 // カタカナ表記 (export → エクスポート) は候補の最後。英字・ローマ字として読んだ候補の順は変えず、選んだときだけカタカナにする
                 var katakana = (env.Sources.Candidates?.KatakanaSpellings(segment.Raw.ToLowerInvariant()) ?? []).Where(k => !romaji.Contains(k)).ToList();
                 // カタカナ表記を選んでも、英語の綴りは日本語の読みでないので、その語を日本語として覚えない (覚えると次から export が えxぽrt になる)
@@ -53,7 +56,7 @@ internal static class EngineClauses
                 continue;
             }
             if (segment.Kana.Length == 0) continue;
-            var before = SegmentBefore(env, string.Concat(clauses.Select(c => c.First)));
+            var before = Before();
             var japanese = PostProcessJapaneseClauses(ConvertJapaneseSegment(text, env, segment.Kana, before, use), env, before);
             // 候補の最後に、打ったままの英字 (あぴ → api) と全角の英字も出す (Space を連打して英字に戻せる)。
             var offset = 0;
@@ -125,11 +128,17 @@ internal static class EngineClauses
     /// 変換エンジンに渡さずにそのままの文節にする文字。ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @) は、
     /// 変換エンジンに渡すと別の記号 (© ．．． ＠) にされるので、そのままの文節にする。数字は、記号・英字とつながっていればそのまま
     /// (3.0 の 3 を 1 文字だけ渡すと ❸ にされる)、それ以外は変換エンジンに渡す (2026ねん → 2026年)。
+    /// 語の辞書の英字とかなが混ざる読み (みとうjr・iggそがいやく) は Mozc のデータにあるので、英字も変換エンジンに渡す。
     /// </summary>
     private static bool[] KeptChars(string kana)
     {
         var keep = new bool[kana.Length];
         for (var i = 0; i < kana.Length; i++) keep[i] = kana[i] is >= '!' and <= '~' && !char.IsAsciiDigit(kana[i]);
+        foreach (var reading in CommonReadings.LetterKana)
+        {
+            for (var at = kana.IndexOf(reading, StringComparison.Ordinal); at >= 0; at = kana.IndexOf(reading, at + reading.Length, StringComparison.Ordinal))
+                Array.Fill(keep, false, at, reading.Length);
+        }
         for (var i = 0; i < kana.Length; i++)
         {
             if (!char.IsAsciiDigit(kana[i])) continue;
@@ -191,7 +200,7 @@ internal static class EngineClauses
         bool Decides(Clause c) => chosen?.Invoke(c) is null && c is Clause.Japanese && (IsPairedSymbol(c) || IsTypedSymbols(c, state.Symbols));
         if (!clauses.Any(Decides)) return [.. clauses];
         var parts = clauses.Select(c => !Decides(c) ? ClauseText.Candidate(c, chosen?.Invoke(c) ?? c.First) : ComposedText.Reading(c.Reading)).ToList();
-        var shown = NotationRules.Show(ComposedText.Concat(parts), state.TypedForNotation, state.Symbols, state.OpenQuotes).Text;
+        var shown = NotationRules.Show(ComposedText.Concat(parts), state.Raw, state.Symbols, state.OpenQuotes).Text;
         // 文節ごとに切り分けるので、表記の規則は文字の数を変えない
         if (shown.Length != parts.Sum(p => p.Length)) throw new InvalidOperationException($"記号の形を決めたら文字の数が変わった: {string.Concat(parts.Select(p => p.Text))} → {shown}");
         var result = new List<Clause>();

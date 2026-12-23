@@ -374,7 +374,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         }
     }
 
-    // 英字の答えをかなの読みに当ててよい語: 知っている英単語 (DictionarySource.LoadEnglish) と英語の固有名詞 (ProperNouns)。english-words.txt は MatchLetters で引く
+    // 英字の答えをかなの読みに当ててよい語: 知っている英単語 (DictionarySource.LoadEnglish) と英語の固有名詞 (ProperNouns)。english-words.generated.txt は MatchLetters で引く
     private static readonly Lazy<FrozenSet<string>> KnownEnglish = new(() => [.. DictionarySource.LoadEnglish(null), .. Detection.ProperNouns.Load(null).LowercaseWords]);
 
     private static bool IsSymbol(char c) => char.IsPunctuation(c) || char.IsSymbol(c) || char.IsWhiteSpace(c);
@@ -439,6 +439,9 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     private void Start()
     {
+        // 起動したが _process に入れていない llama-server。_process に入れる前に例外になった・止められたときは、ここで終わらせる
+        // (_process に入れたものは Dispose が終わらせる)
+        Process? process = null;
         try
         {
             var info = new ProcessStartInfo(_serverPath)
@@ -469,7 +472,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             info.ArgumentList.Add("0");
             info.Environment.TryAdd("KMP_BLOCKTIME", "5");
             EndStaleServers(_serverRecords);
-            var process = Process.Start(info);
+            process = Process.Start(info);
             if (process is null) { Fail(); return; }
             // Meltype が強制終了されても、llama-server が残らないようにする (Windows: ジョブに入れる。入れておくと、親が消えたとき OS が一緒に終わらせる)
             BindToThisProcess(process);
@@ -484,24 +487,27 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             process.ErrorDataReceived += read;
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
+            var started = process;
             lock (_gate)
             {
                 if (_disposed)
                 {
-                    Kill(process);
-                    DeletePidFile();
+                    Abandon(started);
                     return;
                 }
-                _process = process;
+                _process = started;
+                process = null;
             }
             // llama-server は、モデルを読み込んで変換を受けられるようになってから待ち受けたアドレスを書く
             var deadline = Environment.TickCount64 + StartTimeoutMs;
-            while (Environment.TickCount64 < deadline && !process.HasExited && !_disposed)
+            while (Environment.TickCount64 < deadline && !started.HasExited && !_disposed)
             {
                 if (listening.Task.Wait(200))
                 {
                     lock (_gate)
                     {
+                        // 待つ間に Dispose されたら、使えるようにせず知らせない (llama-server は Dispose が終わらせた)
+                        if (_disposed) return;
                         _endpoint = listening.Task.Result;
                         _authorization = new AuthenticationHeaderValue("Bearer", apiKey);
                         _ready = true;
@@ -514,8 +520,18 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or ObjectDisposedException or CryptographicException)
         {
+            // 起動した直後に llama-server が終わると、_process に入れる前に投げることがある (Linux の StartStamp は /proc/[pid]/stat が消えて IOException)
+            if (process is not null) Abandon(process);
             Fail();
         }
+    }
+
+    /// <summary>_process に入れずに諦める llama-server を終わらせ、記録を消す。</summary>
+    private void Abandon(Process process)
+    {
+        Kill(process);
+        process.Dispose();
+        DeletePidFile();
     }
 
     /// <summary>llama-server の出力の 1 行が待ち受けたアドレスの行 (… listening on http://127.0.0.1:54986) なら、そのアドレス。</summary>
@@ -665,7 +681,19 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             Kill(process);
             process.Dispose();
         }
+        // 起動の途中 (記録を書いてから _pidFile・_process に入れるまで) なら、ここでは記録を消せず、起動するスレッドが _disposed を見て llama-server を終わらせ、記録を消す。
+        // Dispose はキーを処理するスレッド (ZenzaiHolder.Get が設定の変更で止める) からも呼ぶので、それを待たない。終了するときは WaitForStart で待つ
         DeletePidFile();
         _http.Dispose();
+    }
+
+    /// <summary>
+    /// Dispose した後に、起動するスレッドが終わるまで待つ (上限 5 秒)。Dispose が起動の途中だったときは、起動するスレッドが llama-server を終わらせて記録を消すので、
+    /// Meltype を終了するときに呼ぶ (Mac・Linux にはジョブオブジェクトが無く、終了した後に llama-server を終わらせるプロセスが無い)。起動するスレッドは _disposed を見てすぐ終わるので、長く待たない。
+    /// </summary>
+    internal void WaitForStart()
+    {
+        // 起動するスレッドの例外は投げない (Wait は投げる。投げるとほかの変換エンジンを解放しない)
+        if (_starting is { } starting) Task.WaitAny([starting], TimeSpan.FromSeconds(5));
     }
 }

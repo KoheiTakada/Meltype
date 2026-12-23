@@ -119,7 +119,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         return e.Match(new ImeEvent.Cases<TurnOutput>
         {
             KeyPressed = _ => active && turn.Key is { } key ? core.ComposeKey(key) : core.Leave(),
-            KeyReleased = released => !active ? core.Unchanged() : core.HandleKeyUp(ToggleShortcut.NormalizeKey(released.Key.Vk), released.Key.Physical),
+            KeyReleased = _ => core.Unchanged(),
             ModeToggleRequested = _ => active ? core.Switch(!core.ShowsJapanese(), toggle: true) : core.Unchanged(),
             JapaneseModeSelected = _ => active ? core.Switch(true, toggle: false) : core.Unchanged(),
             AlphanumericModeSelected = _ => active ? core.Switch(false, toggle: false) : core.Unchanged(),
@@ -166,16 +166,15 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     /// キーを 1 つ処理する。入力モードを切り替えるキーの意味は ModeKeys が決めるので、ここでは見ない。
     /// </summary>
     /// <param name="position">押したキーの位置 (<see cref="KeyPress.Position"/>)。</param>
-    /// <param name="releaseFollows">ワークアラウンド (ImeEvent.KeyReleased): 離したことは <see cref="HandleKeyUp"/> で届く。false なら押した直後に離したとみなす。</param>
     /// <param name="slashAtStart">打ち始めの / を中黒 (・) にするか (SigilWords)。</param>
     public SessionResult ComposeKey(int vk, int position, char? ch, bool shift, bool control, bool alt, bool command,
-        bool releaseFollows = false, bool slashAtStart = false)
+        bool slashAtStart = false)
     {
         var settings = Settings;
         var now = Env.NowMs;
         if (Direct || !settings.Enabled) return Call(CompositionEnvFor(), CompositionController.Pass);
         RefreshUserDictionary(now);
-        var result = Call(CompositionEnvFor() with { SlashAtStart = slashAtStart }, c => CompositionController.Press(State.Composition, c, new KeyPress(vk, position, ch, shift, control, alt, command, now), releaseFollows));
+        var result = Call(CompositionEnvFor() with { SlashAtStart = slashAtStart }, c => CompositionController.Press(State.Composition, c, new KeyPress(vk, position, ch, shift, control, alt, command, now)));
         // アプリに渡したキー (変換していないときの BackSpace・矢印・Enter など) はキャレットを動かすかもしれない。
         // 直前の確定を次の語の文脈に使わない
         if (!result.Consumed && !IsComposing) ForgetLastCommit();
@@ -184,7 +183,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
 
     /// <summary>押したキー (<see cref="SessionKey"/>) を 1 つ処理する。</summary>
     public SessionResult ComposeKey(SessionKey key, bool slashAtStart = false) =>
-        ComposeKey(key.Vk, key.Position, key.Ch, key.Key.Shift, key.Key.Ctrl, key.Key.Alt, key.Key.Command, key.Key.ReleaseFollows, slashAtStart);
+        ComposeKey(key.Vk, key.Position, key.Ch, key.Key.Shift, key.Key.Ctrl, key.Key.Alt, key.Key.Command, slashAtStart);
 
     /// <summary>
     /// 変換・無変換・ひらがな/カタカナ キー。設定「入力中のキーの役割を分ける」が ON (無変換は「無変換でカタカナを切り替える」が ON でもよい) で入力中なら、変換ボックスで処理する (issue #199)。
@@ -199,14 +198,6 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         if (!(settings.SeparateKeyRoles || vk == VirtualKeys.NonConvert && CompositionLifecycle.NonConvertCyclesKana(input, settings))) return null;
         return ComposeKey(vk, vk, null, false, false, false, false);
     }
-
-    /// <summary>
-    /// ワークアラウンド (ImeEvent.KeyReleased): releaseFollows を付けて押したキーを離した。親指シフトの親指キー・中指NICOLA のシフトのキーを離したことを、
-    /// かな配列に伝える (文字に使わずに離した親指キーは、もとの変換・無変換をする)。
-    /// 本体が受け持っている間に Consumed が false なら、保留していた押下と解放をアプリに渡す。
-    /// </summary>
-    public SessionResult HandleKeyUp(int vk, PhysicalKey? physical) =>
-        Call(CompositionEnvFor(), c => CompositionController.Release(State.Composition, c, vk, InputModes.Position(vk, physical)));
 
     /// <summary>フォーカスが外れたときなど。未確定の内容をそのまま確定する。</summary>
     public SessionResult CommitPending()
@@ -304,6 +295,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         CompositionEnv composition = null!;
         composition = new(env.Parts.Detector, env.Parts.Conversion, settings.LearningEnabled ? env.Parts.Services : env.Parts.Services.WithoutLearning(), settings)
         {
+            Keymap = env.Keymap,
             ReadingOf = env.Parts.ReadingOf,
             PrivateField = ImeFields.ForbidsLearning(state.Field),
             Selection = state.Field?.Selection,
