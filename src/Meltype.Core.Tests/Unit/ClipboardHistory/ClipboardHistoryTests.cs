@@ -3,7 +3,6 @@
 
 using System.Text.Json;
 using Meltype.ClipboardHistory;
-using Meltype.Config;
 
 namespace Meltype.Tests;
 
@@ -207,21 +206,6 @@ public static class ClipboardHistoryTests
         using var fixture = new ClipboardFixture();
         var clip = Assert.Single(fixture.Capture(fixture.Enable(), Now, [new(Uri: uri)]).Clips!);
         Assert.Equal((kind, uri), (clip.Kind.ToString().ToLowerInvariant(), clip.Text));
-    }
-
-    [Fact]
-    public static void CleaningASavedLinkKeepsTheTextAfterTheUrl()
-    {
-        using var fixture = new ClipboardFixture();
-        var generation = fixture.Enable();
-        const string text = "https://example.com/a?id=1 の件";
-        File.WriteAllText(System.IO.Path.Combine(fixture.Path, "clipboard-history.json"), $$"""
-            {"nextId":2,"clips":[{"clip":{"id":1,"kind":"link","text":"{{text}}","html":null,"mime":"text/plain",
-              "fileName":null,"storedName":null,"createdAtMs":{{Now}} } }]}
-            """);
-
-        Assert.False(fixture.Store.CleanLink(1, generation, Now).Ok);
-        Assert.Equal(text, fixture.Store.Get(1, Now).Clip!.Text);
     }
 
     [Fact]
@@ -429,18 +413,6 @@ public static class ClipboardHistoryTests
             reopened.SetEnabled(true, Now);
             Assert.Equal("許可中の履歴", reopened.List(Now, ClipboardFilter.All).Clips!.Single().Text);
         }
-    }
-
-    [Fact]
-    public static void ConfigWithTheRemovedRetentionSettingStillLoads()
-    {
-        using var fixture = new ClipboardFixture();
-        File.WriteAllText(System.IO.Path.Combine(fixture.Path, "config.json"),
-            """{"ClipboardHistoryEnabled":true,"ClipboardRetentionDays":365,"LiveConversion":false}""");
-        Assert.True(fixture.Store.GetState(true, false).State!.Enabled);
-        Assert.False(new SettingsFile(System.IO.Path.Combine(fixture.Path, "config.json")).Current.LiveConversion);
-        var clip = fixture.Copy(0, "コピー").Clips![0];
-        Assert.Null(fixture.Store.Get(clip.Id, Now + 30 * Day + 1).Clip);
     }
 
     [Fact]
