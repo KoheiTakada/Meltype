@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Meltype Contributors
 
 use std::cell::Cell;
-use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Gdi::{
@@ -11,7 +10,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::UI::TextServices::CLSID_TF_ThreadMgr;
-use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GW_OWNER, GetWindow, MSG, PM_REMOVE, PeekMessageW, SendMessageW};
+use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow, SendMessageW};
 
 use super::*;
 
@@ -46,21 +45,8 @@ impl Fixture {
         self.list.0.state.borrow().list.as_ref().map(|w| w.hwnd).expect("一覧の窓がありません")
     }
 
-    /// 意味の窓が、タイマーで出るまで待つ
-    fn wait_meaning(&self) -> HWND {
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while Instant::now() < deadline {
-            let mut message = MSG::default();
-            while unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
-                unsafe { DispatchMessageW(&message) };
-            }
-            let meaning = self.list.0.state.borrow().meaning.as_ref().map(|w| w.hwnd);
-            if let Some(meaning) = meaning.filter(|&m| unsafe { IsWindowVisible(m) }.as_bool()) {
-                return meaning;
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        panic!("意味の窓が出ません");
+    fn meaning_window(&self) -> HWND {
+        self.list.0.state.borrow().meaning.as_ref().map(|w| w.hwnd).expect("意味の窓がありません")
     }
 
     fn click(&self, y: i32) -> Option<usize> {
@@ -85,7 +71,6 @@ fn view(selected: usize) -> CandidateView {
         selected: Some(selected),
         suggestion: Wide::default(),
         meaning: Wide::default(),
-        meaning_delay_ms: 0,
         // 9 行が画面に収まらない大きさの文字
         font_scale: 8.0,
         font_family: None,
@@ -127,7 +112,7 @@ fn windows_are_owned_by_the_current_input_window() {
     let view = CandidateView { meaning: Wide::from("意味"), ..view(0) };
     let show = |input: HWND| {
         f.list.show(view.clone(), f.place(Some(input)));
-        for window in [f.window(), f.wait_meaning()] {
+        for window in [f.window(), f.meaning_window()] {
             assert_eq!(owner_of(window), input);
             assert!(unsafe { IsWindowVisible(window) }.as_bool());
         }
@@ -146,8 +131,7 @@ fn windows_are_owned_by_the_current_input_window() {
 fn draws_into_the_given_dc() {
     let f = fixture();
     f.list.show(CandidateView { meaning: Wide::from("意味"), font_scale: 1.0, ..view(0) }, f.place(None));
-    f.list.0.show_meaning();
-    let meaning = f.list.0.state.borrow().meaning.as_ref().map(|w| w.hwnd).expect("意味の窓がありません");
+    let meaning = f.meaning_window();
     let D2D1_COLOR_F { r, g, b, .. } = Palette::current().background;
     let byte = |v: f32| (v * 255.0).round() as u32;
     let background = COLORREF(byte(r) | byte(g) << 8 | byte(b) << 16);
