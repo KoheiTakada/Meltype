@@ -275,11 +275,12 @@ struct Cookies {
 
 impl Owner for Ime {
     fn mode(&self) -> LanguageMode {
-        // 一時停止中も IME は開いたままなので、本体が返す英数を表示する。
-        if let Server::Known(known) = &*self.server.borrow()
-            && known.handling != Handling::Password
-        {
-            return known.mode;
+        if let Server::Known(known) = &*self.server.borrow() {
+            // パスワード欄では、本体の言語モードを使わずに下の IME の開閉に従う
+            if known.handling != Handling::Password {
+                // 一時停止中も IME は開いたままなので、本体が返す英数を表示する
+                return known.mode;
+            }
         }
         // 応答がまだ無いときとパスワード欄では、IME の開閉 (コンパートメント) に従う
         if self.open() { LanguageMode::Japanese } else { LanguageMode::Alphanumeric }
