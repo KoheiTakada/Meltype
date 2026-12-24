@@ -21,6 +21,11 @@
 今日久しぶり	CLASS NOUN	READING きょうひさしぶり
 # になった を 担った にしない (issue #917)
 になった	CLASS NOUN	READING になった
+# する・一段動詞の連用形 + てえ (〜たい のくだけた言い方) が、て形 + 絵 (して絵・食べて絵) になっていた。五段動詞 (飲みてえ) は Mozc が正しく変換する
+してえ	CLASS INTERJECTION	READING してえ
+食べてえ	CLASS INTERJECTION	READING たべてえ
+見てえ	CLASS INTERJECTION	READING みてえ
+寝てえ	CLASS INTERJECTION	READING ねてえ
 # やべ (くだけた言い方) が 矢部 になっていた
 やべ	CLASS INTERJECTION	READING やべ
 # nissinspaou が 日進spa王 になっていた (#3038)。Mozc の辞書の にっしん に 日清 が無く (日清戦争 の中にだけある)、dictionaries/words/general.txt で Mozc のデータに足しても 日進 が先になる。
