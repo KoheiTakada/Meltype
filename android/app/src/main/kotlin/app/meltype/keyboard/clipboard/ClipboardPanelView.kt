@@ -31,7 +31,7 @@ private const val FILTER_GAP_DP = 7
 private const val SOURCE_ICON_DP = 18
 private const val SOURCE_ICON_CORNER_DP = 4f
 internal const val CLIPBOARD_LIST_TOP_MARGIN_DP = 5
-internal const val PLACEHOLDER_CARD_COUNT = 3
+private const val PLACEHOLDER_CARD_COUNT = 3
 private const val CARD_TOP_PADDING_DP = 8
 private const val CARD_BOTTOM_PADDING_DP = 6
 private const val CARD_METADATA_HEIGHT_DP = 24
@@ -41,7 +41,7 @@ private const val CARD_BODY_GAP_DP = 4
 private const val CARD_GAP_DP = 7
 // カードに出すのは 2 行だけ。最大 20 万字ある本文の全体を、スクロール中に何度も行分割しない。
 private const val CARD_TEXT_MAX_LENGTH = 1000
-internal const val PERMISSION_BUTTON_MIN_HEIGHT_DP = 48
+private const val PERMISSION_BUTTON_MIN_HEIGHT_DP = 48
 
 /** フィルターチップ直下と先頭カードの間の余白を px で返す（縦横どちらも詰まりすぎない 5dp）。 */
 internal fun clipboardListTopMarginPx(density: Float): Int =
@@ -273,7 +273,8 @@ class ClipboardPanelView(
                     if (filter == id) return@setOnClickListener
                     filter = id
                     renderTabs()
-                    list.setSelection(0)
+                    // 仮枠のまま絞り込みを替えたときも、枠の高さを新しい種類に合わせる。
+                    resetRows()
                     display(null, permissionRequired = displayState.mode == ClipboardPanelMode.PERMISSION_REQUIRED)
                     onFilterChanged?.invoke()
                 }

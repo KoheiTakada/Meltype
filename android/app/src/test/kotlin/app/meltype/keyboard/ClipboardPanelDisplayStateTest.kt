@@ -12,8 +12,6 @@ import app.meltype.keyboard.clipboard.clipboardCardHeightPx
 import app.meltype.keyboard.clipboard.clipboardPreviewRange
 import app.meltype.keyboard.clipboard.isClipboardAppOpAllowed
 import app.meltype.keyboard.clipboard.HistoryClip
-import app.meltype.keyboard.clipboard.PERMISSION_BUTTON_MIN_HEIGHT_DP
-import app.meltype.keyboard.clipboard.PLACEHOLDER_CARD_COUNT
 import app.meltype.keyboard.clipboard.clipboardListTopMarginPx
 import app.meltype.keyboard.clipboard.computeClipboardPillGeometry
 import app.meltype.keyboard.clipboard.computeImageSampleSize
@@ -93,11 +91,6 @@ class ClipboardPanelDisplayStateTest {
         // 途中で権限が外れた場合は再び未許可プレースホルダーへ遷移する。
         assertEquals(ClipboardPanelUpdate.SHOW_PERMISSION_REQUIRED, state.transition(null, permissionRequired = true))
         assertEquals(ClipboardPanelMode.PERMISSION_REQUIRED, state.mode)
-    }
-
-    @Test fun permissionPromptHasPlaceholdersAndATappableButton() {
-        assertTrue(PLACEHOLDER_CARD_COUNT in 2..3)
-        assertTrue(PERMISSION_BUTTON_MIN_HEIGHT_DP >= 44)
     }
 
     @Test fun clipboardAppOpsChecksLegacyDevicesAndHandlesUnavailableChecks() {

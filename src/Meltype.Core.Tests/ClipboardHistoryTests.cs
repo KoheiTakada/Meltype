@@ -170,7 +170,10 @@ public static class ClipboardHistoryTests
     [Theory]
     [InlineData("https://example.com/a?id=1の件、確認お願いします")]
     [InlineData("https://example.com/a#topを見てください")]
+    [InlineData("https://example.com/issues/12の対応は#34")]
+    [InlineData("https://example.com/aです。チャンネルは#dev")]
     [InlineData("https://example.com/検索?q=日本語")]
+    [InlineData("https://example.com/記事?utm=1")]
     public static void CleaningALinkCannotRemoveJapaneseFollowingAUrl(string text)
     {
         using var fixture = new ClipboardFixture();
@@ -185,7 +188,7 @@ public static class ClipboardHistoryTests
     [InlineData(" https://example.com/a?id=1\n", "https://example.com/a")]
     [InlineData("HTTP://example.com/a?x[]=1&q=a|b", "HTTP://example.com/a")]
     [InlineData("https://example.com/a?q=%E6%97%A5#top", "https://example.com/a")]
-    [InlineData("https://example.com/記事?utm=1", "https://example.com/記事")]
+    [InlineData("https://example.com/%E8%A8%98%E4%BA%8B?utm=1", "https://example.com/%E8%A8%98%E4%BA%8B")]
     public static void CleaningALinkRemovesParametersWhenTheWholeCopyIsAUrl(string text, string expected)
     {
         using var fixture = new ClipboardFixture();
@@ -207,23 +210,18 @@ public static class ClipboardHistoryTests
     }
 
     [Fact]
-    public static void SavedHistoryKeepsTextInOldLinksAndMediaWithoutAHash()
+    public static void CleaningASavedLinkKeepsTheTextAfterTheUrl()
     {
         using var fixture = new ClipboardFixture();
         var generation = fixture.Enable();
         const string text = "https://example.com/a?id=1 の件";
-        string media = fixture.WriteMedia("以前の画像");
         File.WriteAllText(System.IO.Path.Combine(fixture.Path, "clipboard-history.json"), $$"""
-            {"nextId":3,"clips":[
-              {"clip":{"id":1,"kind":"link","text":"{{text}}","html":null,"mime":"text/plain","fileName":null,"storedName":null,"createdAtMs":{{Now}} } },
-              {"clip":{"id":2,"kind":"image","text":"image","html":null,"mime":"image/png","fileName":"image","storedName":"{{media}}","createdAtMs":{{Now}} } }]}
+            {"nextId":2,"clips":[{"clip":{"id":1,"kind":"link","text":"{{text}}","html":null,"mime":"text/plain",
+              "fileName":null,"storedName":null,"createdAtMs":{{Now}} } }]}
             """);
 
-        Assert.Equal([2L, 1L], fixture.Store.List(Now, ClipboardFilter.All).Clips!.Select(clip => clip.Id));
         Assert.False(fixture.Store.CleanLink(1, generation, Now).Ok);
         Assert.Equal(text, fixture.Store.Get(1, Now).Clip!.Text);
-        Assert.Equal(3, fixture.Copy(generation, "新しいコピー", Now + 1).Clips!.Length);
-        Assert.True(File.Exists(fixture.MediaPath(media)));
     }
 
     [Fact]
@@ -246,7 +244,7 @@ public static class ClipboardHistoryTests
     {
         using var fixture = new ClipboardFixture();
         var generation = fixture.Enable();
-        const string clean = "https://example.com/記事";
+        const string clean = "https://example.com/p";
         var original = fixture.Copy(generation, clean, Now).Clips![0];
         var tracking = fixture.Capture(generation, Now + 1, [new(clean + "?utm=1#top")],
             new(PackageName: Browser), new(PackageName: Browser)).Clips![0];

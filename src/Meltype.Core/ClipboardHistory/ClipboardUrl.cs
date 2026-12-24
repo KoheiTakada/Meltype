@@ -19,7 +19,8 @@ internal static class ClipboardUrl
     {
         var url = value.Trim();
         int index = url.AsSpan().IndexOfAny('?', '#');
-        // 「?id=1の件」のように URL の直後へ続く本文は、日本語をそのまま含むパラメータと区別できない。消さずに残す。
-        return index >= 0 && IsNetworkUrl(url) && Ascii.IsValid(url.AsSpan(index)) ? url[..index] : value;
+        // 「/12の対応は#34」のように URL の直後へ続く本文は、日本語をそのまま含む URL と区別できない。
+        // 本文を失わないように、ASCII 以外の文字があれば何も消さない。
+        return index >= 0 && Ascii.IsValid(value) && IsNetworkUrl(url) ? url[..index] : value;
     }
 }
