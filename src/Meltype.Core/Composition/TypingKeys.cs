@@ -111,7 +111,7 @@ internal static class TypingKeys
             // Markdown の記号だけは、変換せず打った半角 + 空白で確定する
             CompositionCommit.CommitText(state, env, ComposedText.English(TypedText.Of(input.Text, env).Raw + " "), preserveText: true, rule: "Space: Markdown の記号なので打ったまま");
         }
-        else if (SpaceCommitsAlphanumeric(input.Text, env) || CompositionCommit.EndsWithEnglish(input.Text, env))
+        else if (SpaceCommitsAlphanumeric(input.Text, env) || SpaceCommitsEnglishOrDigits(input.Text, env))
         {
             CompositionCommit.Commit(state, scene, env, suffix: " ");
         }
@@ -283,15 +283,31 @@ internal static class TypingKeys
     }
 
     /// <summary>
-    /// Space を押したときに、変換ではなく確定して空白を入れる場面か (英語で終わる 3 条件)。
+    /// Space を押したときに、変換ではなく確定して空白を入れる場面か (英語・数字で終わる 3 条件)。
     /// 例: hello (英語と判定) → true、kana → false。Tab で変換を始めるかの判定にも使う。
     /// </summary>
-    private static bool SpaceCommitsAsEnglish(CompositionTextState text, CompositionEnv env) => SpaceCommitsAlphanumeric(text, env) || CompositionCommit.EndsWithEnglish(text, env) || SpaceCommitsAutoEnglish(text, env);
+    private static bool SpaceCommitsAsEnglish(CompositionTextState text, CompositionEnv env) => SpaceCommitsAlphanumeric(text, env) || SpaceCommitsEnglishOrDigits(text, env) || SpaceCommitsAutoEnglish(text, env);
 
     private static bool SpaceCommitsMarkdownMarker(CompositionInput input) => input.Text.Mode == DisplayMode.Auto && input.Text.IsMarkdownMarker;
 
     private static bool SpaceCommitsAlphanumeric(CompositionTextState text, CompositionEnv env) =>
         TypedText.Of(text, env) is var typed && typed.IsAlphanumericAt(final: true) && !(text.Mode == DisplayMode.Auto && typed.IsNumeric && typed.Raw.All(char.IsAsciiDigit) && env.Context().PrecedingEnglish != true);
+
+    /// <summary>
+    /// 英語の区間か、その後ろの半角のままの数字 (Base64・Web2.0) で終わるか。数字・記号は日本語の区間に入るが、数字で終わるものは変換する日本語が無い (#3187)。
+    /// 記号で終わるものは、記号の候補 (MP3. の 。) や前の日本語の変換 (きょう(Go!) → 今日(Go!)) があるので変換する。
+    /// </summary>
+    private static bool SpaceCommitsEnglishOrDigits(CompositionTextState text, CompositionEnv env)
+    {
+        if (text.Mode != DisplayMode.Auto) return false;
+        var typed = TypedText.Of(text, env);
+        return typed.Segments() switch
+        {
+            [.., { IsEnglish: true }] => true,
+            [.., { IsEnglish: true }, { Kana: [.., >= '0' and <= '9'] } last] => typed.Display(final: true).TakeLast(last.Kana.Length).All(char.IsAscii),
+            _ => false,
+        };
+    }
 
     private static bool SpaceCommitsAutoEnglish(CompositionTextState text, CompositionEnv env) => text.Mode == DisplayMode.Auto && env.Detector.Words.IsEnglishAtWordEnd(TypedText.Of(text, env).Raw, !env.Settings.AutoDetection);
 

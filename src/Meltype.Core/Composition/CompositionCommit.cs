@@ -283,21 +283,4 @@ internal static class CompositionCommit
 
     private static bool HasEnglishSegment(CompositionTextState text, CompositionEnv env) =>
         text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Segments().Any(s => s.IsEnglish);
-
-    /// <summary>
-    /// 変換ボックスの最後が英語か (Space を空白として扱うか)。英語の後ろの数字・記号は日本語の区間に入るが、
-    /// 半角のまま数字で終わるもの (Base64・Web2.0) は変換する日本語が無いので、英語で終わると見る (#3187)。
-    /// 記号で終わるものは、記号の候補 (MP3. の 。) や前の日本語の変換 (きょう(Go!) → 今日(Go!)) があるので変換する。
-    /// </summary>
-    internal static bool EndsWithEnglish(CompositionTextState text, CompositionEnv env)
-    {
-        if (text.Mode != DisplayMode.Auto) return false;
-        var typed = TypedText.Of(text, env);
-        return typed.Segments() switch
-        {
-            [.., { IsEnglish: true }] => true,
-            [.., { IsEnglish: true }, { Kana: [.., >= '0' and <= '9'] } last] => typed.Display(final: true).TakeLast(last.Kana.Length).All(char.IsAscii),
-            _ => false,
-        };
-    }
 }
