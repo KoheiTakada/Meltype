@@ -213,7 +213,7 @@ sequenceDiagram
   要求は `{"impl":impl の SHA-256,"thread":入力スレッド,"x":…,"y":…,"event":{ImeEvent}}` (`TipRequest`)。`thread`・`x`・`y` は Meltype.exe が入力モードの表示と、自分の UI スレッドからの要求を見分けるのに使い、本体には渡さない。
   応答は `ImeOutput` (`{"version":…,"state":{…},"result":{…}}`)。別ビルドの impl には `{"stale":true}` (上の「stub と impl」)、パースできない要求には `{"active":false,…}` を返し、DLL はどちらもキーを消費しない
 - キャレットの通知 (`CaretMoved`) には、直前にアプリへ通したキー (`caret.passedKey`) を含める。
-- 状態 (`StateRequested`) は、起動したとき・前面に戻ったとき・アプリや Windows が IME を開閉したとき・受け持たない間に設定が変わったとき (`TipServer.NotifySettingsChanged` が前面の入力スレッドに知らせる) に受け取り直す (待つのは最大 100ms)。変換中だけ、背景の変換の結果を別のつながりの `{"wait":世代}` で待つ
+- 状態 (`StateRequested`) は、起動したとき・前面に戻ったとき・アプリや Windows が IME を開閉したとき・設定が変わったとき (`TipServer.NotifySettingsChanged` が前面の入力スレッドに知らせる) に受け取り直す (待つのは最大 100ms)。変換中だけ、背景の変換の結果を別のつながりの `{"wait":世代}` で待つ
 - `{"openSettings":true}` (タスクバーの「あ / A」の右クリックと、ほかのアプリが IME を起動せずに設定を開くときの `ITfFnConfigure::Show`) には、「Meltype」を開くのを待たずに `{}` を返す。アプリのプロセスからは設定アプリを起動できない (ストアアプリ) ので、Meltype.exe が起動する。DLL は前面のアプリのプロセスから、パイプの相手の Meltype.exe にだけ `AllowSetForegroundWindow` で前に出す権利を渡す。
   DLL は、応答が `{}` (空のオブジェクト) のときだけ受け付けたとみなし (`parse_accepted`)、`{"stale":true}`・`{"active":false,…}`・応答なしでは `Show` から失敗を返す (呼んだ側が代わりの画面を出せる)。この応答に項目を足すと、設定画面が開いても `Show` は失敗を返すので、変えるときは両方を直す
 - impl は、TSF・Windows から呼ばれる入口 (COM のメソッドとウィンドウプロシージャ。`impl/src/tip/guard.rs`) で panic を止め、その呼び出しだけを失敗にして動き続ける (入力先のアプリを落とさない)。panic の場所と内容は、tip-log の設定にかかわらず `tip.log` に書き、`{"panic":"…"}` で Meltype.exe に送る。Meltype.exe はログに書き、アプリごとに 1 回通知を出す
