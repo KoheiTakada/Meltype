@@ -18,6 +18,8 @@ import android.widget.TextView
 import app.meltype.keyboard.clipboard.ClipboardPill
 import app.meltype.keyboard.core.DisplayCandidate
 import app.meltype.keyboard.layout.FlickDir
+import app.meltype.keyboard.layout.GodanGesture
+import app.meltype.keyboard.layout.TurnDir
 import kotlin.math.roundToInt
 
 /** 履歴ボタンの手前で変換候補を横にスクロールする。候補が空でも高さを保つ。 */
@@ -39,7 +41,7 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     private var candidateGapPx = 0
 
     /**
-     * 5 段のキーを押しているあいだの案内。キーボードの上の候補帯に、押したキーの真上に出す。
+     * 5 段・12 キーのキーを押しているあいだの案内。キーボードの上の候補帯に、押したキーの真上に出す。
      * 指で隠れず、ほかのキーの文字も隠さない。出しているあいだは候補のタップを受け付けない (案内に触れて候補を選ばないように)。
      * 指を離すと、すぐに消えて候補が見える。
      */
@@ -90,11 +92,14 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
             guideRect.set(left0 + dx * cw, top0 + dy * ch, left0 + (dx + 1) * cw, top0 + (dy + 1) * ch)
             cell(canvas, text, on, big = false, radius = 0f)
         }
-        at(0, 0, g.center, g.selected == null)
-        at(-1, 0, g.flicks[FlickDir.LEFT], g.selected == FlickDir.LEFT)
-        at(1, 0, g.flicks[FlickDir.RIGHT], g.selected == FlickDir.RIGHT)
-        at(0, -1, g.flicks[FlickDir.UP], g.selected == FlickDir.UP)
-        at(0, 1, g.flicks[FlickDir.DOWN], g.selected == FlickDir.DOWN)
+        at(0, 0, g.center, g.gesture == GodanGesture.Tap || g.gesture == GodanGesture.Hold)
+        for ((dir, dx, dy) in listOf(Triple(FlickDir.LEFT, -1, 0), Triple(FlickDir.RIGHT, 1, 0), Triple(FlickDir.UP, 0, -1), Triple(FlickDir.DOWN, 0, 1))) {
+            at(dx, dy, g.flicks[dir], g.gesture == GodanGesture.Flick(dir))
+        }
+        // 折れで入る字は、指の道筋の行き着く側 (左上・右上・左下・右下) に置く。
+        for ((dir, dx, dy) in listOf(Triple(TurnDir.LEFT_UP, -1, -1), Triple(TurnDir.RIGHT_UP, 1, -1), Triple(TurnDir.LEFT_DOWN, -1, 1), Triple(TurnDir.RIGHT_DOWN, 1, 1))) {
+            at(dx, dy, g.turns[dir], g.gesture == GodanGesture.Turn(dir))
+        }
     }
 
     private fun cell(canvas: Canvas, text: String, on: Boolean, big: Boolean, radius: Float) {

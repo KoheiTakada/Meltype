@@ -455,12 +455,13 @@ class MainActivity : Activity() {
     private fun languages(content: LinearLayout) {
         title(content, "言語")
         card(content, "入力レイアウト") {
-            entry("日本語", if (settings.godanLayout) "5段" else "QWERTY（ローマ字）") {
-                choose("日本語", if (settings.godanLayout) 1 else 0,
-                    listOf("QWERTY（ローマ字）" to { settings.godanLayout = false },
-                        "5段" to { settings.godanLayout = true }))
+            val japanese = listOf(LayoutId.ROMAJI to "QWERTY（ローマ字）", LayoutId.GODAN to "5段", LayoutId.FLICK12 to "12キー（ローマ字）")
+            val current = settings.japaneseLayout
+            entry("日本語", japanese.first { it.first == current }.second) {
+                choose("日本語", japanese.indexOfFirst { it.first == current },
+                    japanese.map { (id, label) -> label to { settings.japaneseLayout = id } })
             }
-            if (settings.godanLayout) {
+            if (current == LayoutId.GODAN) {
                 divider()
                 entry("5段の操作", godanModeLabel(settings.godanMode)) {
                     val modes = GodanMode.entries
@@ -472,7 +473,8 @@ class MainActivity : Activity() {
             entry("English", "QWERTY")
         }
         hint(content, "日本語の入力では、入力内容から日本語と英語を自動判別する。" +
-            "5段では、子音のキーを弾くか、母音のキーまで滑らせて、かなを打つ。")
+            "5段では、子音のキーを弾くか、母音のキーまで滑らせて、かなを打つ。" +
+            "12キーでは、子音のキーを弾いて、い段〜お段を打つ。左→上・右→上と折れるように動かすと、゛・゜の子音が入る。")
     }
 
     private fun godanModeLabel(mode: GodanMode): String = when (mode) {

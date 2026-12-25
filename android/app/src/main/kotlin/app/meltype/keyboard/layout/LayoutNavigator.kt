@@ -10,8 +10,8 @@ class LayoutNavigator {
     /** Core の言語モードが日本語か（応答の state.languageMode）。 */
     var japanese: Boolean = true
 
-    /** 日本語の文字のページを 5 段にするか（設定）。英語のページは QWERTY のまま。 */
-    var godan: Boolean = false
+    /** 日本語の文字のページの配列（設定。ROMAJI・GODAN・FLICK12）。英語のページは QWERTY のまま。 */
+    var japaneseLetters: LayoutId = LayoutId.ROMAJI
 
     /** 数字・記号のページ（SYMBOLS・SYMBOLS2）。文字のページなら null。 */
     private var page: LayoutId? = null
@@ -19,8 +19,7 @@ class LayoutNavigator {
     /** 文字のページの配列。数字・記号のページの戻るキーの行き先でもある。 */
     val letters: LayoutId get() = when {
         !japanese -> LayoutId.QWERTY
-        godan -> LayoutId.GODAN
-        else -> LayoutId.ROMAJI
+        else -> japaneseLetters
     }
 
     /** いま出している配列。絵文字の画面が開いているあいだは、開く前の配列。 */

@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Meltype Contributors
+package app.meltype.keyboard.layout
+
+import kotlin.math.abs
+import kotlin.math.hypot
+
+/**
+ * 12 キー (ローマ字) の配列。子音のキーを 12 キーのフリックと同じ向きに弾いて、い段〜お段を打つ。
+ * 送るのは英字・数字・記号だけで、日本語・英語の判定とかなへの変換は Core が行う (5 段と同じ)。
+ *
+ * 濁音・半濁音は、子音のキーで折れる弾き (左→上・右→上) をして、子音だけを送る。続けて母音を A のキーで打つ。
+ * 濁点のキーを先に押す方式は、押した後に打つキーで結果が変わり、直感的でないので使わない。
+ * 数字は、左→下の折れで送る。割り当ては電話の数字の並び (A K S が 1 2 3、W が 0)。右→下は割り当てない。
+ */
+object Flick12 {
+    /**
+     * 子音のキーの並び (列 1〜3・行 0〜3)。[leftUp]・[rightUp] は折れで送る子音 (null は割り当てなし)、[digit] は左→下で送る数字。
+     */
+    private class Consonant(val c: Char, val col: Int, val row: Int, val leftUp: Char?, val rightUp: Char?, val digit: Char)
+
+    private val consonants = listOf(
+        Consonant('k', 2, 0, 'g', 'q', '2'),
+        Consonant('s', 3, 0, 'z', 'c', '3'),
+        Consonant('t', 1, 1, 'd', null, '4'),
+        Consonant('n', 2, 1, null, null, '5'),
+        Consonant('h', 3, 1, 'b', 'p', '6'),
+        Consonant('m', 1, 2, null, null, '7'),
+        Consonant('y', 2, 2, 'j', 'x', '8'),
+        Consonant('r', 3, 2, 'l', null, '9'),
+        Consonant('w', 2, 3, 'v', 'f', '0'),
+    )
+
+    val layout: KeyboardLayout by lazy { build() }
+
+    private fun build(): KeyboardLayout {
+        val widths = Godan.columnWidths
+        val starts = widths.runningFold(0f) { a, w -> a + w }
+        val keys = ArrayList<Key>()
+        fun add(action: KeyAction, label: String, name: String, col: Int, row: Int, rowSpan: Int = 1) {
+            keys.add(Key(action, label, name, starts[col], row, widths[col], rowSpan))
+        }
+        fun type(text: String) = Godan.type(text)
+        fun vowels(prefix: String) = Godan.vowelOf.mapValues { (_, v) -> type("$prefix$v") }
+        // 左右の列は 5 段と同じ役割。4 段に収めるため、あa とシフト・空白と確定の高さを 5 段より 1 段ずつ減らす。
+        add(KeyAction.Switch(LayoutId.SYMBOLS), "?123", "記号", 0, 0)
+        add(KeyAction.Language, "あa", "かな・英字切り替え", 0, 1)
+        add(KeyAction.Shift, "", "シフト", 0, 2, rowSpan = 2)
+        // A の折れは左→下の 1 だけ。左→上・右→上は割り当てなしで、何も送らない。
+        add(KeyAction.Godan(GodanKey(vowel = 'a', tap = type("a"), flicks = vowels(""), turns = mapOf(TurnDir.LEFT_DOWN to type("1")))),
+            "A", "A", 1, 0)
+        for (c in consonants) {
+            val turns = buildMap {
+                c.leftUp?.let { put(TurnDir.LEFT_UP, type(it.toString())) }
+                c.rightUp?.let { put(TurnDir.RIGHT_UP, type(it.toString())) }
+                put(TurnDir.LEFT_DOWN, type(c.digit.toString()))
+            }
+            val key = GodanKey(consonant = c.c, tap = type(c.c.toString()), flicks = vowels(c.c.toString()), turns = turns)
+            add(KeyAction.Godan(key), c.c.uppercase(), c.c.uppercase(), c.col, c.row)
+        }
+        // 12 キーの濁点の位置。濁音は折れで打つので、よく使う ん と ー を置く。
+        add(KeyAction.Godan(GodanKey(tap = type("nn"), flicks = mapOf(FlickDir.RIGHT to type("-")))), "ん", "ん", 1, 3)
+        // ・ は Core が既定で ・ にする英字の記号が無い (/ は設定「記号の形」で選んだときだけ ・ になる) ので、・ のまま送る。
+        // 数字・記号の配列の 。 と同じ。
+        val marks = mapOf(FlickDir.LEFT to type(","), FlickDir.UP to type("?"), FlickDir.RIGHT to type("!"), FlickDir.DOWN to type("・"))
+        add(KeyAction.Godan(GodanKey(tap = type("."), flicks = marks)), "。", "句読点", 3, 3)
+        add(KeyAction.Delete, "", "削除", 4, 0)
+        add(KeyAction.Space, "", "空白", 4, 1, rowSpan = 2)
+        add(KeyAction.Enter, "", "確定", 4, 3)
+        return KeyboardLayout(LayoutId.FLICK12, starts.last(), 4, keys)
+    }
+
+    /**
+     * 折れの 2 本の線の、向きの許容。左右の線は水平から、上下の線は垂直から、この角度まで。
+     * まっすぐの弾きは 2 本の線が同じ向きなので、水平にも垂直にも 35° 以内にはならず、どの向きでも折れにならない
+     * (斜め上 45° も)。指で引く線は 20°〜25° 傾くことがよくあるので、それより広くする。
+     * 曲がった弾きが折れになるのは、向きが 75° ほど変わるまで曲がったときから (弧の中ほどが角になる)。
+     */
+    private const val LEG_TOLERANCE_TAN = 0.700f // tan 35°
+
+    /**
+     * 折れの 2 本の線の長さの下限の、タップの半径 (タップと弾きを分ける距離。キーの幅と高さの短いほうの 1/4) に対する割合。
+     * 指の角は丸くなり、角から測った線はその分短くなる。タップの半径ちょうどにすると、
+     * 半径の 1.2 倍の短い折れの 2〜3 割を取りこぼした (計測)。0.75 にして、短い折れを取る。
+     * 弾いて離すときに指が横へずれるのは、ふつう数 dp で、0.75 倍 (縦向きで約 10dp) には届かない。
+     */
+    private const val MIN_LEG_RATIO = 0.75f
+
+    /**
+     * 押してから離すまでの指の道筋 (xs・ys の先頭 [n] 個。先頭が押した位置) が、折れているか。
+     * 離した位置だけでは「左上へ斜めに弾いた」と区別できないので、道筋で決める。速さは使わず、点の間隔にもよらない
+     * (機種と速さで点の数が変わっても、同じ形なら同じ結果にする)。
+     *
+     * 1. 押した位置と離した位置を結ぶ線から、いちばん離れた点を角とする。
+     * 2. 押した位置 → 角 (左右の線) が水平に近く、角 → 離した位置 (上下の線) が垂直に近く、
+     *    どちらもタップの半径 [tapRadius] の 0.75 倍以上なら折れ。
+     * 折れた後に指を元の高さへ戻すと、角がいちばん上 (下) の点に移って左右の線が斜めになるので、折れでなくなる (元の弾きに戻る)。
+     */
+    fun turn(xs: FloatArray, ys: FloatArray, n: Int, tapRadius: Float): TurnDir? {
+        if (n < 3) return null
+        val minLeg = tapRadius * MIN_LEG_RATIO
+        val x0 = xs[0]
+        val y0 = ys[0]
+        val ex = xs[n - 1] - x0
+        val ey = ys[n - 1] - y0
+        val chord = hypot(ex, ey)
+        var corner = -1
+        var best = 0f
+        for (i in 1 until n - 1) {
+            val px = xs[i] - x0
+            val py = ys[i] - y0
+            val d = if (chord > 0f) abs(px * ey - py * ex) / chord else hypot(px, py)
+            if (d > best) { best = d; corner = i }
+        }
+        if (corner < 0) return null
+        val ax = xs[corner] - x0
+        val ay = ys[corner] - y0
+        val bx = ex - ax
+        val by = ey - ay
+        val a = hypot(ax, ay)
+        val b = hypot(bx, by)
+        if (a < minLeg || b < minLeg) return null
+        if (abs(ay) > abs(ax) * LEG_TOLERANCE_TAN) return null
+        if (abs(bx) > abs(by) * LEG_TOLERANCE_TAN) return null
+        // 画面の y は下向きが正。上への線は by が負。
+        return when {
+            ax < 0f && by < 0f -> TurnDir.LEFT_UP
+            by < 0f -> TurnDir.RIGHT_UP
+            ax < 0f -> TurnDir.LEFT_DOWN
+            else -> TurnDir.RIGHT_DOWN
+        }
+    }
+}

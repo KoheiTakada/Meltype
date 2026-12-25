@@ -185,7 +185,7 @@ class GodanTest {
     @Test fun japaneseLettersUseGodanOnlyWhenSelected() {
         val nav = LayoutNavigator()
         assertEquals(LayoutId.ROMAJI, nav.current)
-        nav.godan = true
+        nav.japaneseLetters = LayoutId.GODAN
         assertEquals(LayoutId.GODAN, nav.current)
         nav.japanese = false
         assertEquals(LayoutId.QWERTY, nav.current)
@@ -194,7 +194,9 @@ class GodanTest {
         assertEquals(LayoutId.SYMBOLS, nav.current)
         nav.back()
         assertEquals(LayoutId.GODAN, nav.current)
-        nav.godan = false
+        nav.japaneseLetters = LayoutId.FLICK12
+        assertEquals(LayoutId.FLICK12, nav.current)
+        nav.japaneseLetters = LayoutId.ROMAJI
         assertEquals(LayoutId.ROMAJI, nav.current)
     }
 

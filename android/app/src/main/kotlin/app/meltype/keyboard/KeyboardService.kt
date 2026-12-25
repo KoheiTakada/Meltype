@@ -2003,7 +2003,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         val view = keyboardView ?: return
         view.hapticEnabled = Settings(this).hapticEnabled
         val settings = Settings(this)
-        nav.godan = settings.godanLayout
+        nav.japaneseLetters = settings.japaneseLayout
         val baseLayout = if (nav.current == LayoutId.GODAN) Godan.layout(settings.godanMode) else Layouts.of(nav.current)
         // 5 段には絵文字のキーが無い。
         val layout = if (settings.emojiEnabled || nav.current == LayoutId.GODAN) baseLayout else

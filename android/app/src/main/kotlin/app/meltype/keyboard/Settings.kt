@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import app.meltype.keyboard.core.CoreConfig
 import app.meltype.keyboard.layout.GodanMode
+import app.meltype.keyboard.layout.LayoutId
 import app.meltype.keyboard.core.coreDataDirectory
 
 /**
@@ -27,10 +28,24 @@ class Settings(private val context: Context) {
         get() = prefs.getBoolean(KEY_EMOJI_ENABLED, false)
         set(value) { prefs.edit().putBoolean(KEY_EMOJI_ENABLED, value).apply() }
 
-    /** 日本語の文字の配列を 5 段にするか。最初は QWERTY（ローマ字）。英語の配列はどちらでも QWERTY。 */
-    var godanLayout: Boolean
-        get() = prefs.getString(KEY_JAPANESE_LAYOUT, LAYOUT_QWERTY) == LAYOUT_GODAN
-        set(value) { prefs.edit().putString(KEY_JAPANESE_LAYOUT, if (value) LAYOUT_GODAN else LAYOUT_QWERTY).apply() }
+    /**
+     * 日本語の文字の配列 (ROMAJI・GODAN・FLICK12)。最初は QWERTY（ローマ字）。英語の配列はどれでも QWERTY。
+     * 保存した値が読めなければ QWERTY（ローマ字）にする。
+     */
+    var japaneseLayout: LayoutId
+        get() = when (prefs.getString(KEY_JAPANESE_LAYOUT, null)) {
+            LAYOUT_GODAN -> LayoutId.GODAN
+            LAYOUT_FLICK12 -> LayoutId.FLICK12
+            else -> LayoutId.ROMAJI
+        }
+        set(value) {
+            val stored = when (value) {
+                LayoutId.GODAN -> LAYOUT_GODAN
+                LayoutId.FLICK12 -> LAYOUT_FLICK12
+                else -> LAYOUT_QWERTY
+            }
+            prefs.edit().putString(KEY_JAPANESE_LAYOUT, stored).apply()
+        }
 
     /** 5 段で使う操作（弾く・滑らせる）。最初は両方。保存した値が読めなければ両方にする。 */
     var godanMode: GodanMode
@@ -200,6 +215,7 @@ class Settings(private val context: Context) {
         const val KEY_GODAN_MODE = "godan_mode"
         private const val LAYOUT_QWERTY = "qwerty"
         private const val LAYOUT_GODAN = "godan"
+        private const val LAYOUT_FLICK12 = "flick12"
 
         /** config.json に LiveConversion が無いときの値（Core の Settings.LiveConversion の既定）。 */
         private const val LIVE_CONVERSION_DEFAULT = true

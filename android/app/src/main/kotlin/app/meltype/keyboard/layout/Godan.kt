@@ -20,6 +20,9 @@ enum class GodanMode {
 
 enum class FlickDir { LEFT, UP, RIGHT, DOWN }
 
+/** 折れる弾き (12 キー)。左右へ動かしてから、向きを変えて上か下へ動かす。 */
+enum class TurnDir { LEFT_UP, RIGHT_UP, LEFT_DOWN, RIGHT_DOWN }
+
 /** 指を離したときに起きること。 */
 sealed interface GodanOutput {
     /** [text] を 1 文字ずつ送る。[label] は案内に書く文字。 */
@@ -33,6 +36,8 @@ sealed interface GodanOutput {
  * [consonant]: 子音のキーなら、その子音 (母音のキーへ滑らせたときに母音の前に付ける)。
  * [vowel]: 母音のキーなら、その母音 (子音のキーから滑らせてきたときに付ける)。
  * [tap]・[flicks]・[long]: タップ・弾く・長押しで起きること。無い向きでは何も起きない。
+ * [turns]: 折れる弾きで起きること。null なら折れを判定しない (弾いた向きで決める)。
+ *   null でなければ、割り当ての無い折れは何も送らない (弾きに読み替えると、折れたつもりの字と違う字が入る)。
  */
 data class GodanKey(
     val consonant: Char? = null,
@@ -42,6 +47,7 @@ data class GodanKey(
     val voiceTap: Boolean = false,
     val flicks: Map<FlickDir, GodanOutput.Type> = emptyMap(),
     val long: GodanOutput.Type? = null,
+    val turns: Map<TurnDir, GodanOutput.Type>? = null,
 ) {
     val tapOutput: GodanOutput? get() = if (voiceTap) GodanOutput.Voice else tap
 }
@@ -71,7 +77,7 @@ object Godan {
         else -> text.uppercase()
     }
 
-    private fun type(text: String) = GodanOutput.Type(text, label(text))
+    internal fun type(text: String) = GodanOutput.Type(text, label(text))
 
     /** 子音のキーの並び。列 2・3 の上から。[long] は「弾く」の割り当てで長押しに移した英字 (Godan の上フリック)。 */
     private class Consonant(
@@ -96,7 +102,7 @@ object Godan {
     )
 
     /** 弾く向きと母音。12 キーのフリックと同じ (左 い・上 う・右 え・下 お)。 */
-    private val vowelOf = mapOf(FlickDir.LEFT to 'i', FlickDir.UP to 'u', FlickDir.RIGHT to 'e', FlickDir.DOWN to 'o')
+    internal val vowelOf = mapOf(FlickDir.LEFT to 'i', FlickDir.UP to 'u', FlickDir.RIGHT to 'e', FlickDir.DOWN to 'o')
 
     /** 列の幅。母音・子音の 3 列を広くする (Google の Godan と同じ比)。 */
     val columnWidths = floatArrayOf(1f, 1.3f, 1.3f, 1.3f, 1f)
@@ -157,6 +163,7 @@ object Godan {
             GodanGesture.Hold -> key.long ?: key.tapOutput
             is GodanGesture.Flick -> key.flicks[gesture.dir]
             is GodanGesture.Slide -> key.consonant?.let { type("$it${gesture.vowel}") }
+            is GodanGesture.Turn -> key.turns?.get(gesture.dir)
         }
         if (base !is GodanOutput.Type || key.consonant == null || voice == 0 || gesture == GodanGesture.Hold) return base
         val voiced = voiced(key.consonant, voice) ?: return base
@@ -207,17 +214,22 @@ sealed interface GodanGesture {
     data object Hold : GodanGesture
     data class Flick(val dir: FlickDir) : GodanGesture
     data class Slide(val vowel: Char) : GodanGesture
+    data class Turn(val dir: TurnDir) : GodanGesture
 
     companion object {
         /**
          * 指の動きを決める。
+         * 0. 指の道筋が折れていたら ([turn]。[Flick12.turn] が決める)、折れる弾き。
          * 1. 子音のキーから母音のキーの上 ([slideVowel]) で離したら、滑らせた。
          * 2. 動いた距離が [tapRadius] 未満なら、押していた時間が [longMs] 以上で長押し、未満でタップ。
          * 3. それ以外は、大きく動いた軸の向きに弾いた。
          * 判定に使うのは離した位置と動いた距離だけで、速さは使わない (速さは人と場面で大きく違い、遅く弾いても弾いたことにしたい)。
          * 長押しの時間が過ぎてから動かしたときも、弾いた・滑らせたほうを取る。長押しは止めたまま離したときだけ。
          */
-        fun classify(dx: Float, dy: Float, tapRadius: Float, heldMs: Long, longMs: Long, slideVowel: Char?): GodanGesture {
+        fun classify(
+            dx: Float, dy: Float, tapRadius: Float, heldMs: Long, longMs: Long, slideVowel: Char?, turn: TurnDir? = null,
+        ): GodanGesture {
+            if (turn != null) return Turn(turn)
             if (slideVowel != null) return Slide(slideVowel)
             if (dx * dx + dy * dy < tapRadius * tapRadius) return if (heldMs >= longMs) Hold else Tap
             val dir = if (kotlin.math.abs(dx) >= kotlin.math.abs(dy)) {
