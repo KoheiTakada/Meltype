@@ -1193,7 +1193,6 @@ class KeyboardService : InputMethodService(), KeyListener {
             lastUiMode = currentUiMode
             applyPaletteToViews(Palette.of(resources.configuration))
         }
-        nav.latinField = policy.isLatin
         screens.fieldStarted(policy.symbols)
         syncPresentation(forceWindowUpdate = nightModeChanged)
         applyCurrentInsets()
@@ -2029,6 +2028,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         val baseLayout = when (nav.current) {
             LayoutId.GODAN -> Godan.layout(settings.godanMode)
             LayoutId.FLICK12, LayoutId.FLICK12_EN -> Flick12.layout(nav.current == LayoutId.FLICK12_EN, settings.emojiEnabled)
+            LayoutId.FLICK12_SYM -> Flick12.symbols(!nav.japanese, settings.emojiEnabled)
             else -> Layouts.of(nav.current)
         }
         // 5 段には絵文字のキーが無い。12 キーは絵文字の設定を見て配列を作る。

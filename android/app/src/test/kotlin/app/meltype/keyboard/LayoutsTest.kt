@@ -6,13 +6,13 @@ import app.meltype.keyboard.layout.*
 import kotlin.test.*
 
 class LayoutsTest {
-    // QWERTY と数字・記号の配列。5 段 (GODAN) は GodanTest、12 キー (FLICK12) は Flick12Test で確かめる。
-    private val layouts = (LayoutId.entries - LayoutId.GODAN - LayoutId.FLICK12 - LayoutId.FLICK12_EN).map(Layouts::of)
+    // QWERTY と数字・記号の配列。5 段 (GODAN) は GodanTest、12 キー (FLICK12*) は Flick12Test で確かめる。
+    private val layouts = (LayoutId.entries - LayoutId.GODAN - LayoutId.FLICK12 - LayoutId.FLICK12_EN - LayoutId.FLICK12_SYM).map(Layouts::of)
     private fun names(layout: KeyboardLayout, row: Int) =
         layout.keys.filter { it.row == row }.sortedBy { it.col }.map { it.name }
 
     @Test fun availableLayoutsAreQwertySymbolsGodanAndFlick12() {
-        assertEquals(setOf(LayoutId.ROMAJI, LayoutId.QWERTY, LayoutId.SYMBOLS, LayoutId.SYMBOLS2, LayoutId.GODAN, LayoutId.FLICK12, LayoutId.FLICK12_EN),
+        assertEquals(setOf(LayoutId.ROMAJI, LayoutId.QWERTY, LayoutId.SYMBOLS, LayoutId.SYMBOLS2, LayoutId.GODAN, LayoutId.FLICK12, LayoutId.FLICK12_EN, LayoutId.FLICK12_SYM),
             LayoutId.entries.toSet())
         assertEquals(LayoutId.ROMAJI, Layouts.romaji.id)
         assertEquals(LayoutId.QWERTY, Layouts.qwerty.id)

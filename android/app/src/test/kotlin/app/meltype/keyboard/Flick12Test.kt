@@ -66,7 +66,7 @@ class Flick12Test {
         val noEmoji = Flick12.layout(english = false, emoji = false)
         assertEquals(listOf("カーソルを左へ", "T", "N", "H", "カーソルを右へ"), names(noEmoji, 1))
         assertEquals(listOf("カーソルを左へ", "M", "Y", "R", "空白"), names(noEmoji, 2))
-        for (l in listOf(layout, english, noEmoji, Flick12.layout(english = true, emoji = false))) {
+        for (l in listOf(layout, english, noEmoji, Flick12.layout(english = true, emoji = false), symbols, Flick12.symbols(english = true, emoji = false))) {
             assertEquals(Layouts.qwerty.rows, l.rows)
             assertEquals(5.9f, l.columns, 0.001f)
             for (a in l.keys) for (b in l.keys) if (a !== b) {
@@ -80,28 +80,51 @@ class Flick12Test {
         }
     }
 
-    /** 12 キーでは、Core が英数のときも 12 キーのまま。パスワード・メールの欄だけ QWERTY。 */
-    @Test fun englishModeKeepsTwelveKeysExceptLatinFields() {
+    /** 12 キーでは、Core が英数のときも、パスワード・メールの欄でも、数字・記号のページでも 12 キーのまま (QWERTY 型を出さない)。 */
+    @Test fun twelveKeysNeverShowQwertyPages() {
         val nav = LayoutNavigator()
         nav.japaneseLetters = LayoutId.FLICK12
+        assertEquals(LayoutId.FLICK12, nav.current)
+        nav.switchTo(LayoutId.SYMBOLS)
+        assertEquals(LayoutId.FLICK12_SYM, nav.current)
+        nav.back()
         assertEquals(LayoutId.FLICK12, nav.current)
         nav.japanese = false
         assertEquals(LayoutId.FLICK12_EN, nav.current)
         nav.switchTo(LayoutId.SYMBOLS)
-        assertEquals(LayoutId.SYMBOLS, nav.current)
+        assertEquals(LayoutId.FLICK12_SYM, nav.current)
         nav.back()
         assertEquals(LayoutId.FLICK12_EN, nav.current)
-        nav.latinField = true
-        assertEquals(LayoutId.QWERTY, nav.current)
-        nav.japanese = true
-        assertEquals(LayoutId.FLICK12, nav.current)
-        // 5 段と QWERTY (ローマ字) は、英数のとき今までどおり QWERTY。
-        nav.latinField = false
-        nav.japanese = false
-        nav.japaneseLetters = LayoutId.GODAN
-        assertEquals(LayoutId.QWERTY, nav.current)
-        nav.japaneseLetters = LayoutId.ROMAJI
-        assertEquals(LayoutId.QWERTY, nav.current)
+        // 5 段と QWERTY (ローマ字) は、英数のときと記号のページは今までどおり。
+        for (letters in listOf(LayoutId.GODAN, LayoutId.ROMAJI)) {
+            nav.japaneseLetters = letters
+            assertEquals(LayoutId.QWERTY, nav.current)
+            nav.switchTo(LayoutId.SYMBOLS)
+            assertEquals(LayoutId.SYMBOLS, nav.current)
+            nav.back()
+        }
+    }
+
+    private val symbols = Flick12.symbols(english = false, emoji = true)
+
+    /** 数字・記号のページの割り当て。タップ / 左 / 上 / 右 / 下。 */
+    @Test fun symbolPageSendsDigitsAndSymbols() {
+        val expected = mapOf(
+            "1" to "1!?@&", "2" to "2¥$€%", "3" to "3^~`|", "4" to "4+-=_", "5" to "5/\\・•",
+            "6" to "6<>:;", "7" to "7()[]", "8" to "8「」{}", "9" to "9\"'", "*" to "*#", "0" to "0", "句読点" to ".,?!-",
+        )
+        val directions = listOf(GodanGesture.Tap) + FlickDir.entries.map { GodanGesture.Flick(it) }
+        assertEquals(expected, expected.keys.associateWith { name -> directions.joinToString("") { out(name, it, symbols) } })
+        assertEquals("'", out("句読点", GodanGesture.Flick(FlickDir.DOWN), Flick12.symbols(english = true, emoji = true)))
+        // QWERTY 型の 2 ページにあった記号は、顔文字の ^^ のほかはすべて打てる。
+        val sent = symbols.keys.mapNotNull { (it.action as? KeyAction.Godan)?.key }
+            .flatMap { k -> directions.mapNotNull { (Godan.output(k, it, voice = 0) as? GodanOutput.Type)?.text } }.toSet()
+        val old = listOf(Layouts.symbols, Layouts.symbols2).flatMap { it.keys }.mapNotNull { (it.action as? KeyAction.Text)?.text } - "^^"
+        // 日本語のときは . , を送れば Core が 。、 にする。
+        assertEquals(emptyList(), old.map { it.replace("。", ".").replace("、", ",") }.filter { it !in sent })
+        assertEquals(listOf("英語モードに切り替え", "1", "2", "3", "削除"), names(symbols, 0))
+        assertEquals(listOf("前の配列に戻る", "*", "0", "句読点", "確定"), names(symbols, 3))
+        assertSame(symbols, Layouts.of(LayoutId.FLICK12_SYM))
     }
 
     /** 長押しの英字と、母音のキーへ滑らせる操作は使わない。折れは A と子音のキーだけ (。 には無い)。 */

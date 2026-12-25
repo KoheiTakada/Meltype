@@ -80,6 +80,55 @@ object Flick12 {
         return KeyboardLayout(if (english) LayoutId.FLICK12_EN else LayoutId.FLICK12, starts.last(), 4, keys)
     }
 
+    private val symbolLayouts = HashMap<Pair<Boolean, Boolean>, KeyboardLayout>()
+
+    /**
+     * 12 キーの数字・記号のページ (オーナーの指定で、12 キーを選んだら QWERTY 型のページを出さない)。
+     * 数字のキーをタップで数字、左・上・右・下に弾いて記号。左右の列は文字のページと同じ並びにし、記号のキーの位置に戻るキーを置く。
+     * 記号は QWERTY 型の 2 ページ (SYMBOLS・SYMBOLS2) にあったものをすべて置き、・ を足す (顔文字の ^^ は置かない)。
+     * 似た記号を同じキーに集める (括弧・計算・通貨など)。日本語のときに Core が [ ] を 「 」 にするので、「 」 も [ ] も直接置く。
+     */
+    fun symbols(english: Boolean, emoji: Boolean): KeyboardLayout = symbolLayouts.getOrPut(english to emoji) { buildSymbols(english, emoji) }
+
+    private fun buildSymbols(english: Boolean, emoji: Boolean): KeyboardLayout {
+        val widths = Godan.columnWidths
+        val starts = widths.runningFold(0f) { a, w -> a + w }
+        val keys = ArrayList<Key>()
+        fun add(action: KeyAction, label: String, name: String, col: Int, row: Int, rowSpan: Int = 1) {
+            keys.add(Key(action, label, name, starts[col], row, widths[col], rowSpan))
+        }
+        fun type(text: String) = GodanOutput.Type(text, text)
+        // 弾く向きの順は 左・上・右・下。null はその向きに割り当てない。
+        fun symbol(tap: String, col: Int, row: Int, vararg marks: String?) {
+            val flicks = listOf(FlickDir.LEFT, FlickDir.UP, FlickDir.RIGHT, FlickDir.DOWN).zip(marks.toList())
+                .mapNotNull { (d, m) -> m?.let { d to type(it) } }.toMap()
+            add(KeyAction.Godan(GodanKey(tap = type(tap), flicks = flicks)), tap, tap, col, row)
+        }
+        add(KeyAction.Language, if (english) "a" else "あ", if (english) "日本語モードに切り替え" else "英語モードに切り替え", 0, 0)
+        add(KeyAction.Arrow(-1), "←", "カーソルを左へ", 0, 1, rowSpan = if (emoji) 1 else 2)
+        if (emoji) add(KeyAction.Emoji, "", "絵文字", 0, 2)
+        add(KeyAction.Back, if (english) "abc" else "あいう", "前の配列に戻る", 0, 3)
+        symbol("1", 1, 0, "!", "?", "@", "&")
+        symbol("2", 2, 0, "¥", "$", "€", "%")
+        symbol("3", 3, 0, "^", "~", "`", "|")
+        symbol("4", 1, 1, "+", "-", "=", "_")
+        symbol("5", 2, 1, "/", "\\", "・", "•")
+        symbol("6", 3, 1, "<", ">", ":", ";")
+        symbol("7", 1, 2, "(", ")", "[", "]")
+        symbol("8", 2, 2, "「", "」", "{", "}")
+        symbol("9", 3, 2, "\"", "'", null, null)
+        symbol("*", 1, 3, "#", null, null, null)
+        symbol("0", 2, 3, null, null, null, null)
+        // 文字のページの句読点のキーと同じ。
+        val marks = mapOf(FlickDir.LEFT to type(","), FlickDir.UP to type("?"), FlickDir.RIGHT to type("!"), FlickDir.DOWN to type(if (english) "'" else "-"))
+        add(KeyAction.Godan(GodanKey(tap = type("."), flicks = marks)), if (english) "." else "。", "句読点", 3, 3)
+        add(KeyAction.Delete, "", "削除", 4, 0)
+        add(KeyAction.Arrow(1), "→", "カーソルを右へ", 4, 1)
+        add(KeyAction.Space, "", "空白", 4, 2)
+        add(KeyAction.Enter, "", "確定", 4, 3)
+        return KeyboardLayout(LayoutId.FLICK12_SYM, starts.last(), 4, keys)
+    }
+
     /**
      * 折れの 2 本の線の、向きの許容。左右の線は水平から、上下の線は垂直から、この角度まで。
      * まっすぐの弾きは 2 本の線が同じ向きなので、水平にも垂直にも 35° 以内にはならず、どの向きでも折れにならない

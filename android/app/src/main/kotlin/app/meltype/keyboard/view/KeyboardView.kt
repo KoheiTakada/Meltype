@@ -306,7 +306,7 @@ class KeyboardView(context: Context) : View(context) {
                 canvas.drawPath(fillPath, iconFill)
             } else if (godan != null) {
                 drawGodanKey(canvas, godan, labels[i], rect, foreground)
-            } else if (action == KeyAction.Language && (layout.id == LayoutId.FLICK12 || layout.id == LayoutId.FLICK12_EN)) {
+            } else if (action == KeyAction.Language && (layout.id == LayoutId.FLICK12 || layout.id == LayoutId.FLICK12_EN || layout.id == LayoutId.FLICK12_SYM)) {
                 drawModeKey(canvas, labels[i], rect, foreground)
             } else {
                 val label = labels[i]

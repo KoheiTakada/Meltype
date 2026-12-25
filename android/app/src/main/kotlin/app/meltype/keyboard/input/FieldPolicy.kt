@@ -14,9 +14,6 @@ data class FieldPolicy(val traits: List<String>, val symbols: Boolean) {
     val isPassword: Boolean get() = PASSWORD in traits
     val isPrivate: Boolean get() = PRIVATE in traits
 
-    /** 英字を打つ欄 (パスワード・メール)。12 キーを選んでいても QWERTY を出す。 */
-    val isLatin: Boolean get() = isPassword || EMAIL in traits
-
     /**
      * 絵文字の画面で選んだ絵文字を「最近使ったもの」に足すか。パスワードの欄と、覚えないように求める欄では足さない（spec 04・09）。
      */

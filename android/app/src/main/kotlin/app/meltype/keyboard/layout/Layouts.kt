@@ -86,7 +86,7 @@ object Layouts {
 
     private val emojiBars: Map<LayoutId, KeyboardLayout> by lazy {
         LayoutId.entries.associateWith { origin ->
-            val label = if (origin == LayoutId.SYMBOLS || origin == LayoutId.SYMBOLS2) "?123" else backLabel(origin)
+            val label = if (origin == LayoutId.SYMBOLS || origin == LayoutId.SYMBOLS2 || origin == LayoutId.FLICK12_SYM) "?123" else backLabel(origin)
             KeyboardLayout(origin, 10f, 1, build(listOf(
                 0f to listOf(key(KeyAction.Switch(origin), label, "キーボードに戻る", 1.5f), space(5.5f), delete(1.5f), enter(1.5f)),
             )))
@@ -101,5 +101,6 @@ object Layouts {
         LayoutId.GODAN -> Godan.layout(GodanMode.BOTH)
         LayoutId.FLICK12 -> Flick12.layout(english = false, emoji = true)
         LayoutId.FLICK12_EN -> Flick12.layout(english = true, emoji = true)
+        LayoutId.FLICK12_SYM -> Flick12.symbols(english = false, emoji = true)
     }
 }

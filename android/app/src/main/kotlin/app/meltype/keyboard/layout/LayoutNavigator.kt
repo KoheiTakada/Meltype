@@ -16,21 +16,21 @@ class LayoutNavigator {
     /** 数字・記号のページ（SYMBOLS・SYMBOLS2）。文字のページなら null。 */
     private var page: LayoutId? = null
 
-    /** 英字を打つ欄 (パスワード・メール) か。12 キーを選んでいても、英語のページを QWERTY にする。 */
-    var latinField: Boolean = false
-
     /**
      * 文字のページの配列。数字・記号のページの戻るキーの行き先でもある。
-     * 12 キーでは、Core が英数のときも 12 キーのまま (FLICK12_EN)。英字の欄だけ QWERTY にする。
+     * 12 キーでは、Core が英数のときも 12 キーのまま (FLICK12_EN)。パスワード・メールの欄も同じ (オーナーの指定。QWERTY を出さない)。
      */
     val letters: LayoutId get() = when {
         japanese -> japaneseLetters
-        japaneseLetters == LayoutId.FLICK12 && !latinField -> LayoutId.FLICK12_EN
+        japaneseLetters == LayoutId.FLICK12 -> LayoutId.FLICK12_EN
         else -> LayoutId.QWERTY
     }
 
-    /** いま出している配列。絵文字の画面が開いているあいだは、開く前の配列。 */
-    val current: LayoutId get() = page ?: letters
+    /** いま出している配列。絵文字の画面が開いているあいだは、開く前の配列。12 キーの数字・記号のページは 1 ページ (FLICK12_SYM)。 */
+    val current: LayoutId get() = when {
+        page != null && japaneseLetters == LayoutId.FLICK12 -> LayoutId.FLICK12_SYM
+        else -> page ?: letters
+    }
 
     var emojiOpen: Boolean = false
         private set
