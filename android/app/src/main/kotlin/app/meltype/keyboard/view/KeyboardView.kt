@@ -369,10 +369,8 @@ class KeyboardView(context: Context) : View(context) {
         }
         if (key.turns == null || key.consonant == null) for ((dir, out) in key.flicks) {
             // 子音のキーで母音を弾く割り当てでは、母音だけを書く (KI ではなく I)。
-            // 母音のキー (12 キーの a) は、かなではなく送る英字を小文字で書く。
             val hint = when {
                 key.consonant != null && out.text.length == 2 && out.text[0] == key.consonant -> out.text.drop(1).uppercase()
-                key.vowel != null && out.text.length == 1 && out.text[0].isLetter() -> out.text
                 else -> out.label
             }
             val (x, y) = when (dir) {

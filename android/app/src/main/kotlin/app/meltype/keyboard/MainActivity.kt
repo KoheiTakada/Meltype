@@ -470,7 +470,8 @@ class MainActivity : Activity() {
                 }
             }
             divider()
-            entry("English", "QWERTY")
+            // 12 キーでは、英語のときも 12 キーのまま (Core が英数のときの配列)。
+            entry("English", if (current == LayoutId.FLICK12) "12キー（ローマ字）" else "QWERTY")
         }
         hint(content, "日本語の入力では、入力内容から日本語と英語を自動判別する。" +
             "5段では、子音のキーを弾くか、母音のキーまで滑らせて、かなを打つ。" +

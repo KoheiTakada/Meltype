@@ -1977,7 +1977,9 @@ class KeyboardService : InputMethodService(), KeyListener {
         candidateBar?.showGuide(guide)
         // キーの View は、候補帯の行と同じ縦の並び (normal) の中にある。案内の View は、その並びと同じ枠に重ねてある。
         val keys = keyboardView ?: return
-        flickGuide?.show(guide, keys.left.toFloat(), keys.top.toFloat())
+        // パスワード欄では、入れる字を大きく見せない (覗き見を防ぐ。QWERTY もキーの押下の色が変わるだけ)。
+        // 候補帯は上で受け取り、上へ弾いた指で候補を押さないようにしたまま。
+        flickGuide?.show(guide.takeUnless { policy.isPassword }, keys.left.toFloat(), keys.top.toFloat())
     }
 
     override fun onCursorModeStart(): Boolean {

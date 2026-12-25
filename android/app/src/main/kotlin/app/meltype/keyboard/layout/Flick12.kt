@@ -57,13 +57,17 @@ object Flick12 {
         // 日本語でも、かなにならない英字 (折れの g など) は送るとおり小文字で書く (オーナーの指定。キーの字も小文字)。
         fun type(text: String) = GodanOutput.Type(text, if (english) text else Godan.label(text).lowercase())
         fun vowels(prefix: String) = Godan.vowelOf.mapValues { (_, v) -> type("$prefix$v") }
+        // A のキーは、案内も送る英字で書く (オーナーの指定「い う え お をひらがなで表記しない」)。
+        // 子音のキーの案内 (き く け こ) は、子音と母音を合わせた結果をかなで見せる。
+        fun letter(text: String) = GodanOutput.Type(text, text)
         // 英語モードのキーには今のモードの字を書き (view が切り替わる先の字を小さく添える)、名前は押すと切り替わる先を読み上げる。
         add(KeyAction.Language, if (english) "a" else "あ", if (english) "日本語モードに切り替え" else "英語モードに切り替え", 0, 0)
         add(KeyAction.Arrow(-1), "←", "カーソルを左へ", 0, 1)
         add(KeyAction.Emoji, "", "絵文字", 0, 2)
         add(KeyAction.Switch(LayoutId.SYMBOLS), "?123", "記号", 0, 3)
         // A の折れは左→下の 1 だけ。左→上・右→上は割り当てなしで、何も送らない。
-        add(KeyAction.Godan(GodanKey(vowel = 'a', tap = type("a"), flicks = vowels(""), turns = mapOf(TurnDir.LEFT_DOWN to type("1")))),
+        add(KeyAction.Godan(GodanKey(vowel = 'a', tap = letter("a"), flicks = Godan.vowelOf.mapValues { (_, v) -> letter(v.toString()) },
+            turns = mapOf(TurnDir.LEFT_DOWN to letter("1")))),
             "a", "A", 1, 0)
         for (c in consonants) {
             val turns = buildMap {
@@ -104,6 +108,8 @@ object Flick12 {
             keys.add(Key(action, label, name, starts[col], row, widths[col], rowSpan))
         }
         fun type(text: String) = GodanOutput.Type(text, text)
+        // 句読点のキーは、日本語のときは文字のページと同じく、Core が入れる全角の字 (。、？！ー) で書く。
+        fun mark(text: String) = GodanOutput.Type(text, if (english) text else Godan.label(text))
         // 弾く向きの順は 左・上・右・下。null はその向きに割り当てない。
         fun symbol(tap: String, col: Int, row: Int, vararg marks: String?) {
             val flicks = listOf(FlickDir.LEFT, FlickDir.UP, FlickDir.RIGHT, FlickDir.DOWN).zip(marks.toList())
@@ -126,8 +132,8 @@ object Flick12 {
         symbol("*", 1, 3, "#", null, null, null)
         symbol("0", 2, 3, null, null, null, null)
         // 文字のページの句読点のキーと同じ。
-        val marks = mapOf(FlickDir.LEFT to type(","), FlickDir.UP to type("?"), FlickDir.RIGHT to type("!"), FlickDir.DOWN to type(if (english) "'" else "-"))
-        add(KeyAction.Godan(GodanKey(tap = type("."), flicks = marks)), if (english) "." else "。", "句読点", 3, 3)
+        val marks = mapOf(FlickDir.LEFT to mark(","), FlickDir.UP to mark("?"), FlickDir.RIGHT to mark("!"), FlickDir.DOWN to mark(if (english) "'" else "-"))
+        add(KeyAction.Godan(GodanKey(tap = mark("."), flicks = marks)), if (english) "." else "。", "句読点", 3, 3)
         add(KeyAction.Delete, "", "削除", 4, 0)
         add(KeyAction.Arrow(1), "→", "カーソルを右へ", 4, 1)
         add(KeyAction.Space, "", "空白", 4, 2)
@@ -139,9 +145,24 @@ object Flick12 {
      * 折れの 2 本の線の、向きの許容。左右の線は水平から、上下の線は垂直から、この角度まで。
      * まっすぐの弾きは 2 本の線が同じ向きなので、水平にも垂直にも 35° 以内にはならず、どの向きでも折れにならない
      * (斜め上 45° も)。指で引く線は 20°〜25° 傾くことがよくあるので、それより広くする。
-     * 曲がった弾きが折れになるのは、向きが 75° ほど変わるまで曲がったときから (弧の中ほどが角になる)。
      */
     private const val LEG_TOLERANCE_TAN = 0.700f // tan 35°
+
+    /**
+     * 2 本の線の間の曲がり角の下限の cos (38°)。向きの許容 (35°) だけでは、曲がり角 20° (90° − 35° − 35°) でも折れになり、
+     * 斜め 45° に弾いて 30° 曲がった線の 9 割以上が折れになった (レビューの計測と境目の表)。
+     * 丸く 90° 曲げた折れは、角から両端への線の間が 45° で、点がまばらだったり揺れたりすると、それより狭く測れる。
+     * レビューの案の 42° では、点の間隔 20px の丸い 90° の折れを 15% 取りこぼした。38° では 3% 以下で、30° 曲がった線は 1% 未満になる。
+     * 2 本の線を互いに近づく向きに 25° ずつ傾けた折れ (曲がり角 40°) は、点の間隔によって 1〜9 割を取りこぼす。20° ずつ (50°) までは取る。
+     */
+    private const val MIN_BEND_COS = 0.788f // cos 38°
+
+    /**
+     * 上下の線の長さの下限の、左右の線に対する割合。左へ長く弾いて、離すときに上 (下) へ 12dp ほどずれた線は、
+     * 上下の線が下限 (タップの半径の 0.75 倍) を超えて折れになった (レビューの計測で 86%)。
+     * 折れの 2 本の線は、ふつう 0.5〜1.5 倍の長さなので、0.3 倍ならふつうの折れは取りこぼさない。
+     */
+    private const val MIN_SECOND_LEG_RATIO = 0.30f
 
     /**
      * 折れの 2 本の線の長さの下限の、タップの半径 (タップと弾きを分ける距離。キーの幅と高さの短いほうの 1/4) に対する割合。
@@ -158,7 +179,8 @@ object Flick12 {
      *
      * 1. 押した位置と離した位置を結ぶ線から、いちばん離れた点を角とする。
      * 2. 押した位置 → 角 (左右の線) が水平に近く、角 → 離した位置 (上下の線) が垂直に近く、
-     *    どちらもタップの半径 [tapRadius] の 0.75 倍以上なら折れ。
+     *    どちらもタップの半径 [tapRadius] の 0.75 倍以上で、上下の線が左右の線の 0.3 倍以上、2 本の間の曲がり角が 38° 以上なら折れ。
+     *    上への折れと下への折れ (数字) は、同じ条件で決める。
      * 折れた後に指を元の高さへ戻すと、角がいちばん上 (下) の点に移って左右の線が斜めになるので、折れでなくなる (元の弾きに戻る)。
      */
     fun turn(xs: FloatArray, ys: FloatArray, n: Int, tapRadius: Float): TurnDir? {
@@ -184,7 +206,8 @@ object Flick12 {
         val by = ey - ay
         val a = hypot(ax, ay)
         val b = hypot(bx, by)
-        if (a < minLeg || b < minLeg) return null
+        if (a < minLeg || b < minLeg || b < a * MIN_SECOND_LEG_RATIO) return null
+        if (ax * bx + ay * by > a * b * MIN_BEND_COS) return null
         if (abs(ay) > abs(ax) * LEG_TOLERANCE_TAN) return null
         if (abs(bx) > abs(by) * LEG_TOLERANCE_TAN) return null
         // 画面の y は下向きが正。上への線は by が負。

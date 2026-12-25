@@ -232,6 +232,43 @@ class Flick12Test {
         assertEquals(TurnDir.LEFT_UP, turn(arc(60f, 90.0)))
     }
 
+    /** 向きを少しずつ変える弧。[from]° から [sweep]° (負は反時計回り) 曲がる。長さ [len] を 20 本の線に分ける。 */
+    private fun curve(from: Double, sweep: Double, len: Float) =
+        path(*(0 until 20).map { from + sweep * (it + 0.5) / 20 to len / 20 }.toTypedArray(), step = 2f)
+
+    /**
+     * レビューで折れと誤った道筋。曲がり角が狭い (38° 未満) か、上下の線が左右の線に比べて短い (0.3 倍未満) ので、折れにしない。
+     * 上への折れと下への折れ (数字) は、同じ条件。
+     */
+    @Test fun gentleBendsAndReleaseDriftAreNotTurns() {
+        // 斜め 45° に弾いて 30° 曲がる (左上・右上・左下)。
+        assertNull(turn(path(-150.0 to 60f, -120.0 to 60f)))
+        assertNull(turn(path(-30.0 to 60f, -60.0 to 60f)))
+        assertNull(turn(path(150.0 to 60f, 120.0 to 60f)))
+        // 斜め 45° の 40° の弧。
+        assertNull(turn(curve(-155.0, 40.0, 100f)))
+        assertNull(turn(curve(155.0, -40.0, 100f)))
+        // 左上 15° から上へ 50° 曲がる弧。
+        assertNull(turn(curve(195.0, 50.0, 100f)))
+        // 左へ長く (タップの半径の 4 倍) 弾いて、離すときに上・下へ 30px ずれる。
+        assertNull(turn(path(left to tapRadius * 4, up to 30f)))
+        assertNull(turn(path(left to tapRadius * 4, down to 30f)))
+    }
+
+    /** 曲がり角と長さの比の条件を足しても、傾いた折れ・丸い折れ・短い折れは取る。 */
+    @Test fun tiltedRoundedAndUnevenTurnsAreStillTurns() {
+        // 2 本の線を互いに近づく向きに 20° ずつ傾ける (曲がり角 50°)。
+        assertEquals(TurnDir.LEFT_UP, turn(path(200.0 to 60f, -110.0 to 60f)))
+        assertEquals(TurnDir.LEFT_DOWN, turn(path(160.0 to 60f, 110.0 to 60f)))
+        // 互いに離れる向きに 30° ずつ傾ける (曲がり角 150°)。
+        assertEquals(TurnDir.RIGHT_UP, turn(path(30.0 to 60f, -120.0 to 60f)))
+        // 丸く 90° 曲げる (半径を変えても)。
+        for (r in listOf(45f, 60f, 120f)) assertEquals(TurnDir.LEFT_UP, turn(arc(r, 90.0)), "arc $r")
+        // 左の線が長く、上の線が短い (0.5 倍)。
+        assertEquals(TurnDir.LEFT_UP, turn(path(left to 100f, up to 50f)))
+        assertEquals(TurnDir.LEFT_DOWN, turn(path(left to 100f, down to 50f)))
+    }
+
     @Test fun movingBackDownAfterTheTurnCancelsIt() {
         val back = path(left to 60f, up to 60f, down to 60f)
         assertNull(turn(back))
@@ -289,5 +326,12 @@ class Flick12Test {
         assertEquals("g", label("K", GodanGesture.Turn(TurnDir.LEFT_UP), english))
         assertEquals(".", label("句読点", GodanGesture.Tap, english))
         assertEquals("'", label("句読点", GodanGesture.Flick(FlickDir.DOWN), english))
+        // A のキーの案内は、日本語のときも送る英字で書く。
+        assertEquals(listOf("a", "i", "u", "e", "o", "1"),
+            listOf<GodanGesture>(GodanGesture.Tap).plus(FlickDir.entries.map { GodanGesture.Flick(it) }).plus(GodanGesture.Turn(TurnDir.LEFT_DOWN)).map { label("A", it, layout) })
+        // 数字・記号のページの句読点のキーは、日本語のときは文字のページと同じ全角の字で書く。
+        val marks = listOf(GodanGesture.Tap) + FlickDir.entries.map { GodanGesture.Flick(it) }
+        assertEquals(listOf("。", "、", "？", "！", "ー"), marks.map { label("句読点", it, symbols) })
+        assertEquals(listOf(".", ",", "?", "!", "'"), marks.map { label("句読点", it, Flick12.symbols(english = true)) })
     }
 }
