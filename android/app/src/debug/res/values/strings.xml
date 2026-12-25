@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!--
+    試作の debug ビルドの名前。applicationId は .debug が付いた別のパッケージ (build.gradle.kts) なので、
+    配布版の Meltype と並べて入れられる。キーボードの一覧とアプリの一覧で見分けられるよう、名前も変える。
+-->
+<resources>
+    <string name="app_name">Meltype Dev</string>
+</resources>
