@@ -56,6 +56,9 @@ interface KeyListener {
 
     fun onCursorModeStart(): Boolean
 
+    /** ← → が文節を選ぶ・伸び縮みさせるか (未確定の文字があるか)。そのあいだは繰り返しを遅くする。 */
+    fun cursorMovesClause(): Boolean = false
+
     /** カーソルを [steps] 文字動かす（右が正）。 */
     fun onCursorMove(steps: Int)
 
@@ -511,7 +514,7 @@ class KeyboardView(context: Context) : View(context) {
             action.repeats -> {
                 // ← → は、空白キーの長押しで動かすときと同じく、押すたびに動かし始めの位置を読み直す。
                 if (action is KeyAction.Arrow) listener?.onCursorModeStart()
-                repeater.start({ holds(k) }) { fire(action, Direction.TAP, SystemClock.uptimeMillis()) }
+                repeater.start({ holds(k) }, { repeatPace(action) }) { fire(action, Direction.TAP, SystemClock.uptimeMillis()) }
             }
             action == KeyAction.Space -> {
                 cursorGesture.down(x, y, slopPx = cellW * k.width / 4, timeMs = time)
@@ -521,6 +524,18 @@ class KeyboardView(context: Context) : View(context) {
         invalidate()
         return true
     }
+
+    /**
+     * 文節を選んでいる間の ← → は、最初の 1 回から繰り返しが始まるまでを Android の長押しの時間 (既定 400 ms。
+     * ユーザー補助の「長押しの時間」で長くした人にはその長さ) にし、軽く押したつもりで 2 段動かないようにする。
+     * 未確定の文字が無いときのカーソル移動と削除キーは、今までどおり [KeyRepeater.KEY]。
+     */
+    private fun repeatPace(action: KeyAction): KeyRepeater.Pace =
+        if (action is KeyAction.Arrow && listener?.cursorMovesClause() == true) {
+            KeyRepeater.Pace(ViewConfiguration.getLongPressTimeout().toLong(), KeyRepeater.CLAUSE_REPEAT_MS)
+        } else {
+            KeyRepeater.KEY
+        }
 
     /** 押している指が動いた。案内の向きが変わったときだけ、案内を描き直す（この View は描き直さない）。 */
     private fun movePress(x: Float, y: Float) {

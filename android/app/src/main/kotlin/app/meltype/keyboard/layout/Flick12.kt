@@ -32,15 +32,21 @@ object Flick12 {
         Consonant('w', 2, 3, 'v', 'f', '0'),
     )
 
-    private val layouts = HashMap<Pair<Boolean, Boolean>, KeyboardLayout>()
+    /**
+     * 絵文字のキーで絵文字の画面を開けるか。12 キーを選んだときは、絵文字の設定がオフでも開ける
+     * (12 キーには絵文字のキーを常に置く。12 キーを選ぶと、どのページも 12 キーの形になる)。
+     */
+    fun emojiAvailable(emojiSetting: Boolean, japaneseLayout: LayoutId): Boolean = emojiSetting || japaneseLayout == LayoutId.FLICK12
+
+    private val layouts = HashMap<Boolean, KeyboardLayout>()
 
     /**
      * [english]: Core が英数のときの配列。送る英字・数字は日本語のときと同じで、句読点のキーだけ英語用にし、案内を英字で書く。
-     * [emoji]: 絵文字のキーを置くか (設定)。置かないときは ← を 2 段分の高さにする。
+     * 絵文字のキーは、絵文字の設定がオフでも置く (オーナーの指定。12 キーの左の列の 1 つとして決めた並び)。
      */
-    fun layout(english: Boolean, emoji: Boolean): KeyboardLayout = layouts.getOrPut(english to emoji) { build(english, emoji) }
+    fun layout(english: Boolean): KeyboardLayout = layouts.getOrPut(english) { build(english) }
 
-    private fun build(english: Boolean, emoji: Boolean): KeyboardLayout {
+    private fun build(english: Boolean): KeyboardLayout {
         val widths = Godan.columnWidths
         val starts = widths.runningFold(0f) { a, w -> a + w }
         val keys = ArrayList<Key>()
@@ -53,8 +59,8 @@ object Flick12 {
         fun vowels(prefix: String) = Godan.vowelOf.mapValues { (_, v) -> type("$prefix$v") }
         // 英語モードのキーには今のモードの字を書き (view が切り替わる先の字を小さく添える)、名前は押すと切り替わる先を読み上げる。
         add(KeyAction.Language, if (english) "a" else "あ", if (english) "日本語モードに切り替え" else "英語モードに切り替え", 0, 0)
-        add(KeyAction.Arrow(-1), "←", "カーソルを左へ", 0, 1, rowSpan = if (emoji) 1 else 2)
-        if (emoji) add(KeyAction.Emoji, "", "絵文字", 0, 2)
+        add(KeyAction.Arrow(-1), "←", "カーソルを左へ", 0, 1)
+        add(KeyAction.Emoji, "", "絵文字", 0, 2)
         add(KeyAction.Switch(LayoutId.SYMBOLS), "?123", "記号", 0, 3)
         // A の折れは左→下の 1 だけ。左→上・右→上は割り当てなしで、何も送らない。
         add(KeyAction.Godan(GodanKey(vowel = 'a', tap = type("a"), flicks = vowels(""), turns = mapOf(TurnDir.LEFT_DOWN to type("1")))),
@@ -80,7 +86,7 @@ object Flick12 {
         return KeyboardLayout(if (english) LayoutId.FLICK12_EN else LayoutId.FLICK12, starts.last(), 4, keys)
     }
 
-    private val symbolLayouts = HashMap<Pair<Boolean, Boolean>, KeyboardLayout>()
+    private val symbolLayouts = HashMap<Boolean, KeyboardLayout>()
 
     /**
      * 12 キーの数字・記号のページ (オーナーの指定で、12 キーを選んだら QWERTY 型のページを出さない)。
@@ -88,9 +94,9 @@ object Flick12 {
      * 記号は QWERTY 型の 2 ページ (SYMBOLS・SYMBOLS2) にあったものをすべて置き、・ を足す (顔文字の ^^ は置かない)。
      * 似た記号を同じキーに集める (括弧・計算・通貨など)。日本語のときに Core が [ ] を 「 」 にするので、「 」 も [ ] も直接置く。
      */
-    fun symbols(english: Boolean, emoji: Boolean): KeyboardLayout = symbolLayouts.getOrPut(english to emoji) { buildSymbols(english, emoji) }
+    fun symbols(english: Boolean): KeyboardLayout = symbolLayouts.getOrPut(english) { buildSymbols(english) }
 
-    private fun buildSymbols(english: Boolean, emoji: Boolean): KeyboardLayout {
+    private fun buildSymbols(english: Boolean): KeyboardLayout {
         val widths = Godan.columnWidths
         val starts = widths.runningFold(0f) { a, w -> a + w }
         val keys = ArrayList<Key>()
@@ -105,8 +111,8 @@ object Flick12 {
             add(KeyAction.Godan(GodanKey(tap = type(tap), flicks = flicks)), tap, tap, col, row)
         }
         add(KeyAction.Language, if (english) "a" else "あ", if (english) "日本語モードに切り替え" else "英語モードに切り替え", 0, 0)
-        add(KeyAction.Arrow(-1), "←", "カーソルを左へ", 0, 1, rowSpan = if (emoji) 1 else 2)
-        if (emoji) add(KeyAction.Emoji, "", "絵文字", 0, 2)
+        add(KeyAction.Arrow(-1), "←", "カーソルを左へ", 0, 1)
+        add(KeyAction.Emoji, "", "絵文字", 0, 2)
         add(KeyAction.Back, if (english) "abc" else "あいう", "前の配列に戻る", 0, 3)
         symbol("1", 1, 0, "!", "?", "@", "&")
         symbol("2", 2, 0, "¥", "$", "€", "%")

@@ -7,6 +7,7 @@ import app.meltype.keyboard.input.TouchTracker
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class KeyRepeaterTest {
     private val delays = mutableListOf<Long>(); private var pending: (() -> Unit)? = null; private var count = 0
@@ -17,6 +18,21 @@ class KeyRepeaterTest {
         r.start { count++ }; assertEquals(1, count); fire(); fire(); fire()
         assertEquals(4, count); assertEquals(listOf(400L, 50L, 50L, 50L), delays)
     }
+    /** 文節を選んでいるあいだの ← → は、繰り返しを遅くする。間隔は予約するたびに読み直す (最初の 1 回で文節を選び始めたら、次から遅い)。 */
+    @Test fun the_pace_is_read_each_time_it_schedules() {
+        val clause = KeyRepeater.Pace(400L, KeyRepeater.CLAUSE_REPEAT_MS)
+        var selecting = false
+        r.start({ true }, { if (selecting) clause else KeyRepeater.KEY }) { count++; selecting = true }
+        fire(); fire()
+        assertEquals(3, count); assertEquals(listOf(400L, KeyRepeater.CLAUSE_REPEAT_MS, KeyRepeater.CLAUSE_REPEAT_MS), delays)
+    }
+
+    /** 文節の繰り返しは、目で見て指を離すまでの時間 (約 250 ms) より長く、ふつうのキーの繰り返しより遅い。 */
+    @Test fun clause_repeat_leaves_time_to_release_after_seeing_a_step() {
+        assertTrue(KeyRepeater.CLAUSE_REPEAT_MS > 250L)
+        assertTrue(KeyRepeater.CLAUSE_REPEAT_MS > KeyRepeater.KEY.repeatMs)
+    }
+
     @Test fun stop_cancels() { r.start { count++ }; r.stop(); assertNull(pending); assertEquals(1, count) }
     @Test fun restart_replaces_previous() { r.start { count++ }; r.start { count += 10 }; fire(); assertEquals(21, count) }
 

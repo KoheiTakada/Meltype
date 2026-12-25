@@ -1469,14 +1469,16 @@ class KeyboardService : InputMethodService(), KeyListener {
             KeyAction.Language -> coreMode(ImeJson::modeToggleRequested)
             is KeyAction.Arrow -> onCursorMove(action.steps)
             is KeyAction.Switch -> screens.switchTo(action.to)
-            KeyAction.Emoji -> if (Settings(this).emojiEnabled) screens.openEmoji(timeMs)
+            KeyAction.Emoji -> if (emojiKeyEnabled(Settings(this))) screens.openEmoji(timeMs)
             KeyAction.Back -> screens.back()
         }
     }
 
+    private fun emojiKeyEnabled(settings: Settings) = Flick12.emojiAvailable(settings.emojiEnabled, settings.japaneseLayout)
+
     /** 候補バーとキーを、絵文字の画面に入れ替える。戻るキー、空白、削除、確定は、いまの配列のものとして働く。 */
     private fun openEmojiPanel(timeMs: Long): Boolean {
-        if (!Settings(this).emojiEnabled) return false
+        if (!emojiKeyEnabled(Settings(this))) return false
         val panel = emojiPanel ?: return false
         keyboardView?.cancelTouch()   // 絵文字キーから別のキーへ指を移していても、隠れるキーボードには入力させない
         keyboardView?.resetGodanVoice()
@@ -1983,6 +1985,8 @@ class KeyboardService : InputMethodService(), KeyListener {
         return true
     }
 
+    override fun cursorMovesClause(): Boolean = coreInput.composing
+
     override fun onCursorMove(steps: Int) {
         if (coreInput.composing) {
             // 変換していなければ、まず → で変換を始めて先頭の文節を選ぶ (Core の EnterClauseSelection。スペースを押さなくてよい)。
@@ -2027,11 +2031,11 @@ class KeyboardService : InputMethodService(), KeyListener {
         nav.japaneseLetters = settings.japaneseLayout
         val baseLayout = when (nav.current) {
             LayoutId.GODAN -> Godan.layout(settings.godanMode)
-            LayoutId.FLICK12, LayoutId.FLICK12_EN -> Flick12.layout(nav.current == LayoutId.FLICK12_EN, settings.emojiEnabled)
-            LayoutId.FLICK12_SYM -> Flick12.symbols(!nav.japanese, settings.emojiEnabled)
+            LayoutId.FLICK12, LayoutId.FLICK12_EN -> Flick12.layout(nav.current == LayoutId.FLICK12_EN)
+            LayoutId.FLICK12_SYM -> Flick12.symbols(!nav.japanese)
             else -> Layouts.of(nav.current)
         }
-        // 5 段には絵文字のキーが無い。12 キーは絵文字の設定を見て配列を作る。
+        // 5 段には絵文字のキーが無い。12 キーは絵文字の設定によらず絵文字のキーを置く。
         val layout = if (settings.emojiEnabled || nav.current.isGesture) baseLayout else
             noEmojiLayouts.getOrPut(nav.current) { baseLayout.withoutEmoji() }
         if (view.layout !== layout) view.layout = layout

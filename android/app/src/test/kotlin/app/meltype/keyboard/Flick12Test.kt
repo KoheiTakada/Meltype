@@ -11,8 +11,8 @@ import kotlin.math.sin
 import kotlin.test.*
 
 class Flick12Test {
-    private val layout = Flick12.layout(english = false, emoji = true)
-    private val english = Flick12.layout(english = true, emoji = true)
+    private val layout = Flick12.layout(english = false)
+    private val english = Flick12.layout(english = true)
 
     private fun key(name: String, l: KeyboardLayout = layout): GodanKey = (l.keys.single { it.name == name }.action as KeyAction.Godan).key
 
@@ -61,12 +61,9 @@ class Flick12Test {
         assertTrue(LayoutId.FLICK12_EN.isEnglish && LayoutId.FLICK12_EN.isLetters && LayoutId.FLICK12_EN.isGesture)
     }
 
-    /** 高さは QWERTY と同じ 4 段で、どこを押してもキーがある。絵文字を切ったときは ← が 2 段分になる。 */
+    /** 高さは QWERTY と同じ 4 段で、どこを押してもキーがある。 */
     @Test fun everyVariantFillsFourRowsWithoutOverlap() {
-        val noEmoji = Flick12.layout(english = false, emoji = false)
-        assertEquals(listOf("カーソルを左へ", "T", "N", "H", "カーソルを右へ"), names(noEmoji, 1))
-        assertEquals(listOf("カーソルを左へ", "M", "Y", "R", "空白"), names(noEmoji, 2))
-        for (l in listOf(layout, english, noEmoji, Flick12.layout(english = true, emoji = false), symbols, Flick12.symbols(english = true, emoji = false))) {
+        for (l in listOf(layout, english, symbols, Flick12.symbols(english = true))) {
             assertEquals(Layouts.qwerty.rows, l.rows)
             assertEquals(5.9f, l.columns, 0.001f)
             for (a in l.keys) for (b in l.keys) if (a !== b) {
@@ -78,6 +75,17 @@ class Flick12Test {
             assertEquals(l.keys.size, l.keys.map { it.name }.toSet().size)
             assertEquals(setOf(KeyAction.Delete, KeyAction.Arrow(-1), KeyAction.Arrow(1)), l.keys.map { it.action }.filter { it.repeats }.toSet())
         }
+    }
+
+    /** 12 キーでは、絵文字の設定がオフでも、どのページにも絵文字のキーがあり、絵文字の画面を開ける。ほかの配列は設定のまま。 */
+    @Test fun twelveKeysAlwaysOfferEmoji() {
+        for (l in listOf(layout, english, symbols, Flick12.symbols(english = true))) {
+            assertEquals(1, l.keys.count { it.action == KeyAction.Emoji }, l.id.name)
+        }
+        assertTrue(Flick12.emojiAvailable(emojiSetting = false, japaneseLayout = LayoutId.FLICK12))
+        assertFalse(Flick12.emojiAvailable(emojiSetting = false, japaneseLayout = LayoutId.ROMAJI))
+        assertFalse(Flick12.emojiAvailable(emojiSetting = false, japaneseLayout = LayoutId.GODAN))
+        assertTrue(Flick12.emojiAvailable(emojiSetting = true, japaneseLayout = LayoutId.ROMAJI))
     }
 
     /** 12 キーでは、Core が英数のときも、パスワード・メールの欄でも、数字・記号のページでも 12 キーのまま (QWERTY 型を出さない)。 */
@@ -105,7 +113,7 @@ class Flick12Test {
         }
     }
 
-    private val symbols = Flick12.symbols(english = false, emoji = true)
+    private val symbols = Flick12.symbols(english = false)
 
     /** 数字・記号のページの割り当て。タップ / 左 / 上 / 右 / 下。 */
     @Test fun symbolPageSendsDigitsAndSymbols() {
@@ -115,7 +123,7 @@ class Flick12Test {
         )
         val directions = listOf(GodanGesture.Tap) + FlickDir.entries.map { GodanGesture.Flick(it) }
         assertEquals(expected, expected.keys.associateWith { name -> directions.joinToString("") { out(name, it, symbols) } })
-        assertEquals("'", out("句読点", GodanGesture.Flick(FlickDir.DOWN), Flick12.symbols(english = true, emoji = true)))
+        assertEquals("'", out("句読点", GodanGesture.Flick(FlickDir.DOWN), Flick12.symbols(english = true)))
         // QWERTY 型の 2 ページにあった記号は、顔文字の ^^ のほかはすべて打てる。
         val sent = symbols.keys.mapNotNull { (it.action as? KeyAction.Godan)?.key }
             .flatMap { k -> directions.mapNotNull { (Godan.output(k, it, voice = 0) as? GodanOutput.Type)?.text } }.toSet()
