@@ -31,7 +31,9 @@ class FlickGuideView(context: Context) : View(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val corners = Path()
     private val cross = Path()
+    private val highlight = Path()
     private val cell = RectF()
     private val fm = Paint.FontMetrics()
 
@@ -72,26 +74,31 @@ class FlickGuideView(context: Context) : View(context) {
         val arms = listOf(FlickDir.LEFT to (-1 to 0), FlickDir.RIGHT to (1 to 0), FlickDir.UP to (0 to -1), FlickDir.DOWN to (0 to 1))
             .filter { g.flicks[it.first] != null }
         // 十字の外形。面をつないだ形の角を丸める (つなぎ目に線が出ないよう、1 つの形にして塗る)。
-        cross.reset()
-        rect(0, 0); cross.addRect(cell, Path.Direction.CW)
-        for ((_, d) in arms) { rect(d.first, d.second); cross.op(Path().apply { addRect(cell, Path.Direction.CW) }, Path.Op.UNION) }
+        // CornerPathEffect は描くときにしか効かないので、丸めた形を getFillPath で取り出し、塗り・線・選んだ面の塗りで同じ形を使う。
+        corners.reset()
+        rect(0, 0); corners.addRect(cell, Path.Direction.CW)
+        for ((_, d) in arms) { rect(d.first, d.second); corners.op(Path().apply { addRect(cell, Path.Direction.CW) }, Path.Op.UNION) }
         fill.pathEffect = CornerPathEffect(radius)
-        stroke.pathEffect = fill.pathEffect
+        cross.reset()
+        fill.getFillPath(corners, cross)
+        fill.pathEffect = null
         fill.color = palette.key
         canvas.drawPath(cross, fill)
         stroke.color = palette.outline
         stroke.strokeWidth = density
         canvas.drawPath(cross, stroke)
-        fill.pathEffect = null
-        stroke.pathEffect = null
 
-        // いま離すと入る面を塗る。外形の丸い角からはみ出さないよう、外形で切り抜く。
+        // いま離すと入る面を塗る。外形の丸い角からはみ出さないよう、面と外形の重なりを塗る。
         val centerOn = g.gesture == FlickGesture.Tap
-        canvas.save()
-        canvas.clipPath(cross)
-        if (centerOn && g.center != null) { rect(0, 0); fill.color = palette.pill; canvas.drawRect(cell, fill) }
-        for ((dir, d) in arms) if (g.gesture == FlickGesture.Flick(dir)) { rect(d.first, d.second); fill.color = palette.pill; canvas.drawRect(cell, fill) }
-        canvas.restore()
+        fun fillCell() {
+            highlight.reset()
+            highlight.addRect(cell, Path.Direction.CW)
+            highlight.op(cross, Path.Op.INTERSECT)
+            fill.color = palette.pill
+            canvas.drawPath(highlight, fill)
+        }
+        if (centerOn && g.center != null) { rect(0, 0); fillCell() }
+        for ((dir, d) in arms) if (g.gesture == FlickGesture.Flick(dir)) { rect(d.first, d.second); fillCell() }
 
         g.center?.let { rect(0, 0); drawLabel(canvas, it, if (centerOn) palette.onPill else palette.text) }
         for ((dir, d) in arms) {
