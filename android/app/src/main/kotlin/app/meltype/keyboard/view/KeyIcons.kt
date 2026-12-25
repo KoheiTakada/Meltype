@@ -28,7 +28,7 @@ fun keyIcon(action: KeyAction, shift: ShiftState, enter: EnterKind): KeyIcon? = 
         is ShiftState.Once -> KeyIcon.SHIFT_ONCE
         ShiftState.Locked -> KeyIcon.SHIFT_LOCKED
     }
-    is KeyAction.Romaji, is KeyAction.Text, is KeyAction.Godan, is KeyAction.Typed,
+    is KeyAction.Romaji, is KeyAction.Text, is KeyAction.Flick, is KeyAction.Typed,
     KeyAction.Language, is KeyAction.Switch, KeyAction.Back, is KeyAction.Arrow -> null
 }
 

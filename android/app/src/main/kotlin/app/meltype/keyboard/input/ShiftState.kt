@@ -22,7 +22,7 @@ sealed interface ShiftState {
 
     fun apply(text: String): String = if (this == Off) text else text.uppercase()
 
-    /** 1 打で複数の文字を送るキー (5 段の Ka など)。1 回だけのシフトは先頭の 1 文字だけ、固定なら全部を大文字にする。 */
+    /** 1 打で複数の文字を送るキー (12 キーの ki など)。1 回だけのシフトは先頭の 1 文字だけ、固定なら全部を大文字にする。 */
     fun applyToStroke(text: String): String = when (this) {
         Off -> text
         is Once -> text.replaceFirstChar { it.uppercaseChar() }

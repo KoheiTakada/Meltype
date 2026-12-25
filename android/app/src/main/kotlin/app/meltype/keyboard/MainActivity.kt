@@ -32,7 +32,6 @@ import android.widget.Switch
 import android.widget.TextView
 import app.meltype.keyboard.clipboard.ClipboardAccess
 import app.meltype.keyboard.core.CoreConfig
-import app.meltype.keyboard.layout.GodanMode
 import app.meltype.keyboard.dictionary.TypedReading
 import app.meltype.keyboard.dictionary.CoreUserDictionary
 import app.meltype.keyboard.dictionary.UserWord
@@ -455,33 +454,28 @@ class MainActivity : Activity() {
     private fun languages(content: LinearLayout) {
         title(content, "言語")
         card(content, "入力レイアウト") {
-            val japanese = listOf(LayoutId.ROMAJI to "QWERTY（ローマ字）", LayoutId.GODAN to "5段", LayoutId.FLICK12 to "12キー（ローマ字）")
+            val japanese = listOf(LayoutId.ROMAJI to "QWERTY（ローマ字）", LayoutId.FLICK12 to "12キー（ローマ字）")
             val current = settings.japaneseLayout
             entry("日本語", japanese.first { it.first == current }.second) {
                 choose("日本語", japanese.indexOfFirst { it.first == current },
                     japanese.map { (id, label) -> label to { settings.japaneseLayout = id } })
             }
-            if (current == LayoutId.GODAN) {
-                divider()
-                entry("5段の操作", godanModeLabel(settings.godanMode)) {
-                    val modes = GodanMode.entries
-                    choose("5段の操作", modes.indexOf(settings.godanMode),
-                        modes.map { mode -> godanModeLabel(mode) to { settings.godanMode = mode } })
-                }
-            }
             divider()
-            // 12 キーでは、英語のときも 12 キーのまま (Core が英数のときの配列)。
-            entry("English", if (current == LayoutId.FLICK12) "12キー（ローマ字）" else "QWERTY")
+            // 英語の配列を選べるのは日本語が 12 キーのときだけ。日本語が QWERTY なら英語も QWERTY。
+            if (current == LayoutId.FLICK12) {
+                val english = listOf(LayoutId.FLICK12_EN to "12キー（ローマ字）", LayoutId.QWERTY to "QWERTY")
+                val currentEnglish = settings.englishLayout
+                entry("English", english.first { it.first == currentEnglish }.second) {
+                    choose("English", english.indexOfFirst { it.first == currentEnglish },
+                        english.map { (id, label) -> label to { settings.englishLayout = id } })
+                }
+            } else {
+                entry("English", "QWERTY")
+            }
         }
         hint(content, "日本語の入力では、入力内容から日本語と英語を自動判別する。" +
-            "5段では、子音のキーを弾くか、母音のキーまで滑らせて、かなを打つ。" +
-            "12キーでは、子音のキーを弾いて、い段〜お段を打つ。左→上・右→上と折れるように動かすと゛・゜の子音、左→下で数字が入る。")
-    }
-
-    private fun godanModeLabel(mode: GodanMode): String = when (mode) {
-        GodanMode.BOTH -> "弾く・滑らせる"
-        GodanMode.FLICK -> "弾くだけ"
-        GodanMode.SLIDE -> "滑らせるだけ"
+            "12キーでは、子音のキーを弾いて、い段〜お段を打つ。左→上・右→上と折れるように動かすと゛・゜の子音、左→下で数字が入る。" +
+            "日本語が12キーのとき、Englishを QWERTY にすると、英語モードのキーで QWERTY に替わり、スペースの長押しで日本語に戻る。")
     }
 
     private fun general(content: LinearLayout) {

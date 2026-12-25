@@ -3,18 +3,18 @@
 package app.meltype.keyboard.layout
 
 /**
- * 入力配列。日本語は ROMAJI QWERTY か GODAN (5 段) か FLICK12 (12 キー・ローマ字)、英語は QWERTY。
+ * 入力配列。日本語は ROMAJI QWERTY か FLICK12 (12 キー・ローマ字)、英語は QWERTY か FLICK12_EN。
  * FLICK12_EN は、12 キーを選んだときの英語の配列 (12 キーのまま、句読点のキーなどを英語用にしたもの)、
  * FLICK12_SYM は 12 キーを選んだときの数字・記号のページ (SYMBOLS・SYMBOLS2 の代わり)。
  */
 enum class LayoutId {
-    ROMAJI, QWERTY, SYMBOLS, SYMBOLS2, GODAN, FLICK12, FLICK12_EN, FLICK12_SYM;
+    ROMAJI, QWERTY, SYMBOLS, SYMBOLS2, FLICK12, FLICK12_EN, FLICK12_SYM;
 
-    val isJapanese: Boolean get() = this == ROMAJI || this == GODAN || this == FLICK12
+    val isJapanese: Boolean get() = this == ROMAJI || this == FLICK12
     val isEnglish: Boolean get() = this == QWERTY || this == FLICK12_EN
 
-    /** 指の動きで文字が決まるキー ([KeyAction.Godan]) の配列か。 */
-    val isGesture: Boolean get() = this == GODAN || this == FLICK12 || this == FLICK12_EN || this == FLICK12_SYM
+    /** 指の動きで文字が決まるキー ([KeyAction.Flick]) の配列か (12 キーのページ)。 */
+    val isGesture: Boolean get() = this == FLICK12 || this == FLICK12_EN || this == FLICK12_SYM
 
     /** 文字の配列か (数字・記号ではない)。空白キーの長押しで言語のメニューを出す。 */
     val isLetters: Boolean get() = isJapanese || isEnglish
@@ -45,9 +45,9 @@ sealed interface KeyAction {
      * 未確定の文字があれば文節を選び始める・区切りを伸び縮みさせる。押し続けると繰り返す。
      */
     data class Arrow(val steps: Int) : KeyAction { override val repeats get() = true }
-    /** 5 段・12 キーの文字のキー。押してから離すまでの指の動きで、送る文字が決まる。 */
-    data class Godan(val key: GodanKey) : KeyAction
-    /** 5 段・12 キーのキーで決まった英字・記号。1 文字ずつ送る。シフトは先頭の 1 文字にかかる。 */
+    /** 12 キーの文字のキー。押してから離すまでの指の動きで、送る文字が決まる。 */
+    data class Flick(val key: FlickKey) : KeyAction
+    /** 12 キーのキーで決まった英字・記号。1 文字ずつ送る。シフトは先頭の 1 文字にかかる。 */
     data class Typed(val text: String) : KeyAction
 }
 

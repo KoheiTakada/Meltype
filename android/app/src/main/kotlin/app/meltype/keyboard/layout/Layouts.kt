@@ -98,7 +98,6 @@ object Layouts {
         LayoutId.QWERTY -> qwerty
         LayoutId.SYMBOLS -> symbols
         LayoutId.SYMBOLS2 -> symbols2
-        LayoutId.GODAN -> Godan.layout(GodanMode.BOTH)
         LayoutId.FLICK12 -> Flick12.layout(english = false)
         LayoutId.FLICK12_EN -> Flick12.layout(english = true)
         LayoutId.FLICK12_SYM -> Flick12.symbols(english = false)

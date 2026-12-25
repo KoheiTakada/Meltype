@@ -10,25 +10,27 @@ class LayoutNavigator {
     /** Core の言語モードが日本語か（応答の state.languageMode）。 */
     var japanese: Boolean = true
 
-    /** 日本語の文字のページの配列（設定。ROMAJI・GODAN・FLICK12）。英語のページは QWERTY のまま。 */
+    /** 日本語の文字のページの配列（設定。ROMAJI・FLICK12）。 */
     var japaneseLetters: LayoutId = LayoutId.ROMAJI
+
+    /** 英語の文字のページの配列（設定。QWERTY・FLICK12_EN。12 キーの既定は FLICK12_EN）。 */
+    var englishLetters: LayoutId = LayoutId.QWERTY
 
     /** 数字・記号のページ（SYMBOLS・SYMBOLS2）。文字のページなら null。 */
     private var page: LayoutId? = null
 
     /**
      * 文字のページの配列。数字・記号のページの戻るキーの行き先でもある。
-     * 12 キーでは、Core が英数のときも 12 キーのまま (FLICK12_EN)。パスワード・メールの欄も同じ (オーナーの指定。QWERTY を出さない)。
+     * パスワード・メールの欄も、Core が英数になるだけで、英語の配列の設定に従う (12 キーの既定では 12 キーのまま)。
      */
-    val letters: LayoutId get() = when {
-        japanese -> japaneseLetters
-        japaneseLetters == LayoutId.FLICK12 -> LayoutId.FLICK12_EN
-        else -> LayoutId.QWERTY
-    }
+    val letters: LayoutId get() = if (japanese) japaneseLetters else englishLetters
 
-    /** いま出している配列。絵文字の画面が開いているあいだは、開く前の配列。12 キーの数字・記号のページは 1 ページ (FLICK12_SYM)。 */
+    /**
+     * いま出している配列。絵文字の画面が開いているあいだは、開く前の配列。
+     * 文字のページが 12 キーなら、数字・記号のページも 12 キーの 1 ページ (FLICK12_SYM)。QWERTY なら SYMBOLS・SYMBOLS2。
+     */
     val current: LayoutId get() = when {
-        page != null && japaneseLetters == LayoutId.FLICK12 -> LayoutId.FLICK12_SYM
+        page != null && letters.isGesture -> LayoutId.FLICK12_SYM
         else -> page ?: letters
     }
 

@@ -7,7 +7,7 @@ import kotlin.math.hypot
 
 /**
  * 12 キー (ローマ字) の配列。子音のキーを 12 キーのフリックと同じ向きに弾いて、い段〜お段を打つ。
- * 送るのは英字・数字・記号だけで、日本語・英語の判定とかなへの変換は Core が行う (5 段と同じ)。
+ * 送るのは英字・数字・記号だけで、日本語・英語の判定とかなへの変換は Core が行う。
  *
  * 濁音・半濁音は、子音のキーで折れる弾き (左→上・右→上) をして、子音だけを送る。続けて母音を A のキーで打つ。
  * 濁点のキーを先に押す方式は、押した後に打つキーで結果が変わり、直感的でないので使わない。
@@ -32,6 +32,34 @@ object Flick12 {
         Consonant('w', 2, 3, 'v', 'f', '0'),
     )
 
+    /** 弾く向きと母音。12 キーのフリックと同じ (左 い・上 う・右 え・下 お)。 */
+    internal val vowelOf = mapOf(FlickDir.LEFT to 'i', FlickDir.UP to 'u', FlickDir.RIGHT to 'e', FlickDir.DOWN to 'o')
+
+    /** 列の幅。左右の列 (機能のキー) より、文字の 3 列を広くする。 */
+    private val columnWidths = floatArrayOf(1f, 1.3f, 1.3f, 1.3f, 1f)
+
+    /** 案内に書く、かなの名前。かなへの変換ではなく、配列の表の一部 (キーに「か」と書くのと同じ)。 */
+    private val kana: Map<String, String> = buildMap {
+        val rows = listOf(
+            "" to "あいうえお", "k" to "かきくけこ", "s" to "さしすせそ", "t" to "たちつてと", "n" to "なにぬねの",
+            "h" to "はひふへほ", "m" to "まみむめも", "r" to "らりるれろ",
+        )
+        for ((c, line) in rows) "aiueo".forEachIndexed { i, v -> put(c + v, line[i].toString()) }
+        // yi・ye・wi・wu・we は、Core では い・いぇ・うぃ・う・うぇ になる。
+        for ((i, k) in listOf("や", "い", "ゆ", "いぇ", "よ").withIndex()) put("y" + "aiueo"[i], k)
+        for ((i, k) in listOf("わ", "うぃ", "う", "うぇ", "を").withIndex()) put("w" + "aiueo"[i], k)
+    }
+
+    /** 日本語のときに案内に書く文字。表に無いもの (子音だけ・数字・記号) は、送るとおりに書く。句読点は Core が入れる全角の字で書く。 */
+    fun label(text: String): String = kana[text] ?: when (text) {
+        "-" -> "ー"
+        "," -> "、"
+        "." -> "。"
+        "?" -> "？"
+        "!" -> "！"
+        else -> text
+    }
+
     /**
      * 絵文字のキーで絵文字の画面を開けるか。12 キーを選んだときは、絵文字の設定がオフでも開ける
      * (12 キーには絵文字のキーを常に置く。12 キーを選ぶと、どのページも 12 キーの形になる)。
@@ -47,7 +75,7 @@ object Flick12 {
     fun layout(english: Boolean): KeyboardLayout = layouts.getOrPut(english) { build(english) }
 
     private fun build(english: Boolean): KeyboardLayout {
-        val widths = Godan.columnWidths
+        val widths = columnWidths
         val starts = widths.runningFold(0f) { a, w -> a + w }
         val keys = ArrayList<Key>()
         fun add(action: KeyAction, label: String, name: String, col: Int, row: Int, rowSpan: Int = 1) {
@@ -55,18 +83,18 @@ object Flick12 {
         }
         // 英語のときは、案内とキーに送る英字をそのまま書く (かなで書くと、かなが入るように見える)。
         // 日本語でも、かなにならない英字 (折れの g など) は送るとおり小文字で書く (オーナーの指定。キーの字も小文字)。
-        fun type(text: String) = GodanOutput.Type(text, if (english) text else Godan.label(text).lowercase())
-        fun vowels(prefix: String) = Godan.vowelOf.mapValues { (_, v) -> type("$prefix$v") }
+        fun type(text: String) = FlickOutput(text, if (english) text else label(text))
+        fun vowels(prefix: String) = vowelOf.mapValues { (_, v) -> type("$prefix$v") }
         // A のキーは、案内も送る英字で書く (オーナーの指定「い う え お をひらがなで表記しない」)。
         // 子音のキーの案内 (き く け こ) は、子音と母音を合わせた結果をかなで見せる。
-        fun letter(text: String) = GodanOutput.Type(text, text)
+        fun letter(text: String) = FlickOutput(text, text)
         // 英語モードのキーには今のモードの字を書き (view が切り替わる先の字を小さく添える)、名前は押すと切り替わる先を読み上げる。
         add(KeyAction.Language, if (english) "a" else "あ", if (english) "日本語モードに切り替え" else "英語モードに切り替え", 0, 0)
         add(KeyAction.Arrow(-1), "←", "カーソルを左へ", 0, 1)
         add(KeyAction.Emoji, "", "絵文字", 0, 2)
         add(KeyAction.Switch(LayoutId.SYMBOLS), "?123", "記号", 0, 3)
         // A の折れは左→下の 1 だけ。左→上・右→上は割り当てなしで、何も送らない。
-        add(KeyAction.Godan(GodanKey(vowel = 'a', tap = letter("a"), flicks = Godan.vowelOf.mapValues { (_, v) -> letter(v.toString()) },
+        add(KeyAction.Flick(FlickKey(vowel = 'a', tap = letter("a"), flicks = vowelOf.mapValues { (_, v) -> letter(v.toString()) },
             turns = mapOf(TurnDir.LEFT_DOWN to letter("1")))),
             "a", "A", 1, 0)
         for (c in consonants) {
@@ -75,14 +103,14 @@ object Flick12 {
                 c.rightUp?.let { put(TurnDir.RIGHT_UP, type(it.toString())) }
                 put(TurnDir.LEFT_DOWN, type(c.digit.toString()))
             }
-            val key = GodanKey(consonant = c.c, tap = type(c.c.toString()), flicks = vowels(c.c.toString()), turns = turns)
-            add(KeyAction.Godan(key), c.c.toString(), c.c.uppercase(), c.col, c.row)
+            val key = FlickKey(consonant = c.c, tap = type(c.c.toString()), flicks = vowels(c.c.toString()), turns = turns)
+            add(KeyAction.Flick(key), c.c.toString(), c.c.uppercase(), c.col, c.row)
         }
         // 12 キーの濁点の位置。濁音は折れで打つので、シフトを置く。
         add(KeyAction.Shift, "", "シフト", 1, 3)
         // 日本語は 。 、 ？ ！ ー、英語は . , ? ! '。・ と英語の - は数字・記号のページで打つ。
         val marks = mapOf(FlickDir.LEFT to type(","), FlickDir.UP to type("?"), FlickDir.RIGHT to type("!"), FlickDir.DOWN to type(if (english) "'" else "-"))
-        add(KeyAction.Godan(GodanKey(tap = type("."), flicks = marks)), if (english) "." else "。", "句読点", 3, 3)
+        add(KeyAction.Flick(FlickKey(tap = type("."), flicks = marks)), if (english) "." else "。", "句読点", 3, 3)
         add(KeyAction.Delete, "", "削除", 4, 0)
         add(KeyAction.Arrow(1), "→", "カーソルを右へ", 4, 1)
         add(KeyAction.Space, "", "空白", 4, 2)
@@ -101,20 +129,20 @@ object Flick12 {
     fun symbols(english: Boolean): KeyboardLayout = symbolLayouts.getOrPut(english) { buildSymbols(english) }
 
     private fun buildSymbols(english: Boolean): KeyboardLayout {
-        val widths = Godan.columnWidths
+        val widths = columnWidths
         val starts = widths.runningFold(0f) { a, w -> a + w }
         val keys = ArrayList<Key>()
         fun add(action: KeyAction, label: String, name: String, col: Int, row: Int, rowSpan: Int = 1) {
             keys.add(Key(action, label, name, starts[col], row, widths[col], rowSpan))
         }
-        fun type(text: String) = GodanOutput.Type(text, text)
+        fun type(text: String) = FlickOutput(text, text)
         // 句読点のキーは、日本語のときは文字のページと同じく、Core が入れる全角の字 (。、？！ー) で書く。
-        fun mark(text: String) = GodanOutput.Type(text, if (english) text else Godan.label(text))
+        fun mark(text: String) = FlickOutput(text, if (english) text else label(text))
         // 弾く向きの順は 左・上・右・下。null はその向きに割り当てない。
         fun symbol(tap: String, col: Int, row: Int, vararg marks: String?) {
             val flicks = listOf(FlickDir.LEFT, FlickDir.UP, FlickDir.RIGHT, FlickDir.DOWN).zip(marks.toList())
                 .mapNotNull { (d, m) -> m?.let { d to type(it) } }.toMap()
-            add(KeyAction.Godan(GodanKey(tap = type(tap), flicks = flicks)), tap, tap, col, row)
+            add(KeyAction.Flick(FlickKey(tap = type(tap), flicks = flicks)), tap, tap, col, row)
         }
         add(KeyAction.Language, if (english) "a" else "あ", if (english) "日本語モードに切り替え" else "英語モードに切り替え", 0, 0)
         add(KeyAction.Arrow(-1), "←", "カーソルを左へ", 0, 1)
@@ -133,7 +161,7 @@ object Flick12 {
         symbol("0", 2, 3, null, null, null, null)
         // 文字のページの句読点のキーと同じ。
         val marks = mapOf(FlickDir.LEFT to mark(","), FlickDir.UP to mark("?"), FlickDir.RIGHT to mark("!"), FlickDir.DOWN to mark(if (english) "'" else "-"))
-        add(KeyAction.Godan(GodanKey(tap = mark("."), flicks = marks)), if (english) "." else "。", "句読点", 3, 3)
+        add(KeyAction.Flick(FlickKey(tap = mark("."), flicks = marks)), if (english) "." else "。", "句読点", 3, 3)
         add(KeyAction.Delete, "", "削除", 4, 0)
         add(KeyAction.Arrow(1), "→", "カーソルを右へ", 4, 1)
         add(KeyAction.Space, "", "空白", 4, 2)

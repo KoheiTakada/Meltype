@@ -91,8 +91,7 @@ import app.meltype.keyboard.layout.LayoutNavigator
 import app.meltype.keyboard.layout.Layouts
 import app.meltype.keyboard.layout.withoutEmoji
 import app.meltype.keyboard.layout.Flick12
-import app.meltype.keyboard.layout.Godan
-import app.meltype.keyboard.view.GodanGuide
+import app.meltype.keyboard.view.FlickGuide
 import app.meltype.keyboard.layout.ScreenCoordinator
 import app.meltype.keyboard.view.BottomInsets
 import app.meltype.keyboard.view.CandidateBarView
@@ -651,7 +650,6 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun onCandidatePicked(index: Int) {
         val instance = core
         val choice = coreInput.choices.getOrNull(index)
-        keyboardView?.resetGodanVoice()
         if (instance != null && choice != null) {
             coreSend(instance, ImeJson.candidateClicked(choice.nativeIndex, fieldFacts(), commitThroughClause = true))
         }
@@ -723,7 +721,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         bar.show(coreInput.candidates, coreInput.selected)
         refreshClipboardPill()
         syncClipboardButtonVisibility()
-        // 5 段・12 キーの案内。候補帯とキーの上に重ねる (上の段のキーの案内は候補帯に重なる)。
+        // 12 キーの案内。候補帯とキーの上に重ねる (上の段のキーの案内は候補帯に重なる)。
         val guide = FlickGuideView(this)
         val surface = object : FrameLayout(this) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -1183,8 +1181,6 @@ class KeyboardService : InputMethodService(), KeyListener {
             bindField(info, FieldBinding.INPUT_VIEW)
         }
         if (nativeCoreUnavailable) return
-        // 欄が替わらずに入力が始め直されたとき (restarting) も、前の濁点は持ち越さない。
-        keyboardView?.resetGodanVoice()
         // Also refresh this on every editor focus, not only layout changes.
         keyboardView?.hapticEnabled = Settings(this).hapticEnabled
         val currentUiMode = resources.configuration.uiMode
@@ -1218,8 +1214,6 @@ class KeyboardService : InputMethodService(), KeyListener {
 
     private fun finishField() {
         keyboardView?.cancelTouch()
-        // 濁点を押した状態は、次の欄・次に開いたキーボードへ持ち越さない。
-        keyboardView?.resetGodanVoice()
         languagePopup.dismiss()
         floatingMenuPopup.dismiss()
         stopCursorUpdates()
@@ -1434,8 +1428,8 @@ class KeyboardService : InputMethodService(), KeyListener {
                 }
                 setShift(shift.onCharTyped())
             }
-            // 5 段のキーは、KeyboardView が指の動きから Typed にして送る。
-            is KeyAction.Godan -> Unit
+            // 12 キーのキーは、KeyboardView が指の動きから Typed にして送る。
+            is KeyAction.Flick -> Unit
             is KeyAction.Romaji -> {
                 val shifted = shift != ShiftState.Off
                 typeCharacter((if (shifted) action.char.uppercaseChar() else action.char).code, shift = shifted)
@@ -1481,7 +1475,6 @@ class KeyboardService : InputMethodService(), KeyListener {
         if (!emojiKeyEnabled(Settings(this))) return false
         val panel = emojiPanel ?: return false
         keyboardView?.cancelTouch()   // 絵文字キーから別のキーへ指を移していても、隠れるキーボードには入力させない
-        keyboardView?.resetGodanVoice()
         closeClipboardPanel()
         // パスワードの欄では、覚えてある絵文字を見せない（spec 04・09）。
         panel.open(nav.current, enterKind(imeOptions), policy.showsRecentEmoji, timeMs)
@@ -1493,7 +1486,6 @@ class KeyboardService : InputMethodService(), KeyListener {
         val panel = emojiPanel ?: return
         if (panel.visibility != View.VISIBLE) return
         panel.cancelTouch()
-        keyboardView?.resetGodanVoice()
         swapEmojiPanel(panel, open = false)
     }
 
@@ -1764,7 +1756,6 @@ class KeyboardService : InputMethodService(), KeyListener {
 
     /** 履歴は、入力欄の上に重ねず、候補バーとキーの代わりに出す。 */
     private fun openClipboardPanel() {
-        keyboardView?.resetGodanVoice()
         if (clipboardViewField() == null) return
         val panel = clipboardPanel ?: return
         commitComposing()
@@ -1814,7 +1805,6 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     private fun closeClipboardPanel() {
-        keyboardView?.resetGodanVoice()
         clipboardPanel?.takeIf { it.visibility == View.VISIBLE }?.apply {
             visibility = View.GONE
             close()
@@ -1973,7 +1963,7 @@ class KeyboardService : InputMethodService(), KeyListener {
      * 変換中は、空白キーの長押しで動かすと、選んでいる文節の区切りを伸び縮みさせる（Core に Shift + ← → を送る）。
      * 変換していなければ、動かし始めたところで変換を始め、先頭の文節を選ぶ。文節を先頭から決めて、候補のタップでその文節までを確定していく。
      */
-    override fun onGodanGuide(guide: GodanGuide?) {
+    override fun onFlickGuide(guide: FlickGuide?) {
         candidateBar?.showGuide(guide)
         // キーの View は、候補帯の行と同じ縦の並び (normal) の中にある。案内の View は、その並びと同じ枠に重ねてある。
         val keys = keyboardView ?: return
@@ -2031,13 +2021,13 @@ class KeyboardService : InputMethodService(), KeyListener {
         view.hapticEnabled = Settings(this).hapticEnabled
         val settings = Settings(this)
         nav.japaneseLetters = settings.japaneseLayout
+        nav.englishLetters = settings.englishLayout
         val baseLayout = when (nav.current) {
-            LayoutId.GODAN -> Godan.layout(settings.godanMode)
             LayoutId.FLICK12, LayoutId.FLICK12_EN -> Flick12.layout(nav.current == LayoutId.FLICK12_EN)
             LayoutId.FLICK12_SYM -> Flick12.symbols(!nav.japanese)
             else -> Layouts.of(nav.current)
         }
-        // 5 段には絵文字のキーが無い。12 キーは絵文字の設定によらず絵文字のキーを置く。
+        // 12 キーは絵文字の設定によらず絵文字のキーを置く。
         val layout = if (settings.emojiEnabled || nav.current.isGesture) baseLayout else
             noEmojiLayouts.getOrPut(nav.current) { baseLayout.withoutEmoji() }
         if (view.layout !== layout) view.layout = layout

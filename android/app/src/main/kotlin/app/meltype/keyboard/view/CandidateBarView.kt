@@ -35,12 +35,12 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     private var candidateGapPx = 0
 
     /**
-     * 5 段・12 キーのキーを押しているあいだの案内 ([FlickGuideView] が描く。上の段のキーでは候補帯に重なる)。
+     * 12 キーのキーを押しているあいだの案内 ([FlickGuideView] が描く。上の段のキーでは候補帯に重なる)。
      * 出しているあいだは候補のタップを受け付けない (案内に触れて候補を選ばないように)。
      */
-    private var guide: GodanGuide? = null
+    private var guide: FlickGuide? = null
 
-    fun showGuide(next: GodanGuide?) {
+    fun showGuide(next: FlickGuide?) {
         guide = next
     }
 

@@ -11,7 +11,6 @@ import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -35,10 +34,9 @@ import app.meltype.keyboard.layout.Layouts
 import app.meltype.keyboard.layout.FoldSplitLayout
 import app.meltype.keyboard.layout.FlickDir
 import app.meltype.keyboard.layout.Flick12
-import app.meltype.keyboard.layout.Godan
-import app.meltype.keyboard.layout.GodanGesture
-import app.meltype.keyboard.layout.GodanKey
-import app.meltype.keyboard.layout.GodanOutput
+import app.meltype.keyboard.layout.FlickGesture
+import app.meltype.keyboard.layout.FlickKey
+import app.meltype.keyboard.layout.FlickOutput
 import app.meltype.keyboard.layout.TurnDir
 import app.meltype.keyboard.layout.nearestKeyAt
 import kotlin.math.roundToInt
@@ -62,17 +60,16 @@ interface KeyListener {
     /** カーソルを [steps] 文字動かす（右が正）。 */
     fun onCursorMove(steps: Int)
 
-    /** 5 段・12 キーのキーを押しているあいだの案内。null で消す。 */
-    fun onGodanGuide(guide: GodanGuide?) = Unit
+    /** 12 キーのキーを押しているあいだの案内。null で消す。 */
+    fun onFlickGuide(guide: FlickGuide?) = Unit
 }
 
 /**
- * 5 段・12 キーのキーの案内。[keyLeft]〜[keyBottom] は押したキーの枠 (この View の座標)。
- * [slide] があれば、滑らせて入る文字だけを出す。なければ [center] と弾く向きの文字を十字に並べ、
- * 折れで入る文字 [turns] を四隅に置き、いま離すと起きる [gesture] の字を強調する。
+ * 12 キーのキーの案内。[keyLeft]〜[keyBottom] は押したキーの枠 (この View の座標)。
+ * [center] と弾く向きの文字を十字に並べ、折れで入る文字 [turns] を四隅に置き、いま離すと起きる [gesture] の字を強調する。
  * 割り当ての無い折れのときは、どれも強調しない (何も入らない)。
  */
-data class GodanGuide(
+data class FlickGuide(
     val keyLeft: Float,
     val keyTop: Float,
     val keyRight: Float,
@@ -80,8 +77,7 @@ data class GodanGuide(
     val center: String?,
     val flicks: Map<FlickDir, String>,
     val turns: Map<TurnDir, String>,
-    val gesture: GodanGesture,
-    val slide: String?,
+    val gesture: FlickGesture,
 )
 
 /**
@@ -98,7 +94,6 @@ class KeyboardView(context: Context) : View(context) {
             sourceLayout = value
             reflow(width)
             cancelTouch()
-            godanVoice = 0
             requestLayout()
             invalidate()
         }
@@ -232,7 +227,7 @@ class KeyboardView(context: Context) : View(context) {
         reflow(availableWidth)
         setMeasuredDimension(
             availableWidth,
-            (metrics.keysHeightDp(layout.rows) * density + 2f * outerEdgePx).toInt(),
+            (metrics.rowDp * layout.rows * density + 2f * outerEdgePx).toInt(),
         )
     }
 
@@ -276,14 +271,12 @@ class KeyboardView(context: Context) : View(context) {
             val isPressed = k === pressed
             val action = k.action
             val isPill = action == KeyAction.Enter
-            val godan = (action as? KeyAction.Godan)?.key
-            val voiceKey = godan?.voiceTap == true
-            val isChar = action is KeyAction.Text || action is KeyAction.Romaji || action == KeyAction.Space || (godan != null && !voiceKey)
+            val flick = (action as? KeyAction.Flick)?.key
+            val isChar = action is KeyAction.Text || action is KeyAction.Romaji || action == KeyAction.Space || flick != null
             fill.color = when {
                 isPill -> if (isPressed) palette.pillPressed else palette.pill
                 isChar -> if (isPressed) palette.keyPressed else palette.key
-                // 濁点を付ける状態のあいだは、押しているときと同じ色にする (シフトのように、次のキーに効くことを示す)。
-                else -> if (isPressed || (voiceKey && godanVoice > 0)) palette.functionKeyPressed else palette.functionKey
+                else -> if (isPressed) palette.functionKeyPressed else palette.functionKey
             }
             canvas.drawRoundRect(rect, keyRadiusPx, keyRadiusPx, fill)
 
@@ -299,7 +292,7 @@ class KeyboardView(context: Context) : View(context) {
                     canvas.drawText("あ", rect.right - 10f * density, rect.bottom - 7f * density, textPaint)
                     textPaint.textAlign = Paint.Align.CENTER
                 }
-                // 5 段・12 キーの空白は幅の狭いキーで、空白と分かる手がかりが無いので、アイコンも描く。
+                // 12 キーの空白は幅の狭いキーで、空白と分かる手がかりが無いので、アイコンも描く。
                 if (!layout.id.isGesture) continue
             }
             if (stroke != null && fillPath != null) {
@@ -307,8 +300,8 @@ class KeyboardView(context: Context) : View(context) {
                 iconFill.color = foreground
                 canvas.drawPath(stroke, iconStroke)
                 canvas.drawPath(fillPath, iconFill)
-            } else if (godan != null) {
-                drawGodanKey(canvas, godan, labels[i], rect, foreground)
+            } else if (flick != null) {
+                drawFlickKey(canvas, flick, labels[i], rect, foreground)
             } else if (action == KeyAction.Language && (layout.id == LayoutId.FLICK12 || layout.id == LayoutId.FLICK12_EN || layout.id == LayoutId.FLICK12_SYM)) {
                 drawModeKey(canvas, labels[i], rect, foreground)
             } else {
@@ -325,15 +318,13 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     /**
-     * 5 段・12 キーのキー。真ん中に名前、弾く向きに小さく入るもの、右上に長押しの英字を書く。
-     * 12 キーの子音のキーは、左上に左→上 (゛)、右上に右→上 (゜)、左下に左→下 (数字) で入る字を書き、弾く向きの字は書かない。
+     * 12 キーのキー。真ん中に名前、弾く向きに小さく入るものを書く。
+     * 子音のキーは、左上に左→上 (゛)、右上に右→上 (゜)、左下に左→下 (数字) で入る字を書き、弾く向きの字は書かない。
      * 弾く向きの母音はどの子音のキーでも同じで、A のキーに書いてある。全部書くと 1 つのキーに小さい字が 7 つになり読めない。
-     * 隅の 3 字は向きごとに離れた位置にあり、5 段の子音のキー (弾く向きの 4 字と長押しの英字) より少ない。
      * A のキーは弾く向きの母音を書き、数字は左下の隅に書く (左の I と重ならないよう、下の段の高さに書く)。
      */
-    private fun drawGodanKey(canvas: Canvas, key: GodanKey, label: String, r: RectF, color: Int) {
-        val main = if (key.voiceTap && godanVoice == 2) "゜" else label
-        // 文字と余白はキーの高さに合わせて縮める。横長の画面の 5 段はキーが低く、決まった大きさでは真ん中の字と上下の字が重なる。
+    private fun drawFlickKey(canvas: Canvas, key: FlickKey, main: String, r: RectF, color: Int) {
+        // 文字と余白はキーの高さに合わせて縮める。横長の画面はキーが低く、決まった大きさでは真ん中の字と上下の字が重なる。
         // 縦向きのキー (高さ約 51dp) では、上限の 23dp・10dp・6dp のまま。
         val h = r.height()
         val hintSize = minOf(density * 10f, h * 0.2f)
@@ -381,10 +372,6 @@ class KeyboardView(context: Context) : View(context) {
             }
             textPaint.textAlign = when (dir) { FlickDir.LEFT -> Paint.Align.LEFT; FlickDir.RIGHT -> Paint.Align.RIGHT; else -> Paint.Align.CENTER }
             canvas.drawText(hint, x, y, textPaint)
-        }
-        key.long?.let {
-            textPaint.textAlign = Paint.Align.RIGHT
-            canvas.drawText(it.label, r.right - inset, r.top + inset - fm.ascent, textPaint)
         }
         textPaint.textAlign = Paint.Align.CENTER
     }
@@ -436,13 +423,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun fire(action: KeyAction, direction: Direction, time: Long) {
-        if (!Godan.keepsVoice(action)) resetGodanVoice()
         listener?.onKey(action, direction, time)
-    }
-
-    /** 濁点を押した状態を取り消す。欄の移動・候補の選択・パネルの開閉でも IME から呼ぶ。 */
-    fun resetGodanVoice() {
-        if (godanVoice != 0) { godanVoice = 0; invalidate() }
     }
 
     private val tracker = TouchTracker()
@@ -497,18 +478,12 @@ class KeyboardView(context: Context) : View(context) {
         pressed = k
         if (k == null) return false
         downX = x; downY = y
-        lastX = x; lastY = y
-        downTime = time
         strokeCount = 0
         addPoint(x, y)
         KeyFeedback.play(this, hapticEnabled, KeyFeedback.Kind.TAP)
         val action = k.action
         when {
-            action is KeyAction.Godan -> {
-                godanLongFired = false
-                postDelayed(godanLongPress, ViewConfiguration.getLongPressTimeout().toLong())
-                showGodanGuide(k, action.key, x, y, time)
-            }
+            action is KeyAction.Flick -> showFlickGuide(k, action.key, x, y)
             action.repeats -> {
                 // ← → は、空白キーの長押しで動かすときと同じく、押すたびに動かし始めの位置を読み直す。
                 if (action is KeyAction.Arrow) listener?.onCursorModeStart()
@@ -542,13 +517,12 @@ class KeyboardView(context: Context) : View(context) {
             listener?.onSpaceLanguageMenuMove(x, y)
             return
         }
-        lastX = x; lastY = y
         when (val action = k.action) {
             KeyAction.Space -> {
                 val steps = cursorGesture.move(x, y)
-                if (steps != 0) { resetGodanVoice(); listener?.onCursorMove(steps) }
+                if (steps != 0) listener?.onCursorMove(steps)
             }
-            is KeyAction.Godan -> showGodanGuide(k, action.key, x, y, SystemClock.uptimeMillis())
+            is KeyAction.Flick -> showFlickGuide(k, action.key, x, y)
             else -> Unit
         }
     }
@@ -560,7 +534,7 @@ class KeyboardView(context: Context) : View(context) {
         if (k != null) {
             val action = k.action
             when {
-                action is KeyAction.Godan -> finishGodan(k, action.key, x, y, time)
+                action is KeyAction.Flick -> applyFlick(action.key.output(flickGesture(k, x, y)), time)
                 action.repeats -> repeater.stop()
                 // カーソルを動かしたあとは、空白を入れない。
                 action == KeyAction.Space && spaceMenuOpened -> {
@@ -584,38 +558,15 @@ class KeyboardView(context: Context) : View(context) {
         releaseTouch()
     }
 
-    // ---- 5 段 ----
+    // ---- 12 キー ----
 
-    /** 濁点のキーを押した回数 (0〜2)。次の子音のキーで使い、文字を送ったら 0 に戻す。 */
-    private var godanVoice = 0
-    private var downTime = 0L
-    private var lastX = 0f
-    private var lastY = 0f
-    private var godanLongFired = false
-    private var godanGuide: GodanGuide? = null
+    private var flickGuide: FlickGuide? = null
 
-    /** 長押しの時間が来たら、案内を長押しのものに替える (指を止めたまま離すと長押し)。 */
-    private val godanLongPress = Runnable {
-        val k = pressed ?: return@Runnable
-        val key = (k.action as? KeyAction.Godan)?.key ?: return@Runnable
-        if (!holds(k)) return@Runnable
-        // 指が動いて弾く・滑らせるに移っていたら、長押しにしない (振動も鳴らさない)。
-        if (godanGesture(k, key, lastX, lastY, SystemClock.uptimeMillis()) != GodanGesture.Hold) return@Runnable
-        godanLongFired = true
-        if (key.long != null) KeyFeedback.play(this, hapticEnabled, KeyFeedback.Kind.LONG_PRESS)
-        showGodanGuide(k, key, lastX, lastY, SystemClock.uptimeMillis())
-    }
-
-    private fun godanGesture(k: Key, key: GodanKey, x: Float, y: Float, time: Long): GodanGesture {
-        val w = cellW * k.width
-        val tapRadius = minOf(w, cellH * k.rowSpan) / 4f
-        val vowel = Godan.slideVowel(layout, key, (x - outerSidePx) / cellW, (y - outerEdgePx) / cellH)
-            ?.takeIf { keyAtPoint(x, y) !== k }
-        val turn = if (key.turns != null) Flick12.turn(strokeX, strokeY, strokeCount, tapRadius) else null
-        return GodanGesture.classify(
-            dx = x - downX, dy = y - downY, tapRadius = tapRadius,
-            heldMs = time - downTime, longMs = ViewConfiguration.getLongPressTimeout().toLong(), slideVowel = vowel, turn = turn,
-        )
+    private fun flickGesture(k: Key, x: Float, y: Float): FlickGesture {
+        val tapRadius = minOf(cellW * k.width, cellH * k.rowSpan) / 4f
+        val key = (k.action as? KeyAction.Flick)?.key
+        val turn = if (key?.turns != null) Flick12.turn(strokeX, strokeY, strokeCount, tapRadius) else null
+        return FlickGesture.classify(dx = x - downX, dy = y - downY, tapRadius = tapRadius, turn = turn)
     }
 
     // 押してから離すまでの、押している指の道筋 (折れの判定に使う)。
@@ -643,57 +594,29 @@ class KeyboardView(context: Context) : View(context) {
         if (event.actionMasked == MotionEvent.ACTION_MOVE) addPoint(event.getX(i), event.getY(i))
     }
 
-    private fun showGodanGuide(k: Key, key: GodanKey, x: Float, y: Float, time: Long) {
-        val gesture = godanGesture(k, key, x, y, time).let {
-            // 長押しは離したときに決まる。時間が来る前は、止めていてもタップとして見せる。
-            if (it == GodanGesture.Hold && !godanLongFired) GodanGesture.Tap else it
-        }
+    private fun showFlickGuide(k: Key, key: FlickKey, x: Float, y: Float) {
+        val gesture = flickGesture(k, x, y)
         keyRect(k, rect)
-        val guide = when (gesture) {
-            is GodanGesture.Slide -> GodanGuide(rect.left, rect.top, rect.right, rect.bottom, null, emptyMap(), emptyMap(), gesture,
-                (Godan.output(key, gesture, godanVoice) as? GodanOutput.Type)?.let(::guideLabel))
-            else -> {
-                val center = when (val out = Godan.output(key, if (gesture == GodanGesture.Hold) GodanGesture.Hold else GodanGesture.Tap, godanVoice)) {
-                    is GodanOutput.Type -> guideLabel(out)
-                    // 離したときの状態を見せる。゜ の状態で押すと取り消しになる。
-                    GodanOutput.Voice -> when (godanVoice) { 0 -> "゛"; 1 -> "゜"; else -> "解除" }
-                    null -> null
-                }
-                val flicks = FlickDir.entries.mapNotNull { d ->
-                    (Godan.output(key, GodanGesture.Flick(d), godanVoice) as? GodanOutput.Type)?.let { d to guideLabel(it) }
-                }.toMap()
-                val turns = key.turns.orEmpty().mapValues { (_, out) -> guideLabel(out) }
-                GodanGuide(rect.left, rect.top, rect.right, rect.bottom, center, flicks, turns, gesture, null)
-            }
-        }
-        if (guide != godanGuide) { godanGuide = guide; listener?.onGodanGuide(guide) }
+        val flicks = FlickDir.entries.mapNotNull { d -> key.flicks[d]?.let { d to guideLabel(it) } }.toMap()
+        val turns = key.turns.orEmpty().mapValues { (_, out) -> guideLabel(out) }
+        val guide = FlickGuide(rect.left, rect.top, rect.right, rect.bottom, key.tap?.let(::guideLabel), flicks, turns, gesture)
+        if (guide != flickGuide) { flickGuide = guide; listener?.onFlickGuide(guide) }
     }
 
     /** シフト中は、かなではなく実際に送る英字 (Ka・KA) を見せる。 */
-    private fun guideLabel(out: GodanOutput.Type): String = if (shift == ShiftState.Off) out.label else shift.applyToStroke(out.text)
+    private fun guideLabel(out: FlickOutput): String = if (shift == ShiftState.Off) out.label else shift.applyToStroke(out.text)
 
-    private fun finishGodan(k: Key, key: GodanKey, x: Float, y: Float, time: Long) {
-        applyGodan(Godan.output(key, godanGesture(k, key, x, y, time), godanVoice), time)
+    private fun applyFlick(out: FlickOutput?, time: Long) {
+        if (out != null) fire(KeyAction.Typed(out.text), Direction.TAP, time)
     }
 
-    private fun applyGodan(out: GodanOutput?, time: Long) {
-        when (out) {
-            GodanOutput.Voice -> { godanVoice = (godanVoice + 1) % 3; invalidate() }
-            is GodanOutput.Type -> {
-                resetGodanVoice()
-                fire(KeyAction.Typed(out.text), Direction.TAP, time)
-            }
-            null -> Unit
-        }
-    }
-
-    // ---- 読み上げ (5 段・12 キーだけ) ----
-    // TalkBack では、触れたキーの名前を読み上げ、ダブルタップでタップと同じ文字を送る。弾く・滑らせる操作は TalkBack が受け取るので使えない。
+    // ---- 読み上げ (12 キーだけ) ----
+    // TalkBack では、触れたキーの名前を読み上げ、ダブルタップでタップと同じ文字を送る。弾く・折れる操作は TalkBack が受け取るので使えない。
 
     private var a11yFocused = View.NO_ID
     private var a11yHovered = View.NO_ID
 
-    private val godanAccessibility = object : AccessibilityNodeProvider() {
+    private val flickAccessibility = object : AccessibilityNodeProvider() {
         // obtain は API 30 で非推奨になったが、代わりのコンストラクターは API 30 から。minSdk 26 の端末でも動くよう obtain を使う。
         @Suppress("DEPRECATION")
         override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
@@ -740,7 +663,7 @@ class KeyboardView(context: Context) : View(context) {
                 AccessibilityNodeInfo.ACTION_CLICK -> {
                     val time = SystemClock.uptimeMillis()
                     when (val a = k.action) {
-                        is KeyAction.Godan -> applyGodan(Godan.output(a.key, GodanGesture.Tap, godanVoice), time)
+                        is KeyAction.Flick -> applyFlick(a.key.output(FlickGesture.Tap), time)
                         is KeyAction.Arrow -> { listener?.onCursorModeStart(); fire(a, Direction.TAP, time) }
                         else -> fire(a, Direction.TAP, time)
                     }
@@ -764,7 +687,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider? =
-        if (layout.id.isGesture) godanAccessibility else super.getAccessibilityNodeProvider()
+        if (layout.id.isGesture) flickAccessibility else super.getAccessibilityNodeProvider()
 
     override fun dispatchHoverEvent(event: MotionEvent): Boolean {
         val am = context.getSystemService(AccessibilityManager::class.java)
@@ -787,8 +710,7 @@ class KeyboardView(context: Context) : View(context) {
         spaceMenuOpened = false
         repeater.stop()
         removeCallbacks(longPress)
-        removeCallbacks(godanLongPress)
-        if (godanGuide != null) { godanGuide = null; listener?.onGodanGuide(null) }
+        if (flickGuide != null) { flickGuide = null; listener?.onFlickGuide(null) }
         cursorGesture.cancel()
         if (pressed != null) { pressed = null; invalidate() }
     }

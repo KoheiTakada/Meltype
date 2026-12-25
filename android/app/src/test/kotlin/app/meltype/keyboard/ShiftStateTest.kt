@@ -27,7 +27,7 @@ class ShiftStateTest {
     @Test fun press_right_after_release_is_once() = assertEquals(ShiftState.Once(1300), press(1000, 1100, 1200, 1300))
     @Test fun once_clears_after_char_but_locked_stays() { assertEquals(ShiftState.Off, ShiftState.Once(1000).onCharTyped()); assertEquals(ShiftState.Locked, ShiftState.Locked.onCharTyped()) }
     @Test fun apply_uppercases() { assertEquals("A", ShiftState.Once(1000).apply("a")); assertEquals("a", ShiftState.Off.apply("a")); assertEquals(",", ShiftState.Locked.apply(",")) }
-    // 1 打で複数の文字を送るキー (5 段): 1 回だけのシフトは先頭だけ、固定なら全部 (KiKa ではなく KIKA)。
+    // 1 打で複数の文字を送るキー (12 キーの弾き): 1 回だけのシフトは先頭だけ、固定なら全部 (KiKa ではなく KIKA)。
     @Test fun stroke_capitalizes_first_when_once_and_all_when_locked() {
         assertEquals("ki", ShiftState.Off.applyToStroke("ki"))
         assertEquals("Ki", ShiftState.Once(1000).applyToStroke("ki"))

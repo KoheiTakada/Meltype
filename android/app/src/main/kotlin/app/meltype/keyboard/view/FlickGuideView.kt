@@ -10,11 +10,11 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 import app.meltype.keyboard.layout.FlickDir
-import app.meltype.keyboard.layout.GodanGesture
+import app.meltype.keyboard.layout.FlickGesture
 import app.meltype.keyboard.layout.TurnDir
 
 /**
- * 5 段・12 キーのキーを押しているあいだの案内。押したキーの上に、キーと同じ大きさの面を十字に並べる
+ * 12 キーのキーを押しているあいだの案内。押したキーの上に、キーと同じ大きさの面を十字に並べる
  * (iOS の日本語のフリック入力の案内と同じ形)。真ん中はタップで入る字、上下左右は弾いて入る字で、
  * いま離すと入る面を確定キーの色で塗る。折れで入る字は十字の斜めに、少し小さい面を離して置き、弾きと見分けられるようにする。
  *
@@ -22,7 +22,7 @@ import app.meltype.keyboard.layout.TurnDir
  * 面は平らにし、影を付けない (docs/dev/VISUAL_DESIGN.md)。下のキーと同じ色なので、輪郭の線で見分ける。
  */
 class FlickGuideView(context: Context) : View(context) {
-    private var guide: GodanGuide? = null
+    private var guide: FlickGuide? = null
     private var offsetX = 0f
     private var offsetY = 0f
     private var palette = Palette.of(context)
@@ -42,7 +42,7 @@ class FlickGuideView(context: Context) : View(context) {
     }
 
     /** [next] の座標はキーの View のもの。[dx]・[dy] は、キーの View の左上のこの View での位置。 */
-    fun show(next: GodanGuide?, dx: Float, dy: Float) {
+    fun show(next: FlickGuide?, dx: Float, dy: Float) {
         if (next == guide && dx == offsetX && dy == offsetY) return
         guide = next
         offsetX = dx
@@ -69,14 +69,6 @@ class FlickGuideView(context: Context) : View(context) {
             left + dx * w + inset, top + dy * h + inset, left + (dx + 1) * w - inset, top + (dy + 1) * h - inset,
         )
 
-        if (g.slide != null) {
-            rect(0, -1)
-            fill.color = palette.pill
-            canvas.drawRoundRect(cell, radius, radius, fill)
-            drawLabel(canvas, g.slide, palette.onPill)
-            return
-        }
-
         val arms = listOf(FlickDir.LEFT to (-1 to 0), FlickDir.RIGHT to (1 to 0), FlickDir.UP to (0 to -1), FlickDir.DOWN to (0 to 1))
             .filter { g.flicks[it.first] != null }
         // 十字の外形。面をつないだ形の角を丸める (つなぎ目に線が出ないよう、1 つの形にして塗る)。
@@ -94,24 +86,24 @@ class FlickGuideView(context: Context) : View(context) {
         stroke.pathEffect = null
 
         // いま離すと入る面を塗る。外形の丸い角からはみ出さないよう、外形で切り抜く。
-        val centerOn = g.gesture == GodanGesture.Tap || g.gesture == GodanGesture.Hold
+        val centerOn = g.gesture == FlickGesture.Tap
         canvas.save()
         canvas.clipPath(cross)
         if (centerOn && g.center != null) { rect(0, 0); fill.color = palette.pill; canvas.drawRect(cell, fill) }
-        for ((dir, d) in arms) if (g.gesture == GodanGesture.Flick(dir)) { rect(d.first, d.second); fill.color = palette.pill; canvas.drawRect(cell, fill) }
+        for ((dir, d) in arms) if (g.gesture == FlickGesture.Flick(dir)) { rect(d.first, d.second); fill.color = palette.pill; canvas.drawRect(cell, fill) }
         canvas.restore()
 
         g.center?.let { rect(0, 0); drawLabel(canvas, it, if (centerOn) palette.onPill else palette.text) }
         for ((dir, d) in arms) {
             rect(d.first, d.second)
-            drawLabel(canvas, g.flicks.getValue(dir), if (g.gesture == GodanGesture.Flick(dir)) palette.onPill else palette.text)
+            drawLabel(canvas, g.flicks.getValue(dir), if (g.gesture == FlickGesture.Flick(dir)) palette.onPill else palette.text)
         }
 
         // 折れの面。十字の腕と重ならないよう、斜めの位置に、内側へ縮めて離して置く。
         val inset = minOf(w, h) * 0.12f
         for ((dir, d) in listOf(TurnDir.LEFT_UP to (-1 to -1), TurnDir.RIGHT_UP to (1 to -1), TurnDir.LEFT_DOWN to (-1 to 1), TurnDir.RIGHT_DOWN to (1 to 1))) {
             val label = g.turns[dir] ?: continue
-            val on = g.gesture == GodanGesture.Turn(dir)
+            val on = g.gesture == FlickGesture.Turn(dir)
             rect(d.first, d.second, inset)
             fill.color = if (on) palette.pill else palette.key
             canvas.drawRoundRect(cell, radius, radius, fill)
@@ -122,7 +114,7 @@ class FlickGuideView(context: Context) : View(context) {
 
     private fun drawLabel(canvas: Canvas, label: String, color: Int, small: Boolean = false) {
         text.color = color
-        // 字の大きさはキーの字と同じ (23dp)。面が低い横向きでは面に合わせて縮める。2 字以上 (いぇ・解除) は小さくする。
+        // 字の大きさはキーの字と同じ (23dp)。面が低い横向きでは面に合わせて縮める。2 字以上 (いぇ・うぃ) は小さくする。
         val size = minOf(23f * density, cell.height() * 0.5f) * (if (label.length > 1) 0.7f else 1f) * (if (small) 0.8f else 1f)
         text.textSize = size
         text.getFontMetrics(fm)

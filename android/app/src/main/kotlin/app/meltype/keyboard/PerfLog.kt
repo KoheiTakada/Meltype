@@ -37,7 +37,7 @@ internal object PerfLog {
 internal fun perfKind(action: KeyAction): String = when (action) {
     is KeyAction.Romaji -> "romaji"
     is KeyAction.Text -> "text"
-    is KeyAction.Godan, is KeyAction.Typed -> "godan"
+    is KeyAction.Flick, is KeyAction.Typed -> "flick"
     KeyAction.Delete -> "delete"
     KeyAction.Space -> "space"
     KeyAction.Enter -> "enter"
