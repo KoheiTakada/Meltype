@@ -98,5 +98,6 @@ object Layouts {
         LayoutId.QWERTY -> qwerty
         LayoutId.SYMBOLS -> symbols
         LayoutId.SYMBOLS2 -> symbols2
+        LayoutId.GODAN -> Godan.layout(GodanMode.BOTH)
     }
 }

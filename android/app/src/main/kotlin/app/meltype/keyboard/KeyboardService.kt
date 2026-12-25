@@ -90,6 +90,8 @@ import app.meltype.keyboard.layout.LayoutId
 import app.meltype.keyboard.layout.LayoutNavigator
 import app.meltype.keyboard.layout.Layouts
 import app.meltype.keyboard.layout.withoutEmoji
+import app.meltype.keyboard.layout.Godan
+import app.meltype.keyboard.view.GodanGuide
 import app.meltype.keyboard.layout.ScreenCoordinator
 import app.meltype.keyboard.view.BottomInsets
 import app.meltype.keyboard.view.CandidateBarView
@@ -1402,6 +1404,18 @@ class KeyboardService : InputMethodService(), KeyListener {
                 }
                 if (nav.current == LayoutId.QWERTY) setShift(shift.onCharTyped())
             }
+            is KeyAction.Typed -> {
+                // シフトは先頭の 1 文字にかかる (Ka のように、語の頭だけ大文字にする)。大文字は Romaji のキーと同じく shift を付けて送る。
+                val shifted = shift != ShiftState.Off
+                for ((i, ch) in action.text.withIndex()) {
+                    val c = if (i == 0 && shifted) ch.uppercaseChar() else ch
+                    typeCharacter(c.code, shift = c.isUpperCase())
+                    if (core == null) return
+                }
+                setShift(shift.onCharTyped())
+            }
+            // 5 段のキーは、KeyboardView が指の動きから Typed にして送る。
+            is KeyAction.Godan -> Unit
             is KeyAction.Romaji -> {
                 val shifted = shift != ShiftState.Off
                 typeCharacter((if (shifted) action.char.uppercaseChar() else action.char).code, shift = shifted)
@@ -1932,6 +1946,10 @@ class KeyboardService : InputMethodService(), KeyListener {
      * 変換中は、空白キーの長押しで動かすと、選んでいる文節の区切りを伸び縮みさせる（Core に Shift + ← → を送る）。
      * 変換していなければ、動かし始めたところで変換を始め、先頭の文節を選ぶ。文節を先頭から決めて、候補のタップでその文節までを確定していく。
      */
+    override fun onGodanGuide(guide: GodanGuide?) {
+        candidateBar?.showGuide(guide)
+    }
+
     override fun onCursorModeStart(): Boolean {
         cursorPosition = null
         return true
@@ -1977,8 +1995,11 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun renderKeys() {
         val view = keyboardView ?: return
         view.hapticEnabled = Settings(this).hapticEnabled
-        val baseLayout = Layouts.of(nav.current)
-        val layout = if (Settings(this).emojiEnabled) baseLayout else
+        val settings = Settings(this)
+        nav.godan = settings.godanLayout
+        val baseLayout = if (nav.current == LayoutId.GODAN) Godan.layout(settings.godanMode) else Layouts.of(nav.current)
+        // 5 段には絵文字のキーが無い。
+        val layout = if (settings.emojiEnabled || nav.current == LayoutId.GODAN) baseLayout else
             noEmojiLayouts.getOrPut(nav.current) { baseLayout.withoutEmoji() }
         if (view.layout !== layout) view.layout = layout
         if (view.shift != shift) view.shift = shift

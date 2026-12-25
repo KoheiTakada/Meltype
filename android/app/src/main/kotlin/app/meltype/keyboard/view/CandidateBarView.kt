@@ -4,7 +4,11 @@ package app.meltype.keyboard.view
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.MotionEvent
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.Gravity
@@ -13,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.meltype.keyboard.clipboard.ClipboardPill
 import app.meltype.keyboard.core.DisplayCandidate
+import app.meltype.keyboard.layout.FlickDir
 import kotlin.math.roundToInt
 
 /** 履歴ボタンの手前で変換候補を横にスクロールする。候補が空でも高さを保つ。 */
@@ -32,6 +37,75 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     private var barContentWidthPx = 0
     // 候補どうしの間隔 (px)。キー面の隙間と同じ幅にする。
     private var candidateGapPx = 0
+
+    /**
+     * 5 段のキーを押しているあいだの案内。キーボードの上の候補帯に、押したキーの真上に出す。
+     * 指で隠れず、ほかのキーの文字も隠さない。出しているあいだは候補のタップを受け付けない (案内に触れて候補を選ばないように)。
+     * 指を離すと、すぐに消えて候補が見える。
+     */
+    private var guide: GodanGuide? = null
+    private val guideFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val guideStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val guideText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val guideRect = RectF()
+
+    fun showGuide(next: GodanGuide?) {
+        if (next == guide) return
+        guide = next
+        invalidate()
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = guide != null || super.onInterceptTouchEvent(ev)
+
+    override fun onTouchEvent(ev: MotionEvent): Boolean = guide != null || super.onTouchEvent(ev)
+
+    override fun draw(canvas: Canvas) {
+        super.draw(canvas)
+        val g = guide ?: return
+        canvas.save()
+        canvas.translate(scrollX.toFloat(), 0f)
+        drawGuide(canvas, g)
+        canvas.restore()
+    }
+
+    private fun drawGuide(canvas: Canvas, g: GodanGuide) {
+        val h = height.toFloat()
+        guideStroke.strokeWidth = density
+        guideStroke.color = palette.popupOutline
+        val radius = 6f * density
+        if (g.slide != null) {
+            val w = 64f * density
+            val left = (g.anchorX - w / 2).coerceIn(0f, (width - w).coerceAtLeast(0f))
+            guideRect.set(left, 4f * density, left + w, h - 4f * density)
+            cell(canvas, g.slide, on = true, big = true, radius)
+            return
+        }
+        // 十字は 3 行。候補帯の高さに収める。
+        val ch = (h - 2f * density) / 3f
+        val cw = 48f * density
+        val left0 = (g.anchorX - cw / 2).coerceIn(cw, (width - 2 * cw).coerceAtLeast(cw))
+        val top0 = density + ch
+        fun at(dx: Int, dy: Int, text: String?, on: Boolean) {
+            if (text == null) return
+            guideRect.set(left0 + dx * cw, top0 + dy * ch, left0 + (dx + 1) * cw, top0 + (dy + 1) * ch)
+            cell(canvas, text, on, big = false, radius = 0f)
+        }
+        at(0, 0, g.center, g.selected == null)
+        at(-1, 0, g.flicks[FlickDir.LEFT], g.selected == FlickDir.LEFT)
+        at(1, 0, g.flicks[FlickDir.RIGHT], g.selected == FlickDir.RIGHT)
+        at(0, -1, g.flicks[FlickDir.UP], g.selected == FlickDir.UP)
+        at(0, 1, g.flicks[FlickDir.DOWN], g.selected == FlickDir.DOWN)
+    }
+
+    private fun cell(canvas: Canvas, text: String, on: Boolean, big: Boolean, radius: Float) {
+        guideFill.color = if (on) palette.pill else palette.popup
+        canvas.drawRoundRect(guideRect, radius, radius, guideFill)
+        if (!on) canvas.drawRoundRect(guideRect, radius, radius, guideStroke)
+        guideText.color = if (on) palette.onPill else palette.text
+        guideText.textSize = density * (if (big) 23f else 13f)
+        val fm = guideText.fontMetrics
+        canvas.drawText(text, guideRect.centerX(), guideRect.centerY() - (fm.ascent + fm.descent) / 2, guideText)
+    }
 
     init {
         isFillViewport = true

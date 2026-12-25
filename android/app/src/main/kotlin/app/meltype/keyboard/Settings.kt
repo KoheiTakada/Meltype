@@ -5,6 +5,7 @@ package app.meltype.keyboard
 import android.content.Context
 import android.content.SharedPreferences
 import app.meltype.keyboard.core.CoreConfig
+import app.meltype.keyboard.layout.GodanMode
 import app.meltype.keyboard.core.coreDataDirectory
 
 /**
@@ -25,6 +26,16 @@ class Settings(private val context: Context) {
     var emojiEnabled: Boolean
         get() = prefs.getBoolean(KEY_EMOJI_ENABLED, false)
         set(value) { prefs.edit().putBoolean(KEY_EMOJI_ENABLED, value).apply() }
+
+    /** 日本語の文字の配列を 5 段にするか。最初は QWERTY（ローマ字）。英語の配列はどちらでも QWERTY。 */
+    var godanLayout: Boolean
+        get() = prefs.getString(KEY_JAPANESE_LAYOUT, LAYOUT_QWERTY) == LAYOUT_GODAN
+        set(value) { prefs.edit().putString(KEY_JAPANESE_LAYOUT, if (value) LAYOUT_GODAN else LAYOUT_QWERTY).apply() }
+
+    /** 5 段で使う操作（弾く・滑らせる）。最初は両方。保存した値が読めなければ両方にする。 */
+    var godanMode: GodanMode
+        get() = GodanMode.entries.firstOrNull { it.name == prefs.getString(KEY_GODAN_MODE, null) } ?: GodanMode.BOTH
+        set(value) { prefs.edit().putString(KEY_GODAN_MODE, value.name).apply() }
 
     var hapticEnabled: Boolean
         get() = prefs.getBoolean(KEY_HAPTIC_ENABLED, true)
@@ -185,6 +196,10 @@ class Settings(private val context: Context) {
     companion object {
         const val KEY_EMOJI_ENABLED = "emoji_enabled"
         const val KEY_HAPTIC_ENABLED = "haptic_enabled"
+        const val KEY_JAPANESE_LAYOUT = "japanese_layout"
+        const val KEY_GODAN_MODE = "godan_mode"
+        private const val LAYOUT_QWERTY = "qwerty"
+        private const val LAYOUT_GODAN = "godan"
 
         /** config.json に LiveConversion が無いときの値（Core の Settings.LiveConversion の既定）。 */
         private const val LIVE_CONVERSION_DEFAULT = true

@@ -32,6 +32,7 @@ import android.widget.Switch
 import android.widget.TextView
 import app.meltype.keyboard.clipboard.ClipboardAccess
 import app.meltype.keyboard.core.CoreConfig
+import app.meltype.keyboard.layout.GodanMode
 import app.meltype.keyboard.dictionary.TypedReading
 import app.meltype.keyboard.dictionary.CoreUserDictionary
 import app.meltype.keyboard.dictionary.UserWord
@@ -454,12 +455,30 @@ class MainActivity : Activity() {
     private fun languages(content: LinearLayout) {
         title(content, "言語")
         card(content, "入力レイアウト") {
-            // Japanese and English are QWERTY-only in #1149. Flick design is tracked in #1885.
-            entry("日本語", "QWERTY（ローマ字）")
+            entry("日本語", if (settings.godanLayout) "5段" else "QWERTY（ローマ字）") {
+                choose("日本語", if (settings.godanLayout) 1 else 0,
+                    listOf("QWERTY（ローマ字）" to { settings.godanLayout = false },
+                        "5段" to { settings.godanLayout = true }))
+            }
+            if (settings.godanLayout) {
+                divider()
+                entry("5段の操作", godanModeLabel(settings.godanMode)) {
+                    val modes = GodanMode.entries
+                    choose("5段の操作", modes.indexOf(settings.godanMode),
+                        modes.map { mode -> godanModeLabel(mode) to { settings.godanMode = mode } })
+                }
+            }
             divider()
             entry("English", "QWERTY")
         }
-        hint(content, "日本語QWERTYでは、入力内容から日本語と英語を自動判別する。")
+        hint(content, "日本語の入力では、入力内容から日本語と英語を自動判別する。" +
+            "5段では、子音のキーを弾くか、母音のキーまで滑らせて、かなを打つ。")
+    }
+
+    private fun godanModeLabel(mode: GodanMode): String = when (mode) {
+        GodanMode.BOTH -> "弾く・滑らせる"
+        GodanMode.FLICK -> "弾くだけ"
+        GodanMode.SLIDE -> "滑らせるだけ"
     }
 
     private fun general(content: LinearLayout) {

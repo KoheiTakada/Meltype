@@ -14,7 +14,8 @@ class PerfKindTest {
     }
     @Test fun supportedKeysLogOnlyTheirKindNotUserContent() {
         val kinds = LayoutId.entries.flatMap { Layouts.of(it).keys }.map { perfKind(it.action) }.toSet()
-        assertEquals(setOf("romaji","text","delete","space","enter","shift","switch","back"), kinds)
+        // 5 段の配列には あa のキー (language) と、指の動きで文字が決まるキー (godan) がある。
+        assertEquals(setOf("romaji","text","delete","space","enter","shift","switch","back","language","godan"), kinds)
         assertTrue(kinds.all { name -> name.all { it in 'a'..'z' } })
     }
 }
