@@ -473,9 +473,7 @@ class MainActivity : Activity() {
                 entry("English", "QWERTY")
             }
         }
-        hint(content, "日本語の入力では、入力内容から日本語と英語を自動判別する。" +
-            "12キーでは、子音のキーを弾いて、い段〜お段を打つ。左→上・右→上と折れるように動かすと゛・゜の子音、左→下で数字が入る。" +
-            "日本語が12キーのとき、Englishを QWERTY にすると、英語モードのキーで QWERTY に替わり、QWERTY の下の段の a のキーで日本語の12キーに戻る。")
+        hint(content, "日本語の入力では、入力内容から日本語と英語を自動判別する。")
     }
 
     private fun general(content: LinearLayout) {
