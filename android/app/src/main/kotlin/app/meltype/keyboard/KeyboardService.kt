@@ -647,6 +647,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun onCandidatePicked(index: Int) {
         val instance = core
         val choice = coreInput.choices.getOrNull(index)
+        keyboardView?.resetGodanVoice()
         if (instance != null && choice != null) {
             coreSend(instance, ImeJson.candidateClicked(choice.nativeIndex, fieldFacts(), commitThroughClause = true))
         }
@@ -1165,6 +1166,8 @@ class KeyboardService : InputMethodService(), KeyListener {
             bindField(info, FieldBinding.INPUT_VIEW)
         }
         if (nativeCoreUnavailable) return
+        // 欄が替わらずに入力が始め直されたとき (restarting) も、前の濁点は持ち越さない。
+        keyboardView?.resetGodanVoice()
         // Also refresh this on every editor focus, not only layout changes.
         keyboardView?.hapticEnabled = Settings(this).hapticEnabled
         val currentUiMode = resources.configuration.uiMode
@@ -1198,6 +1201,8 @@ class KeyboardService : InputMethodService(), KeyListener {
 
     private fun finishField() {
         keyboardView?.cancelTouch()
+        // 濁点を押した状態は、次の欄・次に開いたキーボードへ持ち越さない。
+        keyboardView?.resetGodanVoice()
         languagePopup.dismiss()
         floatingMenuPopup.dismiss()
         stopCursorUpdates()
@@ -1405,10 +1410,8 @@ class KeyboardService : InputMethodService(), KeyListener {
                 if (nav.current == LayoutId.QWERTY) setShift(shift.onCharTyped())
             }
             is KeyAction.Typed -> {
-                // シフトは先頭の 1 文字にかかる (Ka のように、語の頭だけ大文字にする)。大文字は Romaji のキーと同じく shift を付けて送る。
-                val shifted = shift != ShiftState.Off
-                for ((i, ch) in action.text.withIndex()) {
-                    val c = if (i == 0 && shifted) ch.uppercaseChar() else ch
+                // 大文字は Romaji のキーと同じく shift を付けて送る。
+                for (c in shift.applyToStroke(action.text)) {
                     typeCharacter(c.code, shift = c.isUpperCase())
                     if (core == null) return
                 }
@@ -1458,6 +1461,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         if (!Settings(this).emojiEnabled) return false
         val panel = emojiPanel ?: return false
         keyboardView?.cancelTouch()   // 絵文字キーから別のキーへ指を移していても、隠れるキーボードには入力させない
+        keyboardView?.resetGodanVoice()
         closeClipboardPanel()
         // パスワードの欄では、覚えてある絵文字を見せない（spec 04・09）。
         panel.open(nav.current, enterKind(imeOptions), policy.showsRecentEmoji, timeMs)
@@ -1469,6 +1473,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         val panel = emojiPanel ?: return
         if (panel.visibility != View.VISIBLE) return
         panel.cancelTouch()
+        keyboardView?.resetGodanVoice()
         swapEmojiPanel(panel, open = false)
     }
 
@@ -1739,6 +1744,7 @@ class KeyboardService : InputMethodService(), KeyListener {
 
     /** 履歴は、入力欄の上に重ねず、候補バーとキーの代わりに出す。 */
     private fun openClipboardPanel() {
+        keyboardView?.resetGodanVoice()
         if (clipboardViewField() == null) return
         val panel = clipboardPanel ?: return
         commitComposing()
@@ -1788,6 +1794,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     private fun closeClipboardPanel() {
+        keyboardView?.resetGodanVoice()
         clipboardPanel?.takeIf { it.visibility == View.VISIBLE }?.apply {
             visibility = View.GONE
             close()

@@ -24,7 +24,15 @@ object KeyboardHeights {
         val keyRadiusDp: Int,
         /** キー面の隙間。dp の端数を残し、px に変換するときに 1 回だけ丸める。 */
         val gapDp: Float,
-    )
+        /** 横長の画面 (入力欄の高さが限られる)。 */
+        val wide: Boolean = false,
+    ) {
+        /**
+         * [rows] 行のキーを並べる高さ (dp)。横長の画面では、4 行より多い配列 (5 段) も 4 行の高さに収める。
+         * 横向きの外側の画面では、5 行分の高さを取ると入力欄がほとんど隠れるため。
+         */
+        fun keysHeightDp(rows: Int): Float = rowDp * (if (wide) minOf(rows, 4) else rows).toFloat()
+    }
 
     // 縦の寸法は指の大きさで決まるので、画面の高さに比例させず一定の dp にする。
     // 基準は Pixel 10 Pro Fold の外画面 (443 × 970dp) の行 59dp・候補帯 56dp、短辺 600dp 以上の候補帯 52dp。
@@ -46,7 +54,7 @@ object KeyboardHeights {
         if (wide) {
             val row = (h * 0.11f).roundToInt().coerceIn(48, 58)
             val bar = (h * 0.07f).roundToInt().coerceIn(48, 56)
-            return Metrics(row, bar, side, edgeDp = 4, keyRadiusDp = 8, gapDp = 8f)
+            return Metrics(row, bar, side, edgeDp = 4, keyRadiusDp = 8, gapDp = 8f, wide = true)
         }
         val tablet = minOf(w, h) >= 600f
         // キー面の間の隙間。タップの判定には隙間も含めたセル全体を使う。縦の隙間も同じ値にする。

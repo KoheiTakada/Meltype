@@ -32,6 +32,15 @@ class KeyboardHeightsTest {
         assertTrue(short.rowDp < KeyboardHeights.forViewport(800f, 500f).rowDp)
     }
 
+    // 横向きの外側の画面 (970 × 443dp) では、5 行の配列 (5 段) も 4 行 (QWERTY) の高さに収める。縦向き・正方形に近い画面では 5 行分を取る。
+    @Test fun fiveRowLayoutFitsFourRowHeightOnlyOnWideScreens() {
+        val landscape = KeyboardHeights.forViewport(970f, 443f)
+        assertEquals(landscape.keysHeightDp(4), landscape.keysHeightDp(5))
+        assertEquals(cover.rowDp * 5f, cover.keysHeightDp(5))
+        val rotatedInner = KeyboardHeights.forViewport(923f, 891f)
+        assertEquals(rotatedInner.rowDp * 5f, rotatedInner.keysHeightDp(5))
+    }
+
     @Test fun keyCornersUseMaterialSmallInLandscapeAndMediumOnSquareOrTallWindows() {
         assertEquals(8, KeyboardHeights.forViewport(927f, 424f).keyRadiusDp)
         assertEquals(12, cover.keyRadiusDp)

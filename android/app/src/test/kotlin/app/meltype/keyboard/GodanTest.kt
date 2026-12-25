@@ -126,6 +126,26 @@ class GodanTest {
         assertEquals('u', Godan.slideVowel(layout, key(GodanMode.BOTH, "T").second, 1.5f, 2.5f))
     }
 
+    /** 右の端を除くのは、隣の列から左へ弾く割り当てと競合するときだけ。 */
+    @Test fun theRightEdgeOfAVowelKeyIsASlideWhenNoLeftFlickCompetes() {
+        // 滑らせるだけ: K の左に弾く割り当てが無いので、A の右の端でも滑らせたもの。
+        val slideOnly = Godan.layout(GodanMode.SLIDE)
+        assertEquals('a', Godan.slideVowel(slideOnly, key(GodanMode.SLIDE, "K").second, 2.29f, 0.5f))
+        assertEquals('a', Godan.slideVowel(slideOnly, key(GodanMode.SLIDE, "K").second, 1.976f, 0.5f))
+        // H の列 (3.6〜) から 1 列越えて A の右の端へ: H の左弾きは K の列までなので競合しない。
+        val both = Godan.layout(GodanMode.BOTH)
+        assertEquals('a', Godan.slideVowel(both, key(GodanMode.BOTH, "H").second, 2.29f, 0.5f))
+        assertEquals('e', Godan.slideVowel(both, key(GodanMode.BOTH, "R").second, 2.29f, 3.5f))
+    }
+
+    /** 濁点は削除・空白・確定などで取り消し、シフトの前後では残す (゛ → シフト → K で Ga)。 */
+    @Test fun voiceIsKeptOnlyAcrossShift() {
+        assertTrue(Godan.keepsVoice(KeyAction.Shift))
+        for (a in listOf(KeyAction.Delete, KeyAction.Space, KeyAction.Enter, KeyAction.Language, KeyAction.Switch(LayoutId.SYMBOLS), KeyAction.Typed("ka"))) {
+            assertFalse(Godan.keepsVoice(a), a.toString())
+        }
+    }
+
     @Test fun slidingIsOffInFlickOnlyModeAndFromVowelKeys() {
         val flickOnly = Godan.layout(GodanMode.FLICK)
         assertEquals(null, Godan.slideVowel(flickOnly, key(GodanMode.FLICK, "K").second, 1.2f, 0.5f))

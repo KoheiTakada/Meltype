@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Meltype Contributors
 package app.meltype.keyboard.layout
 
+import kotlin.math.abs
+
 /**
  * 5 段の配列 (Google の Godan キーボードと同じ並び) の、キーの割り当て。
  * 送るのは英字と記号だけで、日本語・英語の判定とかなへの変換は Core が行う。
@@ -169,10 +171,17 @@ object Godan {
     }
 
     /**
+     * 濁点を押した状態のまま [action] のキーを押したとき、濁点を残すか。
+     * 濁点は次に打つ子音のためのもの。削除・空白・確定などで取り消す。シフトは「゛ → シフト → K」で Ga を打てるように残す。
+     */
+    fun keepsVoice(action: KeyAction): Boolean = action == KeyAction.Shift
+
+    /**
      * 滑らせて母音を付けるときの、母音のキーの右の余白 (キーの幅に対する割合)。
      * K S T N の左隣は母音のキーなので、い段のつもりで左へ強く弾くと、指が母音のキーの右の端にかかる。
      * 母音のキーの右から 1/4 の帯で離したときは、滑らせたとみなさない (弾いた向きで決める)。
      * 1/4 は、押したキーの中心から左へおよそ 75dp (外側の画面) 動かさないと届かない距離。
+     * 左へ弾く割り当てが無いとき (滑らせるだけ) と、母音の列が隣でないとき (H〜W の列) は競合しないので、母音のキー全体で受ける。
      */
     const val SLIDE_EDGE_MARGIN = 0.25f
 
@@ -184,7 +193,9 @@ object Godan {
         if (!pressed.slides || pressed.consonant == null) return null
         val target = layout.nearestKeyAt(x, y) ?: return null
         val vowel = (target.action as? KeyAction.Godan)?.key?.vowel ?: return null
-        if (x > target.col + target.width * (1f - SLIDE_EDGE_MARGIN)) return null
+        val pressedCol = layout.keys.first { (it.action as? KeyAction.Godan)?.key === pressed }.col
+        val competesWithLeftFlick = FlickDir.LEFT in pressed.flicks && abs(target.col + target.width - pressedCol) < 0.01f
+        if (competesWithLeftFlick && x > target.col + target.width * (1f - SLIDE_EDGE_MARGIN)) return null
         return vowel
     }
 }
