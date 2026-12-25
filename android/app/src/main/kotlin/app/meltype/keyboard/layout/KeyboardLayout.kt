@@ -4,15 +4,16 @@ package app.meltype.keyboard.layout
 
 /**
  * 入力配列。日本語は ROMAJI QWERTY か GODAN (5 段) か FLICK12 (12 キー・ローマ字)、英語は QWERTY。
+ * FLICK12_EN は、12 キーを選んだときの英語の配列 (12 キーのまま、句読点のキーなどを英語用にしたもの)。
  */
 enum class LayoutId {
-    ROMAJI, QWERTY, SYMBOLS, SYMBOLS2, GODAN, FLICK12;
+    ROMAJI, QWERTY, SYMBOLS, SYMBOLS2, GODAN, FLICK12, FLICK12_EN;
 
     val isJapanese: Boolean get() = this == ROMAJI || this == GODAN || this == FLICK12
+    val isEnglish: Boolean get() = this == QWERTY || this == FLICK12_EN
 
     /** 指の動きで文字が決まるキー ([KeyAction.Godan]) の配列か。 */
-    val isGesture: Boolean get() = this == GODAN || this == FLICK12
-    val isEnglish: Boolean get() = this == QWERTY
+    val isGesture: Boolean get() = this == GODAN || this == FLICK12 || this == FLICK12_EN
 
     /** 文字の配列か (数字・記号ではない)。空白キーの長押しで言語のメニューを出す。 */
     val isLetters: Boolean get() = isJapanese || isEnglish
@@ -38,6 +39,11 @@ sealed interface KeyAction {
     data object Back : KeyAction
     /** 絵文字の画面へ。 */
     data object Emoji : KeyAction
+    /**
+     * カーソルを [steps] 文字動かす (12 キーの ← →)。空白キーの長押しで動かすのと同じ処理で、
+     * 未確定の文字があれば文節を選び始める・区切りを伸び縮みさせる。押し続けると繰り返す。
+     */
+    data class Arrow(val steps: Int) : KeyAction { override val repeats get() = true }
     /** 5 段・12 キーの文字のキー。押してから離すまでの指の動きで、送る文字が決まる。 */
     data class Godan(val key: GodanKey) : KeyAction
     /** 5 段・12 キーのキーで決まった英字・記号。1 文字ずつ送る。シフトは先頭の 1 文字にかかる。 */

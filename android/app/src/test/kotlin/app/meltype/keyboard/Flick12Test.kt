@@ -11,12 +11,13 @@ import kotlin.math.sin
 import kotlin.test.*
 
 class Flick12Test {
-    private val layout = Flick12.layout
+    private val layout = Flick12.layout(english = false, emoji = true)
+    private val english = Flick12.layout(english = true, emoji = true)
 
-    private fun key(name: String): GodanKey = (layout.keys.single { it.name == name }.action as KeyAction.Godan).key
+    private fun key(name: String, l: KeyboardLayout = layout): GodanKey = (l.keys.single { it.name == name }.action as KeyAction.Godan).key
 
-    private fun out(name: String, gesture: GodanGesture): String =
-        (Godan.output(key(name), gesture, voice = 0) as? GodanOutput.Type)?.text ?: ""
+    private fun out(name: String, gesture: GodanGesture, l: KeyboardLayout = layout): String =
+        (Godan.output(key(name, l), gesture, voice = 0) as? GodanOutput.Type)?.text ?: ""
 
     private val gestures = listOf(GodanGesture.Tap) + FlickDir.entries.map { GodanGesture.Flick(it) } +
         TurnDir.entries.map { GodanGesture.Turn(it) } + GodanGesture.Hold
@@ -34,37 +35,76 @@ class Flick12Test {
             "Y" to listOf("y", "yi", "yu", "ye", "yo", "j", "x", "8", "", "y"),
             "R" to listOf("r", "ri", "ru", "re", "ro", "l", "", "9", "", "r"),
             "W" to listOf("w", "wi", "wu", "we", "wo", "v", "f", "0", "", "w"),
-            "ん" to listOf("nn", "", "", "-", "", "", "", "", "", "nn"),
-            "句読点" to listOf(".", ",", "?", "!", "・", "", "", "", "", "."),
+            "句読点" to listOf(".", ",", "?", "!", "-", "", "", "", "", "."),
         )
         assertEquals(expected, expected.keys.associateWith { name -> gestures.map { out(name, it) } })
+        // 英語モードでも、送る英字と数字は同じ。句読点のキーの下だけ ' にする。
+        val inEnglish = expected + ("句読点" to listOf(".", ",", "?", "!", "'", "", "", "", "", "."))
+        assertEquals(inEnglish, inEnglish.keys.associateWith { name -> gestures.map { out(name, it, english) } })
     }
 
-    /** 並びは A K S / T N H / M Y R / ん W 。 で、左右の列は 5 段と同じ役割を 4 段に収める。 */
+    private fun names(l: KeyboardLayout, row: Int) = l.keys.filter { row in it.row until it.row + it.rowSpan }.sortedBy { it.col }.map { it.name }
+
+    /** オーナーの指定の並び。左の列は 英語 / ← / 絵文字 / 記号、右の列は 削除 / → / 空白 / 確定。 */
     @Test fun layoutIsThreeByFourWithFunctionColumnsInFourRows() {
+        assertEquals(listOf("英語モードに切り替え", "A", "K", "S", "削除"), names(layout, 0))
+        assertEquals(listOf("カーソルを左へ", "T", "N", "H", "カーソルを右へ"), names(layout, 1))
+        assertEquals(listOf("絵文字", "M", "Y", "R", "空白"), names(layout, 2))
+        assertEquals(listOf("記号", "シフト", "W", "句読点", "確定"), names(layout, 3))
+        assertEquals("日本語モードに切り替え", names(english, 0).first())
+        assertEquals(listOf(KeyAction.Arrow(-1), KeyAction.Arrow(1)), layout.keys.map { it.action }.filterIsInstance<KeyAction.Arrow>())
         assertEquals(LayoutId.FLICK12, layout.id)
-        assertEquals(4, layout.rows)
-        assertEquals(Layouts.qwerty.rows, layout.rows)
-        assertEquals(5.9f, layout.columns, 0.001f)
-        fun names(row: Int) = layout.keys.filter { row in it.row until it.row + it.rowSpan }.sortedBy { it.col }.map { it.name }
-        assertEquals(listOf("記号", "A", "K", "S", "削除"), names(0))
-        assertEquals(listOf("かな・英字切り替え", "T", "N", "H", "空白"), names(1))
-        assertEquals(listOf("シフト", "M", "Y", "R", "空白"), names(2))
-        assertEquals(listOf("シフト", "ん", "W", "句読点", "確定"), names(3))
-        for (a in layout.keys) for (b in layout.keys) if (a !== b) {
-            val overlap = a.col < b.col + b.width - 0.001f && b.col < a.col + a.width - 0.001f &&
-                a.row < b.row + b.rowSpan && b.row < a.row + a.rowSpan
-            assertFalse(overlap, "${a.name} / ${b.name}")
-        }
-        for (row in 0 until 4) assertEquals(5.9f, layout.keys.filter { row in it.row until it.row + it.rowSpan }.sumOf { it.width.toDouble() }.toFloat(), 0.001f)
-        assertEquals(layout.keys.size, layout.keys.map { it.name }.toSet().size)
-        assertEquals(listOf(KeyAction.Delete), layout.keys.map { it.action }.filter { it.repeats })
+        assertEquals(LayoutId.FLICK12_EN, english.id)
         assertSame(layout, Layouts.of(LayoutId.FLICK12))
-        assertSame(layout, layout.withoutEmoji())
+        assertSame(english, Layouts.of(LayoutId.FLICK12_EN))
         assertTrue(LayoutId.FLICK12.isJapanese && LayoutId.FLICK12.isLetters && LayoutId.FLICK12.isGesture)
+        assertTrue(LayoutId.FLICK12_EN.isEnglish && LayoutId.FLICK12_EN.isLetters && LayoutId.FLICK12_EN.isGesture)
     }
 
-    /** 長押しの英字と、母音のキーへ滑らせる操作は使わない。折れは A と子音のキーだけ (左下のキーと 。 には無い)。 */
+    /** 高さは QWERTY と同じ 4 段で、どこを押してもキーがある。絵文字を切ったときは ← が 2 段分になる。 */
+    @Test fun everyVariantFillsFourRowsWithoutOverlap() {
+        val noEmoji = Flick12.layout(english = false, emoji = false)
+        assertEquals(listOf("カーソルを左へ", "T", "N", "H", "カーソルを右へ"), names(noEmoji, 1))
+        assertEquals(listOf("カーソルを左へ", "M", "Y", "R", "空白"), names(noEmoji, 2))
+        for (l in listOf(layout, english, noEmoji, Flick12.layout(english = true, emoji = false))) {
+            assertEquals(Layouts.qwerty.rows, l.rows)
+            assertEquals(5.9f, l.columns, 0.001f)
+            for (a in l.keys) for (b in l.keys) if (a !== b) {
+                val overlap = a.col < b.col + b.width - 0.001f && b.col < a.col + a.width - 0.001f &&
+                    a.row < b.row + b.rowSpan && b.row < a.row + a.rowSpan
+                assertFalse(overlap, "${a.name} / ${b.name}")
+            }
+            for (row in 0 until 4) assertEquals(5.9f, l.keys.filter { row in it.row until it.row + it.rowSpan }.sumOf { it.width.toDouble() }.toFloat(), 0.001f)
+            assertEquals(l.keys.size, l.keys.map { it.name }.toSet().size)
+            assertEquals(setOf(KeyAction.Delete, KeyAction.Arrow(-1), KeyAction.Arrow(1)), l.keys.map { it.action }.filter { it.repeats }.toSet())
+        }
+    }
+
+    /** 12 キーでは、Core が英数のときも 12 キーのまま。パスワード・メールの欄だけ QWERTY。 */
+    @Test fun englishModeKeepsTwelveKeysExceptLatinFields() {
+        val nav = LayoutNavigator()
+        nav.japaneseLetters = LayoutId.FLICK12
+        assertEquals(LayoutId.FLICK12, nav.current)
+        nav.japanese = false
+        assertEquals(LayoutId.FLICK12_EN, nav.current)
+        nav.switchTo(LayoutId.SYMBOLS)
+        assertEquals(LayoutId.SYMBOLS, nav.current)
+        nav.back()
+        assertEquals(LayoutId.FLICK12_EN, nav.current)
+        nav.latinField = true
+        assertEquals(LayoutId.QWERTY, nav.current)
+        nav.japanese = true
+        assertEquals(LayoutId.FLICK12, nav.current)
+        // 5 段と QWERTY (ローマ字) は、英数のとき今までどおり QWERTY。
+        nav.latinField = false
+        nav.japanese = false
+        nav.japaneseLetters = LayoutId.GODAN
+        assertEquals(LayoutId.QWERTY, nav.current)
+        nav.japaneseLetters = LayoutId.ROMAJI
+        assertEquals(LayoutId.QWERTY, nav.current)
+    }
+
+    /** 長押しの英字と、母音のキーへ滑らせる操作は使わない。折れは A と子音のキーだけ (。 には無い)。 */
     @Test fun noLongPressLettersNoSlidesAndTurnsOnlyOnLetterKeys() {
         for (k in layout.keys.mapNotNull { (it.action as? KeyAction.Godan)?.key }) {
             assertNull(k.long)
@@ -206,10 +246,16 @@ class Flick12Test {
         assertEquals("ki", ShiftState.Off.applyToStroke(out("K", GodanGesture.Flick(FlickDir.LEFT))))
     }
 
-    @Test fun guideLabelsShowKanaOrLetters() {
-        assertEquals("ん", Godan.label("nn"))
-        assertEquals("・", Godan.label("・"))
-        assertEquals("G", Godan.label("g"))
-        assertEquals("き", Godan.label("ki"))
+    /** 案内とキーの字は、日本語ではかな (英字だけの出力は大文字)、英語では送る英字のまま。 */
+    @Test fun guideLabelsShowKanaInJapaneseAndLettersInEnglish() {
+        fun label(name: String, g: GodanGesture, l: KeyboardLayout) = (Godan.output(key(name, l), g, 0) as GodanOutput.Type).label
+        assertEquals("き", label("K", GodanGesture.Flick(FlickDir.LEFT), layout))
+        assertEquals("G", label("K", GodanGesture.Turn(TurnDir.LEFT_UP), layout))
+        assertEquals("ー", label("句読点", GodanGesture.Flick(FlickDir.DOWN), layout))
+        assertEquals("。", label("句読点", GodanGesture.Tap, layout))
+        assertEquals("ki", label("K", GodanGesture.Flick(FlickDir.LEFT), english))
+        assertEquals("g", label("K", GodanGesture.Turn(TurnDir.LEFT_UP), english))
+        assertEquals(".", label("句読点", GodanGesture.Tap, english))
+        assertEquals("'", label("句読点", GodanGesture.Flick(FlickDir.DOWN), english))
     }
 }

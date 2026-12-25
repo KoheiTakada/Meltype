@@ -90,6 +90,7 @@ import app.meltype.keyboard.layout.LayoutId
 import app.meltype.keyboard.layout.LayoutNavigator
 import app.meltype.keyboard.layout.Layouts
 import app.meltype.keyboard.layout.withoutEmoji
+import app.meltype.keyboard.layout.Flick12
 import app.meltype.keyboard.layout.Godan
 import app.meltype.keyboard.view.GodanGuide
 import app.meltype.keyboard.layout.ScreenCoordinator
@@ -1176,6 +1177,7 @@ class KeyboardService : InputMethodService(), KeyListener {
             lastUiMode = currentUiMode
             applyPaletteToViews(Palette.of(resources.configuration))
         }
+        nav.latinField = policy.isLatin
         screens.fieldStarted(policy.symbols)
         syncPresentation(forceWindowUpdate = nightModeChanged)
         applyCurrentInsets()
@@ -1450,6 +1452,7 @@ class KeyboardService : InputMethodService(), KeyListener {
             // 連打の間隔は Android の既定のダブルタップの間隔 (ふつう 300ms) に合わせる。
             KeyAction.Shift -> setShift(shift.onShiftPressed(timeMs, ViewConfiguration.getDoubleTapTimeout()))
             KeyAction.Language -> coreMode(ImeJson::modeToggleRequested)
+            is KeyAction.Arrow -> onCursorMove(action.steps)
             is KeyAction.Switch -> screens.switchTo(action.to)
             KeyAction.Emoji -> if (Settings(this).emojiEnabled) screens.openEmoji(timeMs)
             KeyAction.Back -> screens.back()
@@ -2004,9 +2007,13 @@ class KeyboardService : InputMethodService(), KeyListener {
         view.hapticEnabled = Settings(this).hapticEnabled
         val settings = Settings(this)
         nav.japaneseLetters = settings.japaneseLayout
-        val baseLayout = if (nav.current == LayoutId.GODAN) Godan.layout(settings.godanMode) else Layouts.of(nav.current)
-        // 5 段には絵文字のキーが無い。
-        val layout = if (settings.emojiEnabled || nav.current == LayoutId.GODAN) baseLayout else
+        val baseLayout = when (nav.current) {
+            LayoutId.GODAN -> Godan.layout(settings.godanMode)
+            LayoutId.FLICK12, LayoutId.FLICK12_EN -> Flick12.layout(nav.current == LayoutId.FLICK12_EN, settings.emojiEnabled)
+            else -> Layouts.of(nav.current)
+        }
+        // 5 段には絵文字のキーが無い。12 キーは絵文字の設定を見て配列を作る。
+        val layout = if (settings.emojiEnabled || nav.current.isGesture) baseLayout else
             noEmojiLayouts.getOrPut(nav.current) { baseLayout.withoutEmoji() }
         if (view.layout !== layout) view.layout = layout
         if (view.shift != shift) view.shift = shift

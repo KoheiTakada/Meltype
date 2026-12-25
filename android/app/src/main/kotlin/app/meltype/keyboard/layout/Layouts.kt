@@ -99,6 +99,7 @@ object Layouts {
         LayoutId.SYMBOLS -> symbols
         LayoutId.SYMBOLS2 -> symbols2
         LayoutId.GODAN -> Godan.layout(GodanMode.BOTH)
-        LayoutId.FLICK12 -> Flick12.layout
+        LayoutId.FLICK12 -> Flick12.layout(english = false, emoji = true)
+        LayoutId.FLICK12_EN -> Flick12.layout(english = true, emoji = true)
     }
 }

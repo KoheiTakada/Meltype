@@ -12,6 +12,7 @@ import kotlin.math.hypot
  * 濁音・半濁音は、子音のキーで折れる弾き (左→上・右→上) をして、子音だけを送る。続けて母音を A のキーで打つ。
  * 濁点のキーを先に押す方式は、押した後に打つキーで結果が変わり、直感的でないので使わない。
  * 数字は、左→下の折れで送る。割り当ては電話の数字の並び (A K S が 1 2 3、W が 0)。右→下は割り当てない。
+ * ん は N を 2 回か、続く子音で打つ (Core のローマ字の扱いのまま)。
  */
 object Flick12 {
     /**
@@ -31,21 +32,29 @@ object Flick12 {
         Consonant('w', 2, 3, 'v', 'f', '0'),
     )
 
-    val layout: KeyboardLayout by lazy { build() }
+    private val layouts = HashMap<Pair<Boolean, Boolean>, KeyboardLayout>()
 
-    private fun build(): KeyboardLayout {
+    /**
+     * [english]: Core が英数のときの配列。送る英字・数字は日本語のときと同じで、句読点のキーだけ英語用にし、案内を英字で書く。
+     * [emoji]: 絵文字のキーを置くか (設定)。置かないときは ← を 2 段分の高さにする。
+     */
+    fun layout(english: Boolean, emoji: Boolean): KeyboardLayout = layouts.getOrPut(english to emoji) { build(english, emoji) }
+
+    private fun build(english: Boolean, emoji: Boolean): KeyboardLayout {
         val widths = Godan.columnWidths
         val starts = widths.runningFold(0f) { a, w -> a + w }
         val keys = ArrayList<Key>()
         fun add(action: KeyAction, label: String, name: String, col: Int, row: Int, rowSpan: Int = 1) {
             keys.add(Key(action, label, name, starts[col], row, widths[col], rowSpan))
         }
-        fun type(text: String) = Godan.type(text)
+        // 英語のときは、案内とキーに送る英字をそのまま書く (かなで書くと、かなが入るように見える)。
+        fun type(text: String) = if (english) GodanOutput.Type(text, text) else Godan.type(text)
         fun vowels(prefix: String) = Godan.vowelOf.mapValues { (_, v) -> type("$prefix$v") }
-        // 左右の列は 5 段と同じ役割。4 段に収めるため、あa とシフト・空白と確定の高さを 5 段より 1 段ずつ減らす。
-        add(KeyAction.Switch(LayoutId.SYMBOLS), "?123", "記号", 0, 0)
-        add(KeyAction.Language, "あa", "かな・英字切り替え", 0, 1)
-        add(KeyAction.Shift, "", "シフト", 0, 2, rowSpan = 2)
+        // 英語モードのキーには今のモードの字を書き (view が切り替わる先の字を小さく添える)、名前は押すと切り替わる先を読み上げる。
+        add(KeyAction.Language, if (english) "A" else "あ", if (english) "日本語モードに切り替え" else "英語モードに切り替え", 0, 0)
+        add(KeyAction.Arrow(-1), "←", "カーソルを左へ", 0, 1, rowSpan = if (emoji) 1 else 2)
+        if (emoji) add(KeyAction.Emoji, "", "絵文字", 0, 2)
+        add(KeyAction.Switch(LayoutId.SYMBOLS), "?123", "記号", 0, 3)
         // A の折れは左→下の 1 だけ。左→上・右→上は割り当てなしで、何も送らない。
         add(KeyAction.Godan(GodanKey(vowel = 'a', tap = type("a"), flicks = vowels(""), turns = mapOf(TurnDir.LEFT_DOWN to type("1")))),
             "A", "A", 1, 0)
@@ -58,16 +67,16 @@ object Flick12 {
             val key = GodanKey(consonant = c.c, tap = type(c.c.toString()), flicks = vowels(c.c.toString()), turns = turns)
             add(KeyAction.Godan(key), c.c.uppercase(), c.c.uppercase(), c.col, c.row)
         }
-        // 12 キーの濁点の位置。濁音は折れで打つので、よく使う ん と ー を置く。
-        add(KeyAction.Godan(GodanKey(tap = type("nn"), flicks = mapOf(FlickDir.RIGHT to type("-")))), "ん", "ん", 1, 3)
-        // ・ は Core が既定で ・ にする英字の記号が無い (/ は設定「記号の形」で選んだときだけ ・ になる) ので、・ のまま送る。
-        // 数字・記号の配列の 。 と同じ。
-        val marks = mapOf(FlickDir.LEFT to type(","), FlickDir.UP to type("?"), FlickDir.RIGHT to type("!"), FlickDir.DOWN to type("・"))
-        add(KeyAction.Godan(GodanKey(tap = type("."), flicks = marks)), "。", "句読点", 3, 3)
+        // 12 キーの濁点の位置。濁音は折れで打つので、シフトを置く。
+        add(KeyAction.Shift, "", "シフト", 1, 3)
+        // 日本語は 。 、 ？ ！ ー、英語は . , ? ! '。・ と英語の - は数字・記号のページで打つ。
+        val marks = mapOf(FlickDir.LEFT to type(","), FlickDir.UP to type("?"), FlickDir.RIGHT to type("!"), FlickDir.DOWN to type(if (english) "'" else "-"))
+        add(KeyAction.Godan(GodanKey(tap = type("."), flicks = marks)), if (english) "." else "。", "句読点", 3, 3)
         add(KeyAction.Delete, "", "削除", 4, 0)
-        add(KeyAction.Space, "", "空白", 4, 1, rowSpan = 2)
+        add(KeyAction.Arrow(1), "→", "カーソルを右へ", 4, 1)
+        add(KeyAction.Space, "", "空白", 4, 2)
         add(KeyAction.Enter, "", "確定", 4, 3)
-        return KeyboardLayout(LayoutId.FLICK12, starts.last(), 4, keys)
+        return KeyboardLayout(if (english) LayoutId.FLICK12_EN else LayoutId.FLICK12, starts.last(), 4, keys)
     }
 
     /**

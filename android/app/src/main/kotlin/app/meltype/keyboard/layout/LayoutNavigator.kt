@@ -16,10 +16,17 @@ class LayoutNavigator {
     /** 数字・記号のページ（SYMBOLS・SYMBOLS2）。文字のページなら null。 */
     private var page: LayoutId? = null
 
-    /** 文字のページの配列。数字・記号のページの戻るキーの行き先でもある。 */
+    /** 英字を打つ欄 (パスワード・メール) か。12 キーを選んでいても、英語のページを QWERTY にする。 */
+    var latinField: Boolean = false
+
+    /**
+     * 文字のページの配列。数字・記号のページの戻るキーの行き先でもある。
+     * 12 キーでは、Core が英数のときも 12 キーのまま (FLICK12_EN)。英字の欄だけ QWERTY にする。
+     */
     val letters: LayoutId get() = when {
-        !japanese -> LayoutId.QWERTY
-        else -> japaneseLetters
+        japanese -> japaneseLetters
+        japaneseLetters == LayoutId.FLICK12 && !latinField -> LayoutId.FLICK12_EN
+        else -> LayoutId.QWERTY
     }
 
     /** いま出している配列。絵文字の画面が開いているあいだは、開く前の配列。 */

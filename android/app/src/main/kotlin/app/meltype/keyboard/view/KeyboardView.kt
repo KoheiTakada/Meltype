@@ -285,15 +285,16 @@ class KeyboardView(context: Context) : View(context) {
             val stroke = strokes[i]
             val fillPath = fills[i]
             if (action == KeyAction.Space && (layout.id.isLetters || layout.id == LayoutId.SYMBOLS || layout.id == LayoutId.SYMBOLS2)) {
-                if (layout.id.isJapanese) {
+                // 12 キーは英語モードのキーに今のモードを書くので、空白には書かない。
+                if (layout.id.isJapanese && layout.id != LayoutId.FLICK12) {
                     textPaint.color = palette.subText
                     textPaint.textAlign = Paint.Align.RIGHT
                     textPaint.textSize = 11f * density
                     canvas.drawText("あ", rect.right - 10f * density, rect.bottom - 7f * density, textPaint)
                     textPaint.textAlign = Paint.Align.CENTER
                 }
-                // 5 段・12 キーの空白は縦長のキーで、空白と分かる手がかりが無いので、アイコンも描く。
-                if (k.rowSpan == 1) continue
+                // 5 段・12 キーの空白は幅の狭いキーで、空白と分かる手がかりが無いので、アイコンも描く。
+                if (!layout.id.isGesture) continue
             }
             if (stroke != null && fillPath != null) {
                 iconStroke.color = foreground
@@ -302,6 +303,8 @@ class KeyboardView(context: Context) : View(context) {
                 canvas.drawPath(fillPath, iconFill)
             } else if (godan != null) {
                 drawGodanKey(canvas, godan, labels[i], rect, foreground)
+            } else if (action == KeyAction.Language && (layout.id == LayoutId.FLICK12 || layout.id == LayoutId.FLICK12_EN)) {
+                drawModeKey(canvas, labels[i], rect, foreground)
             } else {
                 val label = labels[i]
                 textPaint.color = foreground
@@ -360,7 +363,12 @@ class KeyboardView(context: Context) : View(context) {
         }
         if (key.turns == null || key.consonant == null) for ((dir, out) in key.flicks) {
             // 子音のキーで母音を弾く割り当てでは、母音だけを書く (KI ではなく I)。
-            val hint = if (key.consonant != null && out.text.length == 2 && out.text[0] == key.consonant) out.text.drop(1).uppercase() else out.label
+            // 母音のキー (12 キーの A) も、かなではなく英字で書く (キーの名前の A と同じく、送る英字を示す)。
+            val hint = when {
+                key.consonant != null && out.text.length == 2 && out.text[0] == key.consonant -> out.text.drop(1).uppercase()
+                key.vowel != null && out.text.length == 1 && out.text[0].isLetter() -> out.text.uppercase()
+                else -> out.label
+            }
             val (x, y) = when (dir) {
                 FlickDir.LEFT -> r.left + inset to r.centerY() + mid
                 FlickDir.RIGHT -> r.right - inset to r.centerY() + mid
@@ -375,6 +383,23 @@ class KeyboardView(context: Context) : View(context) {
             canvas.drawText(it.label, r.right - inset, r.top + inset - fm.ascent, textPaint)
         }
         textPaint.textAlign = Paint.Align.CENTER
+    }
+
+    /**
+     * 12 キーの英語モードのキー。今のモードの字 ([current]) を大きく、切り替わる先の字を小さく薄く並べる。
+     * どちらか 1 字だけでは、今のモードを書いたのか、押すと切り替わる先を書いたのかが分からない。
+     */
+    private fun drawModeKey(canvas: Canvas, current: String, r: RectF, color: Int) {
+        val other = if (current == "A") "あ" else "A"
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.color = color
+        textPaint.textSize = minOf(21f * density, r.height() * 0.42f)
+        textPaint.getFontMetrics(fm)
+        canvas.drawText(current, r.centerX() - r.width() * 0.12f, r.centerY() - (fm.ascent + fm.descent) / 2, textPaint)
+        textPaint.color = palette.subText
+        textPaint.textSize = minOf(13f * density, r.height() * 0.26f)
+        textPaint.getFontMetrics(fm)
+        canvas.drawText(other, r.centerX() + r.width() * 0.18f, r.centerY() - (fm.ascent + fm.descent) / 2, textPaint)
     }
 
     /** A QA touch uses the painted key's actual geometry, including margins and fold reflow. */
@@ -480,7 +505,11 @@ class KeyboardView(context: Context) : View(context) {
                 postDelayed(godanLongPress, ViewConfiguration.getLongPressTimeout().toLong())
                 showGodanGuide(k, action.key, x, y, time)
             }
-            action.repeats -> repeater.start({ holds(k) }) { fire(action, Direction.TAP, SystemClock.uptimeMillis()) }
+            action.repeats -> {
+                // ← → は、空白キーの長押しで動かすときと同じく、押すたびに動かし始めの位置を読み直す。
+                if (action is KeyAction.Arrow) listener?.onCursorModeStart()
+                repeater.start({ holds(k) }) { fire(action, Direction.TAP, SystemClock.uptimeMillis()) }
+            }
             action == KeyAction.Space -> {
                 cursorGesture.down(x, y, slopPx = cellW * k.width / 4, timeMs = time)
                 postDelayed(longPress, SpaceCursorGesture.LONG_PRESS_MS)
@@ -696,6 +725,7 @@ class KeyboardView(context: Context) : View(context) {
                     val time = SystemClock.uptimeMillis()
                     when (val a = k.action) {
                         is KeyAction.Godan -> applyGodan(Godan.output(a.key, GodanGesture.Tap, godanVoice), time)
+                        is KeyAction.Arrow -> { listener?.onCursorModeStart(); fire(a, Direction.TAP, time) }
                         else -> fire(a, Direction.TAP, time)
                     }
                     sendKeyEvent(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED); true
