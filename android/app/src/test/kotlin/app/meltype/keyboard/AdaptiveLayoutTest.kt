@@ -64,7 +64,8 @@ class AdaptiveLayoutTest {
 
     @Test fun splitModesKeepPunctuationSpacesAndDoNotOverlap() {
         for (layout in listOf(FoldSplitLayout.romaji, FoldSplitLayout.english,
-            FoldSplitLayout.romajiCompact, FoldSplitLayout.englishCompact)) {
+            FoldSplitLayout.romajiCompact, FoldSplitLayout.englishCompact,
+            FoldSplitLayout.englishWithJapaneseKey, FoldSplitLayout.englishCompactWithJapaneseKey)) {
             assertEquals(2, layout.keys.count { it.action == KeyAction.Space })
             assertTrue(layout.keys.any { it.action == KeyAction.Enter })
             assertTrue(layout.keys.any { it.action == KeyAction.Delete })
@@ -96,6 +97,46 @@ class AdaptiveLayoutTest {
                 FoldSplitLayout.forWindow(
                     Layouts.emojiBar(app.meltype.keyboard.layout.LayoutId.QWERTY),
                     width, 650f, 600))
+        }
+    }
+
+    private fun row(layout: app.meltype.keyboard.layout.KeyboardLayout, r: Int) =
+        layout.keys.filter { it.row == r }.sortedBy { it.col }
+
+    /** 日本語が 12 キーで英語が QWERTY のとき、QWERTY に 12 キーへ戻るキーがある。日本語が QWERTY なら無い。 */
+    @Test fun japaneseKeyOnlyWhenJapaneseIsTwelveKey() {
+        val lid = app.meltype.keyboard.layout.LayoutId.FLICK12
+        assertSame(Layouts.qwertyWithJapaneseKey, Layouts.qwertyFor(lid))
+        assertSame(Layouts.qwerty, Layouts.qwertyFor(app.meltype.keyboard.layout.LayoutId.ROMAJI))
+        for (l in listOf(Layouts.qwerty, Layouts.romaji, FoldSplitLayout.english, FoldSplitLayout.englishCompact,
+            FoldSplitLayout.romaji, FoldSplitLayout.romajiCompact)) {
+            assertFalse(l.keys.any { it.action == KeyAction.Language }, l.toString())
+        }
+        // 10 列: ?123 の右に置き、空白を 3.45 にする。ほかの行は同じ。
+        val with = Layouts.qwertyWithJapaneseKey
+        assertEquals(listOf("記号", "日本語モードに切り替え", ",", "空白", ".", "確定"), row(with, 3).map { it.name })
+        assertEquals(3.45f, row(with, 3).single { it.action == KeyAction.Space }.width, 0.001f)
+        assertEquals(10f, row(with, 3).sumOf { it.width.toDouble() }.toFloat(), 0.001f)
+        for (r in 0..2) assertEquals(row(Layouts.qwerty, r), row(with, r))
+        assertEquals("a", row(with, 3)[1].label)
+    }
+
+    /** 分割配列 (14 列・テンキー付き 18 列) でも、左手の , と空白の間に置き、左の空白を 2.6 にする。 */
+    @Test fun splitLayoutsPutTheJapaneseKeyBetweenCommaAndLeftSpace() {
+        val base = Layouts.qwertyWithJapaneseKey
+        assertSame(FoldSplitLayout.englishCompactWithJapaneseKey, FoldSplitLayout.forWindow(base, 1050f, 470f, 600))
+        assertSame(FoldSplitLayout.englishWithJapaneseKey, FoldSplitLayout.forWindow(base, 960f, 680f, 600))
+        assertSame(base, FoldSplitLayout.forWindow(base, 412f, 915f, 412))
+        assertSame(FoldSplitLayout.englishCompact, FoldSplitLayout.forWindow(Layouts.qwerty, 1050f, 470f, 600))
+        assertSame(FoldSplitLayout.english, FoldSplitLayout.forWindow(Layouts.qwerty, 960f, 680f, 600))
+        for (l in listOf(FoldSplitLayout.englishWithJapaneseKey, FoldSplitLayout.englishCompactWithJapaneseKey)) {
+            val left = row(l, 3).filter { it.col < FoldSplitLayout.LEFT_END }
+            assertEquals(listOf("記号", "読点", "日本語モードに切り替え", "左スペース"), left.map { it.name })
+            assertEquals(2.6f, left.last().width, 0.001f)
+            assertEquals(FoldSplitLayout.LEFT_END, left.last().col + left.last().width, 0.001f)
+            val plain = if (l.columns == FoldSplitLayout.COLUMNS) FoldSplitLayout.english else FoldSplitLayout.englishCompact
+            assertEquals(plain.keys.filter { it.action != KeyAction.Space || it.col >= FoldSplitLayout.LEFT_END },
+                l.keys.filter { it.action != KeyAction.Language && (it.action != KeyAction.Space || it.col >= FoldSplitLayout.LEFT_END) })
         }
     }
 }

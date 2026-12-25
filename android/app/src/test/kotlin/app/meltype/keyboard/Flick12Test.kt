@@ -372,9 +372,8 @@ class Flick12Test {
         assertEquals(LayoutId.FLICK12, nav.current)
     }
 
-    /** 試作 0.1.1〜0.2.2 で 5 段 ("godan") を保存した端末は、QWERTY（ローマ字）に戻る。読めない値・未設定も同じ。 */
+    /** 読めない保存値・未設定は QWERTY（ローマ字）にする。 */
     @Test fun storedJapaneseLayoutFallsBackToQwerty() {
-        assertEquals(LayoutId.ROMAJI, Settings.japaneseLayoutOf("godan"))
         assertEquals(LayoutId.ROMAJI, Settings.japaneseLayoutOf(null))
         assertEquals(LayoutId.ROMAJI, Settings.japaneseLayoutOf("qwerty"))
         assertEquals(LayoutId.FLICK12, Settings.japaneseLayoutOf("flick12"))

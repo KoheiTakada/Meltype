@@ -302,7 +302,7 @@ class KeyboardView(context: Context) : View(context) {
                 canvas.drawPath(fillPath, iconFill)
             } else if (flick != null) {
                 drawFlickKey(canvas, flick, labels[i], rect, foreground)
-            } else if (action == KeyAction.Language && (layout.id == LayoutId.FLICK12 || layout.id == LayoutId.FLICK12_EN || layout.id == LayoutId.FLICK12_SYM)) {
+            } else if (action == KeyAction.Language) {
                 drawModeKey(canvas, labels[i], rect, foreground)
             } else {
                 val label = labels[i]

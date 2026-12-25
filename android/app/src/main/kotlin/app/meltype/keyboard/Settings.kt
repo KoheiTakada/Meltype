@@ -29,7 +29,7 @@ class Settings(private val context: Context) {
 
     /**
      * 日本語の文字の配列 (ROMAJI・FLICK12)。最初は QWERTY（ローマ字）。
-     * 保存した値が読めなければ QWERTY（ローマ字）にする (試作 0.1.1〜0.2.2 の "godan" (5 段) も、5 段を外したので QWERTY に戻す)。
+     * 保存した値が読めなければ QWERTY（ローマ字）にする。
      */
     var japaneseLayout: LayoutId
         get() = japaneseLayoutOf(prefs.getString(KEY_JAPANESE_LAYOUT, null))

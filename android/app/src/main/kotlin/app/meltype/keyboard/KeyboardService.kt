@@ -425,7 +425,8 @@ class KeyboardService : InputMethodService(), KeyListener {
     private var imeOptions = 0
     /** いまのページと、?123・絵文字・戻るキーの行き先。文字のページの言語は Core の言語モード。 */
     private val nav = LayoutNavigator()
-    private val noEmojiLayouts = mutableMapOf<LayoutId, app.meltype.keyboard.layout.KeyboardLayout>()
+    // 同じ LayoutId でも配列が替わる (QWERTY の 12 キーに戻るキーの有無) ので、元の配列そのもので引く。
+    private val noEmojiLayouts = java.util.IdentityHashMap<app.meltype.keyboard.layout.KeyboardLayout, app.meltype.keyboard.layout.KeyboardLayout>()
 
     /** 配列の切り替えと、絵文字の画面の開け閉め。どの順で確定して何を出すかは [ScreenCoordinator] が決める。 */
     private val screens = ScreenCoordinator(nav, object : ScreenCoordinator.Screen {
@@ -2025,11 +2026,12 @@ class KeyboardService : InputMethodService(), KeyListener {
         val baseLayout = when (nav.current) {
             LayoutId.FLICK12, LayoutId.FLICK12_EN -> Flick12.layout(nav.current == LayoutId.FLICK12_EN)
             LayoutId.FLICK12_SYM -> Flick12.symbols(!nav.japanese)
+            LayoutId.QWERTY -> Layouts.qwertyFor(nav.japaneseLetters)
             else -> Layouts.of(nav.current)
         }
         // 12 キーは絵文字の設定によらず絵文字のキーを置く。
         val layout = if (settings.emojiEnabled || nav.current.isGesture) baseLayout else
-            noEmojiLayouts.getOrPut(nav.current) { baseLayout.withoutEmoji() }
+            noEmojiLayouts.getOrPut(baseLayout) { baseLayout.withoutEmoji() }
         if (view.layout !== layout) view.layout = layout
         if (view.shift != shift) view.shift = shift
         val kind = enterKind(imeOptions)

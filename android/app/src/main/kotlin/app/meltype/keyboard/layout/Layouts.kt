@@ -25,7 +25,8 @@ object Layouts {
     private fun enter(width: Float = 1f) = picture(KeyAction.Enter, "確定", width)
     private fun emoji(width: Float = 1f) = picture(KeyAction.Emoji, "絵文字", width)
     private fun symbols(width: Float) = key(KeyAction.Switch(LayoutId.SYMBOLS), "?123", "記号", width)
-    private fun language(width: Float = 1f) = key(KeyAction.Language, "あa", "かな・英字切り替え", width)
+    // 12 キーの英語モードキーと同じ名前・文字。描き方も KeyboardView が揃える。
+    private fun japaneseKey() = key(KeyAction.Language, "a", "日本語モードに切り替え")
     private fun comma() = key(KeyAction.Text(","), ",")
     private fun period() = key(KeyAction.Text("."), ".")
     private fun punct(label: String, width: Float = 1f) = key(KeyAction.Text(label), label, width = width)
@@ -38,6 +39,23 @@ object Layouts {
             0.5f to texts("asdfghjkl"),
             0f to listOf(picture(KeyAction.Shift, "シフト", 1.5f)) + texts("zxcvbnm") + delete(1.5f),
             0f to listOf(symbols(1.65f), comma(), space(4.45f), period(), enter(1.9f)),
+        )))
+    }
+
+    /**
+     * 日本語が 12 キーで英語が QWERTY のときの英語の配列。12 キーの英語モードキーで来るので、
+     * 1 回で 12 キーに戻るキーを ?123 の右に置き、そのぶん空白を狭くする。日本語が QWERTY の利用者には出さない ([qwertyFor])。
+     */
+    /** 英語の QWERTY の配列。日本語の配列 ([japaneseLetters]) が 12 キーのときだけ、12 キーに戻るキーがある。 */
+    fun qwertyFor(japaneseLetters: LayoutId): KeyboardLayout =
+        if (japaneseLetters == LayoutId.FLICK12) qwertyWithJapaneseKey else qwerty
+
+    val qwertyWithJapaneseKey: KeyboardLayout by lazy {
+        KeyboardLayout(LayoutId.QWERTY, 10f, 4, build(listOf(
+            0f to texts("qwertyuiop"),
+            0.5f to texts("asdfghjkl"),
+            0f to listOf(picture(KeyAction.Shift, "シフト", 1.5f)) + texts("zxcvbnm") + delete(1.5f),
+            0f to listOf(symbols(1.65f), japaneseKey(), comma(), space(3.45f), period(), enter(1.9f)),
         )))
     }
 
