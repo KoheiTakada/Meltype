@@ -48,16 +48,17 @@ object Flick12 {
             keys.add(Key(action, label, name, starts[col], row, widths[col], rowSpan))
         }
         // 英語のときは、案内とキーに送る英字をそのまま書く (かなで書くと、かなが入るように見える)。
-        fun type(text: String) = if (english) GodanOutput.Type(text, text) else Godan.type(text)
+        // 日本語でも、かなにならない英字 (折れの g など) は送るとおり小文字で書く (オーナーの指定。キーの字も小文字)。
+        fun type(text: String) = GodanOutput.Type(text, if (english) text else Godan.label(text).lowercase())
         fun vowels(prefix: String) = Godan.vowelOf.mapValues { (_, v) -> type("$prefix$v") }
         // 英語モードのキーには今のモードの字を書き (view が切り替わる先の字を小さく添える)、名前は押すと切り替わる先を読み上げる。
-        add(KeyAction.Language, if (english) "A" else "あ", if (english) "日本語モードに切り替え" else "英語モードに切り替え", 0, 0)
+        add(KeyAction.Language, if (english) "a" else "あ", if (english) "日本語モードに切り替え" else "英語モードに切り替え", 0, 0)
         add(KeyAction.Arrow(-1), "←", "カーソルを左へ", 0, 1, rowSpan = if (emoji) 1 else 2)
         if (emoji) add(KeyAction.Emoji, "", "絵文字", 0, 2)
         add(KeyAction.Switch(LayoutId.SYMBOLS), "?123", "記号", 0, 3)
         // A の折れは左→下の 1 だけ。左→上・右→上は割り当てなしで、何も送らない。
         add(KeyAction.Godan(GodanKey(vowel = 'a', tap = type("a"), flicks = vowels(""), turns = mapOf(TurnDir.LEFT_DOWN to type("1")))),
-            "A", "A", 1, 0)
+            "a", "A", 1, 0)
         for (c in consonants) {
             val turns = buildMap {
                 c.leftUp?.let { put(TurnDir.LEFT_UP, type(it.toString())) }
@@ -65,7 +66,7 @@ object Flick12 {
                 put(TurnDir.LEFT_DOWN, type(c.digit.toString()))
             }
             val key = GodanKey(consonant = c.c, tap = type(c.c.toString()), flicks = vowels(c.c.toString()), turns = turns)
-            add(KeyAction.Godan(key), c.c.uppercase(), c.c.uppercase(), c.col, c.row)
+            add(KeyAction.Godan(key), c.c.toString(), c.c.uppercase(), c.col, c.row)
         }
         // 12 キーの濁点の位置。濁音は折れで打つので、シフトを置く。
         add(KeyAction.Shift, "", "シフト", 1, 3)

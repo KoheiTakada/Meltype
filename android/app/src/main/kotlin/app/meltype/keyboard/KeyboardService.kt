@@ -96,6 +96,7 @@ import app.meltype.keyboard.view.GodanGuide
 import app.meltype.keyboard.layout.ScreenCoordinator
 import app.meltype.keyboard.view.BottomInsets
 import app.meltype.keyboard.view.CandidateBarView
+import app.meltype.keyboard.view.FlickGuideView
 import app.meltype.keyboard.view.FloatingMenuAction
 import app.meltype.keyboard.view.FloatingMenuPopup
 import app.meltype.keyboard.view.FloatingModeButton
@@ -362,6 +363,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     private val hardwareCompositionPopup by lazy { HardwareCompositionPopup(this, ::onHardwareCandidatePicked) }
     private var keyboardView: KeyboardView? = null
     private var candidateBar: CandidateBarView? = null
+    private var flickGuide: FlickGuideView? = null
     private var emojiPanel: EmojiPanelView? = null
 
     private var normalKeyboard: View? = null
@@ -526,6 +528,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun applyPaletteToViews(palette: Palette) {
         keyboardView?.applyPalette(palette)
         candidateBar?.applyPalette(palette)
+        flickGuide?.applyPalette(palette)
         emojiPanel?.applyPalette(palette)
         clipboardPanel?.applyPalette(palette)
         clipboardButton?.setIconColor(palette.text)
@@ -720,11 +723,17 @@ class KeyboardService : InputMethodService(), KeyListener {
         bar.show(coreInput.candidates, coreInput.selected)
         refreshClipboardPill()
         syncClipboardButtonVisibility()
+        // 5 段・12 キーの案内。候補帯とキーの上に重ねる (上の段のキーの案内は候補帯に重なる)。
+        val guide = FlickGuideView(this)
         val surface = object : FrameLayout(this) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 // 履歴に切り替えた最初の計測から、現在の候補バーとキーで外寸を決める。
                 normal.measure(widthMeasureSpec, heightMeasureSpec)
                 setMeasuredDimension(normal.measuredWidthAndState, normal.measuredHeightAndState)
+                guide.measure(
+                    MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),
+                )
                 if (clipboard.visibility == View.VISIBLE) {
                     clipboard.alignToKeyboard(row.measuredHeight, keys.keySideInsetPx, keys.keyRadiusPx)
                     clipboard.measure(
@@ -736,9 +745,16 @@ class KeyboardService : InputMethodService(), KeyListener {
         }
         surface.addView(normal)
         surface.addView(clipboard)
+        surface.addView(guide)
+        // 一番下の段のキーの案内は、下の面がキーの下の余白 (ナビゲーションバーの分) にかかる。枠の外も切らずに描く。
+        surface.clipChildren = false
+        flickGuide = guide
         keyboardSurface = surface
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            // 案内が下の余白 (setPadding で空けるナビゲーションバーの分) にかかっても切らない。
+            clipChildren = false
+            clipToPadding = false
             addView(surface, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(emoji, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
@@ -1958,6 +1974,9 @@ class KeyboardService : InputMethodService(), KeyListener {
      */
     override fun onGodanGuide(guide: GodanGuide?) {
         candidateBar?.showGuide(guide)
+        // キーの View は、候補帯の行と同じ縦の並び (normal) の中にある。案内の View は、その並びと同じ枠に重ねてある。
+        val keys = keyboardView ?: return
+        flickGuide?.show(guide, keys.left.toFloat(), keys.top.toFloat())
     }
 
     override fun onCursorModeStart(): Boolean {

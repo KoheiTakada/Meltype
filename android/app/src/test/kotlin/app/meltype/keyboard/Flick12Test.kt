@@ -246,11 +246,12 @@ class Flick12Test {
         assertEquals("ki", ShiftState.Off.applyToStroke(out("K", GodanGesture.Flick(FlickDir.LEFT))))
     }
 
-    /** 案内とキーの字は、日本語ではかな (英字だけの出力は大文字)、英語では送る英字のまま。 */
+    /** 案内とキーの字は、日本語ではかな (かなにならない英字は小文字)、英語では送る英字のまま。 */
     @Test fun guideLabelsShowKanaInJapaneseAndLettersInEnglish() {
         fun label(name: String, g: GodanGesture, l: KeyboardLayout) = (Godan.output(key(name, l), g, 0) as GodanOutput.Type).label
         assertEquals("き", label("K", GodanGesture.Flick(FlickDir.LEFT), layout))
-        assertEquals("G", label("K", GodanGesture.Turn(TurnDir.LEFT_UP), layout))
+        assertEquals("g", label("K", GodanGesture.Turn(TurnDir.LEFT_UP), layout))
+        assertEquals(listOf("a", "k", "s", "t", "n", "h", "m", "y", "r", "w"), layout.keys.filter { it.action is KeyAction.Godan && it.name != "句読点" }.map { it.label })
         assertEquals("ー", label("句読点", GodanGesture.Flick(FlickDir.DOWN), layout))
         assertEquals("。", label("句読点", GodanGesture.Tap, layout))
         assertEquals("ki", label("K", GodanGesture.Flick(FlickDir.LEFT), english))

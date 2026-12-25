@@ -64,13 +64,16 @@ interface KeyListener {
 }
 
 /**
- * 5 段・12 キーのキーの案内。[anchorX] は押したキーの中心 (キーボードの左端からの px)。
+ * 5 段・12 キーのキーの案内。[keyLeft]〜[keyBottom] は押したキーの枠 (この View の座標)。
  * [slide] があれば、滑らせて入る文字だけを出す。なければ [center] と弾く向きの文字を十字に並べ、
  * 折れで入る文字 [turns] を四隅に置き、いま離すと起きる [gesture] の字を強調する。
  * 割り当ての無い折れのときは、どれも強調しない (何も入らない)。
  */
 data class GodanGuide(
-    val anchorX: Float,
+    val keyLeft: Float,
+    val keyTop: Float,
+    val keyRight: Float,
+    val keyBottom: Float,
     val center: String?,
     val flicks: Map<FlickDir, String>,
     val turns: Map<TurnDir, String>,
@@ -363,10 +366,10 @@ class KeyboardView(context: Context) : View(context) {
         }
         if (key.turns == null || key.consonant == null) for ((dir, out) in key.flicks) {
             // 子音のキーで母音を弾く割り当てでは、母音だけを書く (KI ではなく I)。
-            // 母音のキー (12 キーの A) も、かなではなく英字で書く (キーの名前の A と同じく、送る英字を示す)。
+            // 母音のキー (12 キーの a) は、かなではなく送る英字を小文字で書く。
             val hint = when {
                 key.consonant != null && out.text.length == 2 && out.text[0] == key.consonant -> out.text.drop(1).uppercase()
-                key.vowel != null && out.text.length == 1 && out.text[0].isLetter() -> out.text.uppercase()
+                key.vowel != null && out.text.length == 1 && out.text[0].isLetter() -> out.text
                 else -> out.label
             }
             val (x, y) = when (dir) {
@@ -390,7 +393,7 @@ class KeyboardView(context: Context) : View(context) {
      * どちらか 1 字だけでは、今のモードを書いたのか、押すと切り替わる先を書いたのかが分からない。
      */
     private fun drawModeKey(canvas: Canvas, current: String, r: RectF, color: Int) {
-        val other = if (current == "A") "あ" else "A"
+        val other = if (current == "a") "あ" else "a"
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.color = color
         textPaint.textSize = minOf(21f * density, r.height() * 0.42f)
@@ -634,7 +637,7 @@ class KeyboardView(context: Context) : View(context) {
         }
         keyRect(k, rect)
         val guide = when (gesture) {
-            is GodanGesture.Slide -> GodanGuide(rect.centerX(), null, emptyMap(), emptyMap(), gesture,
+            is GodanGesture.Slide -> GodanGuide(rect.left, rect.top, rect.right, rect.bottom, null, emptyMap(), emptyMap(), gesture,
                 (Godan.output(key, gesture, godanVoice) as? GodanOutput.Type)?.let(::guideLabel))
             else -> {
                 val center = when (val out = Godan.output(key, if (gesture == GodanGesture.Hold) GodanGesture.Hold else GodanGesture.Tap, godanVoice)) {
@@ -647,7 +650,7 @@ class KeyboardView(context: Context) : View(context) {
                     (Godan.output(key, GodanGesture.Flick(d), godanVoice) as? GodanOutput.Type)?.let { d to guideLabel(it) }
                 }.toMap()
                 val turns = key.turns.orEmpty().mapValues { (_, out) -> guideLabel(out) }
-                GodanGuide(rect.centerX(), center, flicks, turns, gesture, null)
+                GodanGuide(rect.left, rect.top, rect.right, rect.bottom, center, flicks, turns, gesture, null)
             }
         }
         if (guide != godanGuide) { godanGuide = guide; listener?.onGodanGuide(guide) }
