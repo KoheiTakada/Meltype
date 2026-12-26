@@ -195,7 +195,7 @@ public sealed partial class DictionaryBuilder
 
         foreach (var word in _onlyInEnglish)
             if (_english.TryGetValue(word, out var row))
-                _english[word] = new English { Written = row.Written, Meanings = row.Meanings, Katakana = row.Katakana, TextCost = Math.Min(row.TextCost, RawEnglish.UsualInText) };
+                _english[word] = new English { Written = row.Written, Meanings = row.Meanings, Katakana = row.Katakana, TextCost = Math.Min(row.TextCost, RawEnglish.JapaneseInText) };
 
         var sorted = _english.OrderBy(w => w.Key, StringComparer.Ordinal).ToList();
         var rowOf = new List<int>();

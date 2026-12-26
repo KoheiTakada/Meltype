@@ -67,7 +67,7 @@ internal sealed class KeyLattice
     private const int Alone = 550;
     /// <summary>What a word of no list costs more than its letters in English text.</summary>
     private const int UnknownInEnglishText = 2400;
-    /// <summary>How much less it costs that a text begins with English than that English begins inside of it.</summary>
+    /// <summary>How much less it costs that a text begins with English than that English begins inside of it. One word is no text yet.</summary>
     private const int TextAtStart = 2100;
     /// <summary>A word in -ing whose g is left out (rockin').</summary>
     private const int FormOfSpeech = 1000;
@@ -436,7 +436,7 @@ internal sealed class KeyLattice
             else if (known.InText is null) continue;
             // it begins with A, not a: a alone is あ
             if (!text || i == 0 && j == 1 && capitals == 0) continue;
-            cost = Math.Min(cost, known.InText ?? UnknownInEnglishText + unknown) - (i == 0 && _isStart && !(j < _raw.Length && char.IsAsciiLetterOrDigit(_raw[j])) ? TextAtStart : 0);
+            cost = Math.Min(cost, known.InText ?? UnknownInEnglishText + unknown) - (i == 0 && _isStart && j < _raw.Length && !char.IsAsciiLetterOrDigit(_raw[j]) ? TextAtStart : 0);
             Add(i, j, SpanKind.English, _words.Connections.IdOf(KeyPos.EnglishText), cost, "", id, content);
             if (afterHyphen)
                 Add(new KeyNode { Begin = i, End = j, Kind = SpanKind.English, Lid = _words.Connections.IdOf(KeyPos.Hyphened), Rid = _words.Connections.IdOf(KeyPos.English), Cost = cost, Word = id, Content = content, IsEnglish = true });

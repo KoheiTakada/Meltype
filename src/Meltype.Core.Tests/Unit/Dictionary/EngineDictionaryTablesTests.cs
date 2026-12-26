@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Meltype.Engine.Lexicon;
 
@@ -10,7 +11,7 @@ namespace Meltype.Tests;
 public static class EngineDictionaryTablesTests
 {
     // 前の語と重なる長さ・ブロックの境目 (16 語)・15 バイトを超える残りを通る語
-    private static readonly string[] s_words = [.. Enumerable.Range(0, 700)
+    private static readonly ImmutableArray<string> s_words = [.. Enumerable.Range(0, 700)
         .Select(i => string.Concat(Enumerable.Range(0, i % 9 + 1).Select(k => "あいうかがきーnA"[(i * 7 + k * k * (i % 5 + 1)) % 9])) + (i % 50 == 0 ? new string('ん', i / 3) : ""))
         .Distinct().Order(StringComparer.Ordinal)];
 

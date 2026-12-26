@@ -442,13 +442,13 @@ public static class BackgroundConversionTests
     {
         foreach (var startWithRight in new[] { false, true })
         {
-            var converter = new ChangingAnswer { Clauses = [new("でもを", "デモを"), new("とる", "取る")] };
+            var converter = new ChangingAnswer { Clauses = [new("さめを", "サメを"), new("とる", "取る")] };
             var session = Session(converter);
-            SessionFacadeTests.Type(session, "demowotoru");
+            SessionFacadeTests.Type(session, "samewotoru");
             if (!startWithRight) session.HandleKey(VirtualKeys.Space, null, false, false, false, false);
             var view = session.HandleKey(startWithRight ? VirtualKeys.Right : VirtualKeys.Left, null, false, false, false, false).View;
             Assert.Equal(0, view?.SelectedClause, "先頭の文節を選ぶ");
-            converter.Clauses = [new("で", "出"), new("もを", "藻を"), new("とる", "取る")];
+            converter.Clauses = [new("さ", "差"), new("めを", "目を"), new("とる", "取る")];
             Assert.True(session.RefreshConversion() is null, "選んでいる文節がずれるので置き換えない");
         }
     }

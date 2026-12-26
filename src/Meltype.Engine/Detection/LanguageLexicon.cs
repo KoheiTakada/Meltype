@@ -20,7 +20,7 @@ internal readonly record struct EnglishWord(int? Cost, int? InText)
 /// <summary>The English words that the detection knows: those of the dictionary file and of the user's own lists.</summary>
 public sealed class LanguageLexicon
 {
-    private const int CommonCost = 5000, AmbiguousCost = 6000, RareCost = 6700, RareInText = 9700;
+    private const int CommonCost = 5000, AmbiguousCost = 6000, RareCost = 6700, InText = 7600, RareInText = 9700;
 
     /// <summary>What a word costs more in Latin letters than the dictionary says, for a word that the dictionary writes like that
     /// (it was made for kana) and for one it has in katakana.</summary>
@@ -61,7 +61,7 @@ public sealed class LanguageLexicon
 
     /// <param name="index">Its place in <see cref="Listed"/>, or below 0.</param>
     internal EnglishWord Word(ReadOnlySpan<char> lower, int index, bool beforeHyphen = false) =>
-        IsOwn(lower) ? new EnglishWord(CommonCost, RawEnglish.UsualInText) : index < 0 ? default : Word(index, beforeHyphen);
+        IsOwn(lower) ? new EnglishWord(CommonCost, InText) : index < 0 ? default : Word(index, beforeHyphen);
 
     internal EnglishWord Word(string lower) => Word(lower, Listed.Find(lower));
 
@@ -90,7 +90,7 @@ public sealed class LanguageLexicon
         // of some words only how to write them is known
         bool known = cost < RawEnglish.NoCost;
         return new EnglishWord(known ? cost + ((word.Marks & EnglishMarks.Form) != 0 ? FormCost : 0) : null,
-            word.TextCost != RawEnglish.NoCost ? word.TextCost : known ? word.List == EnglishList.Rare ? RareInText : RawEnglish.UsualInText : null);
+            word.TextCost != RawEnglish.NoCost ? word.TextCost : known ? word.List == EnglishList.Rare ? RareInText : InText : null);
     }
 
     /// <summary>A word of the user's own lists of English.</summary>
