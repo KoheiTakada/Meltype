@@ -169,9 +169,17 @@ internal static class ClauseCandidates
 
     internal static string? RomajiReading(ConversionEnv env, string raw)
     {
-        // 大文字だけで打った語は、最後の n を ん と読む (TEN → てん: issue #833)。小文字の英文の中の語 (pen) は日本語にしない
+        // 大文字だけで打った語は、最後の n を ん と読む (TEN → てん: issue #833)。英文の中の pen を日本語にしないように、小文字の語の最後の n は ん と読まない
         return env.Detector.Romaji.AnalyzeFragment(raw.ToLowerInvariant(), final: raw.All(char.IsAsciiLetterUpper)) is { IsValid: true, Partial: "", Kana: { Length: > 0 } kana } ? kana : null;
     }
+
+    /// <summary>
+    /// 区切りを動かすときも kana (<see cref="Clause.English.RomajiKana"/>) で読み直すので、同じ読みに揃える (issue #2679)。
+    /// 最後の n が ん かは、語だけでは決まらず、文の中で続けて打った字で決まる (kendesita の ken → けん)。
+    /// 大文字だけで打った語 (TEN) の kana は英字のままなので、語だけで読む。
+    /// </summary>
+    internal static string? EnglishReading(ConversionEnv env, string raw, string? kana) =>
+        kana is { Length: > 0 } && kana.All(KanaChars.IsKana) ? kana : RomajiReading(env, raw);
 
     internal static List<string> Distinct(params string?[] candidates)
     {
@@ -194,7 +202,7 @@ internal static class ClauseCandidates
 
     internal static IReadOnlyList<string> WithEngineCandidates(ConversionEnv env, Clause clause, IReadOnlyList<string> candidates)
     {
-        var reading = clause.IsEnglish ? RomajiReading(env, clause.Reading) : clause.Reading;
+        var reading = clause.IsEnglish ? EnglishReading(env, clause.Reading, clause.Kana) : clause.Reading;
         if (reading is null) return candidates;
         // 変換エンジンの一覧は Mozc の順。先に入れると、次の語が一覧の後ろか、一覧の中の順位まで下がる:
         // 辞書の語 (saiki → PSYQUI が 58 件中 51 番目: issue #1681)、学習した語が最初の候補になったときの Zenzai の答え
