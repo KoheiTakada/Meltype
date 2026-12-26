@@ -134,6 +134,7 @@ internal static class UtilityConversions
         new PitchConversion(),
         new ElementConversion(),
         new KeigoWordConversion(),
+        new EnglishAbbreviationConversion(),
         new CurrencyConversion(),
         new ClipboardConversion(),
         new UuidConversion(),

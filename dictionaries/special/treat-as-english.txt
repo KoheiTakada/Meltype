@@ -223,3 +223,6 @@ daw vst vsti lfo adsr ott sidechain
 abseil abseil-cpp gguf
 # reprosita が れproした になっていた
 repro repros
+
+# --- ローマ字として途中まで読める英語の短縮語 ---
+afaik asap cuz fyi hbu iirc imho

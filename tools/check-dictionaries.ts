@@ -118,6 +118,13 @@ const dictionaries: Record<string, Config> = {
     ]),
     keysOf: (line) => [[line.split("\t")[0]!, line]],
   },
+  // 短縮語<Tab>ひらいた形 …。Core は打った語を小文字にして引く
+  "english-abbreviations.txt": {
+    format: tabbed(2, 5, ([word]) => [
+      /^[a-z]+$/.test(word) ? null : `短縮語「${word}」が小文字の英字でない`,
+    ]),
+    keysOf: (line) => [[line.split("\t")[0]!, line]],
+  },
   "chemical-elements.txt": {
     format: tabbed(3, 3, ([reading, symbol, weight]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,

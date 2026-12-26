@@ -16,11 +16,15 @@ internal static class ProperNounCase
         for (var i = 0; i < clauses.Count; i++)
         {
             if (clauses[i].Kind != RewriteClauseKind.English || Recase(clauses[i].Text, context) is not { } recased) continue;
-            if (!Separated(Outward(clauses, i, -1, context)) || !Separated(Outward(clauses, i, 1, context))) continue;
-            if (context.Quoted?.Invoke(string.Concat(clauses.Take(i).Select(c => c.Text))) == true) continue;
+            if (!StandsAlone(clauses, i, context)) continue;
             yield return new Rewrite(i, 1, [recased], RewriteClauseKind.English);
         }
     }
+
+    /// <summary>文節 i が、単独で書いた語か (ASCII の英数字につながらず、引用符・コードの中でもない)。</summary>
+    internal static bool StandsAlone(IReadOnlyList<RewriteClause> clauses, int i, TypedContext context) =>
+        Separated(Outward(clauses, i, -1, context)) && Separated(Outward(clauses, i, 1, context)) &&
+        context.Quoted?.Invoke(string.Concat(clauses.Take(i).Select(c => c.Text))) != true;
 
     /// <summary>打った語 raw を一覧の表記にした形 (iphone → iPhone、iphone's → iPhone's)。直さないなら null。</summary>
     internal static string? Recase(string raw, TypedContext context)
