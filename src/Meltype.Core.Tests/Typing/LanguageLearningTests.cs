@@ -314,16 +314,11 @@ public static class LanguageLearningTests
     }
 
     [Fact]
-    public static void CompositionSize_LargerChoicesAreSaved()
+    public static void LegacyCompositionSize_PreservesOtherSettings()
     {
-        // 変換ボックスの文字をもっと大きくしたい (issue #164): 特大・最大 を選べて、保存しても残る
         using var directory = new TempDirectory();
-        var path = directory.File("config.json");
-        foreach (var size in new[] { CompositionSize.ExtraLarge, CompositionSize.Huge })
-        {
-            new Settings { CompositionSize = size }.Save(path);
-            Assert.Equal(size, Settings.Load(path).CompositionSize);
-        }
+        var path = directory.Write("config.json", """{"CompositionSize":"Huge","CompositionFont":"Meiryo"}""");
+        Assert.Equal("Meiryo", Settings.Load(path).CompositionFont);
     }
 
     [Fact]
@@ -493,7 +488,7 @@ public static class LanguageLearningTests
             ("let's go!", "let's go!"), ("I said no?", "I said no?"), ("sorena!", "それな！"), ("nande?", "なんで？"),
             // 記号の前・確定時の笑いの w (きたw！ の w が確定で消えていた)
             ("kitaw!", "きたw！"), ("hontow?w", "ほんとw？w"),
-            // 語の辞書の話し言葉 (general.txt の りょかい・ほんとに)
+            // 語の辞書の話し言葉 (spoken.txt の りょかい・ほんとに)
             ("ryokai", "りょかい"), ("hontonisugoi", "ほんとにすごい"),
             // Issue #1216: not|とっている になっていた。Issue #1193: えんv になっていた
             ("nottotteiru", "のっとっている"), ("env", "env"),
@@ -546,6 +541,25 @@ public static class LanguageLearningTests
         k.Type("\n");
         Assert.Equal("ご", k.Host.Document, "Shift+Space で日本語の候補が先頭");
         Assert.Equal(false, memory.Get("go"), "日本語で確定したので、次から日本語");
+    }
+
+    [Fact]
+    public static void ShiftSpace_ReadsTheLastNOfAnEnglishWordAtTheEndOfTheInput()
+    {
+        // 小文字の英語の語の最後の n は、語だけでは ん と読まない (英文の中の pen を日本語にしない) が、
+        // 打ち終えた入力の最後の n は、日本語の区間と同じく ん と読む。Enter は英字のまま、Shift+Space はローマ字として読んで変換する
+        var memory = new LanguageMemory(null);
+        // すん はローマ字として読めるので、きょう と同じく 2 回直して覚える
+        memory.Remember("sun", english: true, explicitChoice: true);
+        memory.Remember("sun", english: true, explicitChoice: true);
+        var k = new TypingHarness.Keyboard(languages: memory);
+        k.Type("sun\n");
+        Assert.Equal("sun", k.Host.Document, "Enter は覚えたとおり英字");
+        k = new TypingHarness.Keyboard(languages: memory);
+        k.Type("sun");
+        k.TypeKeys((VirtualKeys.Space, true));
+        k.Type("\n");
+        Assert.Equal("すん", k.Host.Document, "Shift+Space で日本語の候補が先頭");
     }
 
     [Fact]
