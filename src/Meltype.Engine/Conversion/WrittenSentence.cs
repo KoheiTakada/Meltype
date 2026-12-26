@@ -12,8 +12,9 @@ public sealed partial class KanaKanjiConverter
     /// <summary>The costs of the dictionary are 500 for a factor of e. Less and more were worse on held-out sentences.</summary>
     private const int CostOfE = 500;
 
-    /// <summary>How much better the other text has to be, so that nothing changes for a trifle.</summary>
-    private const int Margin = 300;
+    /// <summary>How many times the odds of the model count. It reads all of the text before a word, and the costs only words next to and near
+    /// each other: with 1 it was turned down in many places where it was right. With 3 and more technical sentences got worse.</summary>
+    private const int ModelWeight = 2;
 
     /// <summary>Finds the words of what a model wrote for the reading after the text, or null when it is not a text of this
     /// reading.</summary>
@@ -42,8 +43,8 @@ public sealed partial class KanaKanjiConverter
             var (mine, other) = (ours[i..a], theirs[j..b]);
             var instead = TextOf(other, lat.InDigits);
             bool take = instead != TextOf(mine, lat.InDigits) && !mine.Exists(IsGiven)
-                && CostOfE * written.Answer.OddsAgainst(TextOf(ours[i..], lat.InDigits), at)
-                    > Whole([.. taken, .. other, .. ours[a..]]) - Whole([.. taken, .. ours[i..]]) + Margin;
+                && CostOfE * ModelWeight * written.Answer.OddsAgainst(TextOf(ours[i..], lat.InDigits), at)
+                    > Whole([.. taken, .. other, .. ours[a..]]) - Whole([.. taken, .. ours[i..]]);
             taken.AddRange(take ? other.ConvertAll(w => w.From(WordSource.Zenzai)) : mine);
             foreach (var word in other) at += WrittenAt(written.Answer.Text.AsSpan(at), word)!.Length;
             (i, j) = (a, b);
