@@ -15,8 +15,10 @@ namespace Meltype.Rewriting;
 /// 隣り合う 2〜3 文節の定型句は 1 文節にまとめて書き換える ([うちの, 会社] → 弊社)。
 /// 語彙や変換表は dictionaries/special/keigo.txt から読み込み、コードは読み込みと適用規則のみを持つ。
 /// </summary>
-internal static class KeigoRule
+internal sealed class KeigoRewriter : IRewriter
 {
+    public static readonly KeigoRewriter Instance = new();
+
     private static readonly ImmutableArray<string> AlreadyKeigoEndings;
     private static readonly ImmutableArray<string> AlreadyPoliteEndings;
     private static readonly FrozenDictionary<string, string> ReadingWords;
@@ -42,7 +44,7 @@ internal static class KeigoRule
     private static readonly ImmutableArray<string> NonRequestTeEndings;
 
 #pragma warning disable CA1810 // 表は keigo.txt を 1 回読んでまとめて作る
-    static KeigoRule()
+    static KeigoRewriter()
     {
         var alreadyKeigo = new List<string>();
         var alreadyPolite = new List<string>();
@@ -186,8 +188,8 @@ internal static class KeigoRule
         public bool IsEnglish { get; } = english;
     }
 
-    /// <summary>文節の並びと直前の文脈 (確定した文字) から、敬語に書き換える案を返す。</summary>
-    public static IEnumerable<Rewrite> Propose(IReadOnlyList<RewriteClause> clauses, string? before)
+    /// <inheritdoc/>
+    public IEnumerable<Rewrite> Propose(IReadOnlyList<RewriteClause> clauses, string? before)
     {
         if (clauses.Count == 0) return [];
         var spans = Convert([.. clauses.Select((c, i) => new Span(i, 1, c.Reading, c.Text, c.Kind != RewriteClauseKind.Japanese))], before);

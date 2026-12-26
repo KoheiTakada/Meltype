@@ -29,15 +29,22 @@ internal sealed record Rewritten(IReadOnlyList<RewriteClause> Original, IReadOnl
 }
 
 /// <summary>
-/// 文節の並びに、規則が返した書き換えの案を当てる。見せ方の規則 (Meltype.Notation) と違い、書き換えた形は候補から元に戻せる。
-/// 規則は案を返すだけで、元の文節を持つ・元の文字を候補に残すのはここだけで行う。どの規則を使うかは呼び出し元が決める。書き換えた形は学習しない。
+/// 変換した文を、ユーザーの選んだ文体に書き換える規則。見せ方の規則 (Meltype.Notation) と違い、書き換えた形は候補から元に戻せる。書き換えた形は学習しない。
+/// 一度に使うのは 1 つ (Conversion の ConversionEnv.Rewriter)。書き換えても読みは元のままなので、別の規則を続けて当てると、読みから作る規則が前の書き換えを消す。
 /// </summary>
-internal static class Rewriter
+internal interface IRewriter
 {
-    /// <summary>clauses に案 proposals を当てた並び。案の Count が 1 未満・並びの外・ほかの案と重なるなら例外にする。</summary>
-    public static IReadOnlyList<Rewritten> Apply(IReadOnlyList<RewriteClause> clauses, IEnumerable<Rewrite> proposals)
+    /// <summary>文節の並び clauses と、その前に確定した文字 before から、書き換えの案を返す。案どうしは重ならない。</summary>
+    IEnumerable<Rewrite> Propose(IReadOnlyList<RewriteClause> clauses, string? before);
+}
+
+/// <summary><see cref="IRewriter"/> の案を当てる処理。元の文節を持つ・元の文字を候補に残すのは、規則ごとに書かずここだけで行う。</summary>
+internal static class RewriterExtensions
+{
+    /// <summary>clauses に rewriter の案を当てた並び。案の Count が 1 未満・並びの外・ほかの案と重なるなら例外にする。</summary>
+    public static IReadOnlyList<Rewritten> Rewrite(this IRewriter rewriter, IReadOnlyList<RewriteClause> clauses, string? before)
     {
-        var rewrites = proposals.OrderBy(r => r.Start).ToList();
+        var rewrites = rewriter.Propose(clauses, before).OrderBy(r => r.Start).ToList();
         for (var i = 0; i < rewrites.Count; i++)
         {
             var rewrite = rewrites[i];

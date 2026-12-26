@@ -72,17 +72,16 @@ internal static class EngineClauses
     }
 
     /// <summary>
-    /// 変換エンジンが返した文節の並びに、書き換えの規則 (敬語: <see cref="KeigoRule"/>) を当てる。
+    /// 変換エンジンが返した文節の並びに、書き換えの規則 (<see cref="ConversionEnv.Rewriter"/>) を当てる。
     /// 書き換えた文節は、書き換えた形と元の文字だけを候補にする 1 つのまとまり (<see cref="Clause.Rewritten"/>)。
     /// </summary>
     internal static List<Clause> PostProcessJapaneseClauses(IReadOnlyList<Clause> clauses, ConversionEnv env, string? before) =>
-        env.Settings.KeigoMode ? Rewrite(clauses, c => KeigoRule.Propose(c, before)) : [.. clauses];
+        env.Rewriter is { } rewriter ? Rewrite(clauses, rewriter, before) : [.. clauses];
 
-    /// <summary>文節の並びに、規則 propose が返した案を当てる (<see cref="Rewriter"/>)。</summary>
-    internal static List<Clause> Rewrite(IReadOnlyList<Clause> clauses, Func<IReadOnlyList<RewriteClause>, IEnumerable<Rewrite>> propose)
+    /// <summary>文節の並びを rewriter で書き換える。before は並びより前に確定した文字。</summary>
+    internal static List<Clause> Rewrite(IReadOnlyList<Clause> clauses, IRewriter rewriter, string? before)
     {
-        List<RewriteClause> input = [.. clauses.Select(c => new RewriteClause(c.IsEnglish ? RewriteClauseKind.English : RewriteClauseKind.Japanese, c.First, c.Reading))];
-        var rewritten = Rewriter.Apply(input, propose(input));
+        var rewritten = rewriter.Rewrite([.. clauses.Select(c => new RewriteClause(c.IsEnglish ? RewriteClauseKind.English : RewriteClauseKind.Japanese, c.First, c.Reading))], before);
         var result = new List<Clause>(rewritten.Count);
         var index = 0;
         foreach (var r in rewritten)
