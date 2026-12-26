@@ -12,6 +12,7 @@ public static class ConstantConversionTests
     [Theory]
     [InlineData("ennshuuritsu", "3.141592653589793", "π")]
     [InlineData("ougonnhi", "1.618033988749894", "φ")]
+    [InlineData("aperi-teisuu", "1.202056903159594", "ζ(3)")]
     [InlineData("abogadoroteisuu", "6.02214076×10²³ mol⁻¹", "6.02214076e23", "Nᴀ")]
     [InlineData("kitaiteisuu", "8.314462618 J/(mol·K)", "8.314462618", "R")]
     [InlineData("purannkuteisuu", "6.62607015×10⁻³⁴ J·s", "6.62607015e-34", "h")]
