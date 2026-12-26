@@ -1,4 +1,4 @@
-# Meltype Zenz (Zenzai のモデル) が誤変換し、Mozc だけなら正しく変換できる語句 (Mozc も間違える語句は dictionaries/words/general.txt)。
+# Meltype Zenz (Zenzai のモデル) が誤変換し、Mozc だけなら正しく変換できる語句 (Mozc も間違える語句は dictionaries/words/ の語の辞書)。
 # Zenz を更新して正しく変換されるようになった語句は消す。形式は語の辞書。
 # Issue #2866: 「メスガキ口調」を文節に分けない
 メスガキ口調	CLASS NOUN	READING めすがきくちょう
@@ -11,4 +11,4 @@
 # Zenzai が 下車前と向こう にする (#3199。Mozc だけなら 下車前途無効)
 下車前途無効	CLASS NOUN	READING げしゃぜんとむこう
 # Zenzai が あごでは絵を追う にする (#2976。Mozc だけなら 顎で蠅を追う)
-顎で蠅を追う	CLASS NOUN	READING あごではえをおう
+顎で蠅を追う	CLASS VERB_GODAN_W	READING あごではえをおう

@@ -18,6 +18,7 @@ internal enum Platform
     Windows = 1,
     Mac = 2,
     Linux = 4,
+    Android = 8,
 }
 
 /// <summary>
@@ -35,18 +36,6 @@ public enum RomajiTable
 {
     [Description("標準")] Standard,
     [Description("AZIK")] Azik,
-}
-
-/// <summary>変換ボックスの文字の大きさ。</summary>
-public enum CompositionSize
-{
-    /// <summary>入力欄の文字の高さ (キャレットの高さ) に合わせる。分からなければ「中」。</summary>
-    [Description("自動 (入力欄に合わせる)")] Auto,
-    [Description("小")] Small,
-    [Description("中")] Medium,
-    [Description("大")] Large,
-    [Description("特大")] ExtraLarge,
-    [Description("最大")] Huge,
 }
 
 /// <summary>変換ボックスを出す位置。</summary>
@@ -206,6 +195,9 @@ public sealed class Settings
     [Category("Meltype"), DisplayName("有効にする")]
     public bool Enabled { get; set; } = true;
 
+    [Browsable(false), Platforms(Platform.Android), Description("Android でコピーしたものをクリップボード履歴に記録する。")]
+    public bool ClipboardHistoryEnabled { get; set; }
+
     [Category("Meltype"), DisplayName("動作モード"), Platforms(Platform.Windows)]
     [JsonConverter(typeof(InputModeJsonConverter))]
     public InputMode Mode { get; set; } = InputMode.Tsf;
@@ -224,9 +216,6 @@ public sealed class Settings
     [Category("英語 / 日本語の判定"), DisplayName("英字を主に入力 (変換キー / ↓ で日本語に)"),
      Description("Microsoft IME の「主に英語を入力する」と同じです。")]
     public bool EnglishFirstInput { get; set; }
-
-    [Category("英語 / 日本語の判定"), DisplayName("英数状態でもローマ字を検知"), Platforms(Platform.Windows | Platform.Linux)]
-    public bool DirectModeAutoDetect { get; set; }
 
     [Category("英語 / 日本語の判定"), DisplayName("/ $ @ で始まる語はそのまま入力"),
      Description("例: /command・$skill・@ファイル名")]
@@ -360,7 +349,8 @@ public sealed class Settings
     [Category("キー操作"), DisplayName("変換中の Esc は選んだ文節だけをかなに戻す")]
     public bool EscRevertsSelectedClause { get; set; }
 
-    [Category("キー操作"), DisplayName("変換中の F6〜F10 は選んだ文節だけに効かせる")]
+    [Category("キー操作"), DisplayName("変換中の F6〜F10 は選んだ文節だけに効かせる"),
+     Description("OFF でも、文節の区切りを変えた後は選んだ文節だけに効きます。")]
     public bool FunctionKeysAffectSelectedClause { get; set; }
 
     [Category("キー操作"), DisplayName("変換中の矢印キーを ATOK と同じにする"),
@@ -389,9 +379,6 @@ public sealed class Settings
 
     [Category("表示"), DisplayName("変換ボックスの位置"), Platforms(Platform.Windows)]
     public CompositionPlacement CompositionPlacement { get; set; } = CompositionPlacement.Overlay;
-
-    [Category("表示"), DisplayName("変換ボックスの文字の大きさ"), Platforms(Platform.Windows)]
-    public CompositionSize CompositionSize { get; set; } = CompositionSize.Auto;
 
     [Category("表示"), DisplayName("変換ボックスのフォント"), Platforms(Platform.Windows)]
     public string CompositionFont { get; set; } = "";
@@ -509,6 +496,8 @@ public sealed class Settings
     [
         nameof(ZenzaiServerPath), nameof(ZenzaiModelPath),
         nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
+        // 履歴の許可は、この端末で選んだものを使う。
+        nameof(ClipboardHistoryEnabled),
     ];
 
     /// <summary>旧文字列を共通のキー一覧へ追加し、既存の登録と重なるものは一つにまとめる。</summary>

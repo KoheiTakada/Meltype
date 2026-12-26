@@ -33,13 +33,11 @@ public static class WordDictionaryTests
     [Fact]
     public static void EmbeddedDictionaries_ReadingsCanBeTyped()
     {
-        // 読みは打ったかなと完全一致で引くので、打って作れる文字列だけ: ひらがな、記号の読み (/ @ . ast)、
-        // ローマ字入力で全角になる記号 (-> の読みは ー＞)。全角の英数字は打っても出てこない
-        // 英字とかなが混ざる読み (IgGそがいやく・iphone15けーす) は、ASCII の部分を打った文字と照らす (ReadingLattice)
+        // 読みは打ったかなと完全一致で引くので、打って作れる文字列だけ: ひらがな、記号の読み (/ @ . ast)。
+        // 打った記号は半角のまま読みに入る (-> の読みは ー>)。全角の記号・英数字は打っても出てこない (#3064: ー＞ の読みでは → が出なかった)
+        // 英数字とかなが混ざる読み (IgGそがいやく・iphone15けーす) は、ASCII の部分を打った文字と照らす (ReadingLattice)
         static bool Typeable(string reading) =>
-            reading.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー' or 'ゔ' or '゛' or '゜' || c is > ' ' and <= '~') ||
-            reading.All(c => c is > ' ' and <= '~') ||
-            reading.All(c => c is 'ー' or (>= '！' and <= '／') or (>= '：' and <= '＠') or (>= '［' and <= '｀') or (>= '｛' and <= '～'));
+            reading.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー' or 'ゔ' or '゛' or '゜' || c is > ' ' and <= '~');
         var untypeable = Embedded()
             .SelectMany(d => d.Words.SelectMany(w => w.Readings.Where(r => !Typeable(r.Text)).Select(r => $"{d.Name}: {w.Surface} {r.Text}")));
         Assert.Empty(untypeable);
@@ -102,6 +100,9 @@ public static class WordDictionaryTests
             "IgG阻害薬\tCLASS NOUN\tREADING IgGそがいやく",
             "C++入門\tCLASS NOUN\tREADING c++にゅうもん",
             "IgG\tCLASS NOUN\tREADING IgG",
+            "銀狼LV.999\tCLASS PROPER_NOUN\tREADING ぎんろうれべる999\tREADING 9ろう SHORTENED",
+            "999\tCLASS NOUN\tREADING 999",
+            "ミ＝ゴ\tCLASS PROPER_NOUN\tREADING み=ご RARE\tREADING みご RARE",
         ];
         var csharp = WordDictionary.Parse("test.txt", string.Join('\n', lines))
             .SelectMany(w => w.Readings.Where(r => WordDictionary.ReachesMozcData(w.Class, w.Surface, w.Variant, r.Text, r.Shortened, r.Misspelled))
@@ -110,14 +111,15 @@ public static class WordDictionaryTests
         Assert.Equal(python.Order(StringComparer.Ordinal), csharp.Order(StringComparer.Ordinal));
     }
 
-    /// <summary>make-meltype-dictionary.py の words_for_mozc に、語の辞書 name (lines) だけのフォルダーを渡した結果 (読み・表記・CLASS をタブで区切った行)。</summary>
+    /// <summary>make-meltype-dictionary.py の words_for_mozc に、語の辞書 name (lines) だけの辞書のフォルダー (変換エンジンの補正の語句は空) を渡した結果 (読み・表記・CLASS をタブで区切った行)。</summary>
     private static List<string> WordsForMozc(string name, IEnumerable<string> lines)
     {
         // Python は、Windows の CI (setup-python) では python、Linux・macOS では python3
         var dir = AppContext.BaseDirectory;
         while (dir is not null && !File.Exists(Path.Combine(dir, "Meltype.sln"))) dir = Path.GetDirectoryName(dir);
-        using var words = new TempDirectory();
-        words.Write(name, string.Join('\n', lines));
+        using var dictionaries = new TempDirectory();
+        dictionaries.Write(Path.Combine("words", name), string.Join('\n', lines));
+        foreach (var fixes in WordDictionary.EngineFixNames) dictionaries.Write(Path.Combine("special", fixes), "");
         var start = new System.Diagnostics.ProcessStartInfo(OperatingSystem.IsWindows() ? "python" : "python3")
         {
             ArgumentList =
@@ -126,9 +128,9 @@ public static class WordDictionaryTests
                 "import importlib.util, pathlib, sys\n" +
                 "sys.stdout.reconfigure(encoding='utf-8')\n" +
                 "spec = importlib.util.spec_from_file_location('m', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n" +
-                "print('\\n'.join(f'{r}\\t{s}\\t{c}' for r, s, c, _ in m.words_for_mozc(pathlib.Path(sys.argv[2]))))",
+                "print('\\n'.join(f'{r}\\t{s}\\t{c}' for r, s, c, _ in m.words_for_mozc(pathlib.Path(sys.argv[2]), set())))",
                 Path.Combine(dir!, "native", "mozc", "make-meltype-dictionary.py"),
-                words.Path,
+                dictionaries.Path,
             },
             RedirectStandardOutput = true,
             StandardOutputEncoding = System.Text.Encoding.UTF8,
@@ -144,7 +146,7 @@ public static class WordDictionaryTests
     [Fact]
     public static void SpelledWords_MarkRareSpellingsAndWordsWithOnlyRareReadings()
     {
-        // 分野の辞書の英字の固有名詞 (domain-names.generated.txt の ITOH・domain-propernouns.generated.txt の TIS) は、読みがどれも RARE なので綴りも RARE。英字の名前の予測には読みを出さない
+        // 分野の辞書の英字の固有名詞 (person-names.generated.txt の ITOH・propernouns.generated.txt の TIS) は、読みがどれも RARE なので綴りも RARE。英字の名前の予測には読みを出さない
         Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "itoh" && w.Rare && w.Readings.IsEmpty);
         Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "tis" && w.Rare);
         // SPELLING の RARE (web-services.txt の DeNA) は、読みを予測に出す

@@ -61,6 +61,30 @@ public static class UtilityConversionTests
     }
 
     [Fact]
+    public static void Today_OffersEachNotationAndRaisesTheChosenOne()
+    {
+        // 表記は設定で選ばせず、どれも候補に出して、選んだ表記を次の日も先に出す
+        var k = new Keyboard(now: () => Tuesday);
+        k.Type("kyou ");
+        var dates = k.Host.View!.Candidates;
+        foreach (var expected in new[] { "261110", "2026.11.10", "11/10(火)", "11/10(Tue)", "令和8年11月10日", "20261110" })
+            Assert.True(dates.Contains(expected), expected + ": " + string.Join(", ", dates));
+
+        var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
+        for (var i = 0; i < 2; i++)
+        {
+            var chosen = new Keyboard(utilityFormats: formats, now: () => Tuesday);
+            chosen.Type("kyou ");
+            for (var n = 0; n < 40 && chosen.Showing != "261110"; n++) chosen.Press(VirtualKeys.Space);
+            Assert.Equal("261110", chosen.Showing);
+            chosen.Type("\n");
+        }
+        var next = new Keyboard(utilityFormats: formats, now: () => Tuesday.AddDays(1));
+        next.Type("kyou ");
+        Assert.Equal("261111", next.Host.View!.Candidates[1], "次の日も選んだ表記を先に出す: " + string.Join(", ", next.Host.View.Candidates));
+    }
+
+    [Fact]
     public static void Today_IsOfferedOnlyForTheWholeInput()
     {
         var k = new Keyboard(now: () => Tuesday);
@@ -244,7 +268,7 @@ public static class UtilityConversionTests
     [Fact]
     public static void HarderVariant_ByPhrase()
     {
-        // 「難しい方の斎藤」のように呼ぶ旧字体・異体字を、むずかしいほうの + 読み で出す (domain-variant-kanji.txt)。
+        // 「難しい方の斎藤」のように呼ぶ旧字体・異体字を、むずかしいほうの + 読み で出す (variant-kanji.txt)。
         // 変換エンジンが 難しい方の|斎藤 と文節に分けても、読み全体が補助辞書の語なので 1 つの文節にまとめ、2 番目の候補に出す
         var converter = new SplitConverter(new() { ["むずかしいほうのさいとう"] = [new("むずかしいほうの", "難しい方の"), new("さいとう", "斎藤")] });
         var k = new Keyboard(converter: converter);

@@ -135,9 +135,6 @@ internal sealed class WordJudge
     // 日本語のローマ字の途中を英語の接頭辞と誤認しないよう、日本語に続けて拾うのは明示した英数字表記だけ。
     internal static readonly FrozenSet<string> NumericHyphenatedWords = ["r-18", "sub-6", "gpt-6.7"];
 
-    /// <summary>- を付けて使う英語の接頭辞か (e、re、co …)。英数状態で、- の後を見てから英語か決めるのに使う。</summary>
-    public static bool IsHyphenPrefix(string lower) => HyphenPrefixes.Contains(lower);
-
     /// <summary>- の入った英単語か (e-mail、co-op、re-do、x-ray)。</summary>
     public bool IsHyphenatedEnglishWord(LanguageMemory? learning, string lower)
     {
@@ -181,15 +178,12 @@ internal sealed class WordJudge
     /// <summary>
     /// 小文字で打った、treat-as-japanese.txt の語と同じ綴りの固有名詞か (wakatte は わかって、Wakatte.TV は固有名詞)。
     /// 英単語の辞書には固有名詞の小文字も入っているので、固有名詞で見分ける。
-    /// standaloneAfterEnglish のとき (英語の後に、1 語だけで打った語) は、固有名詞でもある知っている英単語 (node は Node でもあり、英単語の node でもある) を除く。
-    /// 英単語としても読めないと、exit の後の node が ので にしかならない (#3390)。
-    /// 同じ語の中で英字に続く所 (CLInode・Releasenode の node) は、英語の後の ので のことが多いので除かない。
     /// </summary>
-    internal bool IsLowercaseJapaneseProperNoun(LanguageMemory? learning, ReadOnlySpan<char> span, bool standaloneAfterEnglish = false)
+    internal bool IsLowercaseJapaneseProperNoun(LanguageMemory? learning, ReadOnlySpan<char> span)
     {
         for (var i = 0; i < span.Length; i++)
             if (!char.IsAsciiLetterLower(span[i])) return false;
-        return learning?.Get(span) is null && ProperNouns.Contains(span) && !(standaloneAfterEnglish && _english.IsKnownWord(span)) &&
+        return learning?.Get(span) is null && ProperNouns.Contains(span) &&
             _japaneseKana.Contains(Romaji.ConvertLenient(span.ToString(), final: true));
     }
 
@@ -212,8 +206,11 @@ internal sealed class WordJudge
     /// <summary>知っている英単語 (DictionarySource.LoadEnglish) と固有名詞の小文字の語か。</summary>
     internal bool IsDictionaryWord(ReadOnlySpan<char> lower) => _english.Words.ContainsWord(lower);
 
-    /// <summary>同梱の英単語の辞書の語の頭か (打ちかけの英単語)。</summary>
-    internal bool IsEnglishPrefix(ReadOnlySpan<char> span) => _english.IsPrefix(span);
+    /// <summary>
+    /// 同梱の英単語の辞書・固有名詞・よく使う英単語の一覧の語の頭か (打ちかけの英単語)。
+    /// 一覧を <see cref="IsLatticeEnglishWord"/> と揃える: 打ち終わると英語になる語 (dissatisfaction) の途中 (dissatisfactio) を、かなと英字に割らない (#1482)。
+    /// </summary>
+    internal bool IsEnglishPrefix(ReadOnlySpan<char> lower) => _english.IsPrefix(lower) || BuiltInWordChecker.Shared.HasPrefix(lower);
 
     /// <summary>english-even-if-romaji.txt (ローマ字として読めても英単語として読むことが多い語) の語か。</summary>
     internal static bool IsReadableEnglish(ReadOnlySpan<char> lower) => ReadableEnglish.Value.Contains(lower);
