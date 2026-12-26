@@ -67,7 +67,7 @@ public static class KeigoTests
 
     /// <summary>敬語モードの書き換えの規則を、変換エンジンが返した文節の並びに当てる。</summary>
     private static List<Clause> Keigo(IReadOnlyList<Clause> clauses, string? before = null) =>
-        EngineClauses.RewriteConverted(clauses, new Meltype.Rewriting.ConvertedContext(before ?? "", Keigo: true));
+        EngineClauses.Rewrite(clauses, c => Meltype.Rewriting.KeigoRule.Propose(c, before));
     [Fact]
     public static void KeigoMode_IdiomRewrittenAgain_KeepsTheIdiomAsACandidate()
     {

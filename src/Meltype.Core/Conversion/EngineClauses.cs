@@ -26,9 +26,9 @@ internal static class EngineClauses
     internal static List<Clause> BuildClauses(CompositionTextState text, ConversionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, ConversionUse use)
     {
         var clauses = new List<Clause>();
-        var rewritten = TextComposer.Rewritten(segments, env);
+        var shown = TextComposer.TypedSpans(segments, env);
         // 英語の文節は打った英字 (github) を変換エンジンに渡す (TextComposer.SegmentClauses と同じ)。
-        // 最初の候補が大文字小文字だけ違う (書き換えた GitHub) なら打った英字、それ以外 (ユーザー辞書の ;ty → ありがとうございます) は最初の候補
+        // 最初の候補が大文字小文字だけ違う (固有名詞を直した GitHub) なら打った英字、それ以外 (ユーザー辞書の ;ty → ありがとうございます) は最初の候補
         string Before() => SegmentBefore(env, string.Concat(clauses.Select(c => c is Clause.English && string.Equals(c.First, c.Reading, StringComparison.OrdinalIgnoreCase) ? c.Reading : c.First)));
         for (var s = 0; s < segments.Count; s++)
         {
@@ -40,7 +40,7 @@ internal static class EngineClauses
                     clauses.Add(new Clause.English(segment.Raw, [segment.Raw]));
                     continue;
                 }
-                var english = ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. ClauseCandidates.EnglishCandidates(env, rewritten[s])]);
+                var english = ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. ClauseCandidates.EnglishCandidates(env, segment.Raw, shown[s].Text)]);
                 // 記号だけの英語区間にも、同梱の記号候補 (... → …) を出す。
                 if (segment.Raw.All(c => !char.IsLetterOrDigit(c)))
                     english = ClauseCandidates.Distinct([.. english, .. env.Sources.Candidates?.Lookup(segment.Raw) ?? []]);
@@ -72,17 +72,17 @@ internal static class EngineClauses
     }
 
     /// <summary>
-    /// 変換エンジンが返した文節の並びに、書き換えの規則 (<see cref="RewriteRules.Converted"/>: 敬語) を当てる。
+    /// 変換エンジンが返した文節の並びに、書き換えの規則 (敬語: <see cref="KeigoRule"/>) を当てる。
     /// 書き換えた文節は、書き換えた形と元の文字だけを候補にする 1 つのまとまり (<see cref="Clause.Rewritten"/>)。
     /// </summary>
     internal static List<Clause> PostProcessJapaneseClauses(IReadOnlyList<Clause> clauses, ConversionEnv env, string? before) =>
-        RewriteConverted(clauses, new ConvertedContext(before ?? "", env.Settings.KeigoMode));
+        env.Settings.KeigoMode ? Rewrite(clauses, c => KeigoRule.Propose(c, before)) : [.. clauses];
 
-    /// <summary><see cref="PostProcessJapaneseClauses"/> の、文脈 context で書き換えた文節の並び。</summary>
-    internal static List<Clause> RewriteConverted(IReadOnlyList<Clause> clauses, ConvertedContext context)
+    /// <summary>文節の並びに、規則 propose が返した案を当てる (<see cref="Rewriter"/>)。</summary>
+    internal static List<Clause> Rewrite(IReadOnlyList<Clause> clauses, Func<IReadOnlyList<RewriteClause>, IEnumerable<Rewrite>> propose)
     {
-        if (clauses.Count == 0) return [];
-        var rewritten = RewriteRules.Converted([.. clauses.Select(c => new RewriteClause(c.IsEnglish ? RewriteClauseKind.English : RewriteClauseKind.Japanese, c.First, c.Reading))], context);
+        List<RewriteClause> input = [.. clauses.Select(c => new RewriteClause(c.IsEnglish ? RewriteClauseKind.English : RewriteClauseKind.Japanese, c.First, c.Reading))];
+        var rewritten = Rewriter.Apply(input, propose(input));
         var result = new List<Clause>(rewritten.Count);
         var index = 0;
         foreach (var r in rewritten)
@@ -91,7 +91,7 @@ internal static class EngineClauses
             index += r.Original.Count;
             if (original is [var source] && r.Text == source.First) result.Add(source);
             else
-                result.Add(new Clause.Rewritten(string.Concat(original.Select(o => o.Reading)), r.Candidates, original, r.Kind == RewriteClauseKind.English)
+                result.Add(new Clause.Rewritten(string.Concat(original.Select(o => o.Reading)), r.Candidates, original)
                 {
                     Leading = 1,
                     NotLearned = [.. r.Texts],

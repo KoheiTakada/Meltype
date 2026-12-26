@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Rewriting;
+using Meltype.Conversion;
+using Meltype.Notation;
 
 namespace Meltype.Tests;
 
-/// <summary>書き換えの規則 (<see cref="RewriteRules"/>) の表。</summary>
-public static class RewriteTests
+/// <summary>固有名詞の表記 (<see cref="ProperNounCase"/>) の表。</summary>
+public static class ProperNounCaseTests
 {
-    private static readonly TypedContext Context = new(
+    private static readonly ProperNounContext Context = new(
         word => word switch
         {
             "github" => "GitHub",
@@ -25,18 +26,18 @@ public static class RewriteTests
         },
         word => word is "apple" or "typescript");
 
-    private static RewriteClause E(string text) => new(RewriteClauseKind.English, text);
+    private static TextSpan E(string text) => new(SpanKind.English, text);
 
-    private static RewriteClause J(string text) => new(RewriteClauseKind.Japanese, text);
+    private static TextSpan J(string text) => new(SpanKind.Japanese, text);
 
-    private static RewriteClause P(string text) => new(RewriteClauseKind.Protected, text);
+    private static TextSpan P(string text) => new(SpanKind.Protected, text);
 
-    private static string Rewrite(RewriteClause[] clauses, TypedContext context) => string.Join(" ", RewriteRules.Typed(clauses, context).Select(r => r.Text));
+    private static string Recase(TextSpan[] clauses, ProperNounContext context) => string.Join(" ", ProperNounCase.Apply(clauses, context).Select(r => r.Text));
 
     [Fact]
-    public static void ProperNouns_AreRecasedOnlyInEnglishClauses()
+    public static void ProperNouns_AreRecasedOnlyInEnglishSpans()
     {
-        foreach (var (clauses, expected) in new (RewriteClause[], string[])[]
+        foreach (var (clauses, expected) in new (TextSpan[], string[])[]
                  {
                      ([E("github")], ["GitHub"]),
                      ([E("google")], ["Google"]),
@@ -52,15 +53,15 @@ public static class RewriteTests
                      ([E("typescript")], ["TypeScript"]), // 普通の英単語の綴りでも、表記が語の途中に大文字を含む
                  })
         {
-            Assert.Equal(string.Join(" ", expected), Rewrite(clauses, Context));
+            Assert.Equal(string.Join(" ", expected), Recase(clauses, Context));
         }
     }
 
     [Fact]
     public static void ProperNouns_AreRecasedOnlyWhenBothNeighborsSeparateTheWord()
     {
-        // (文節の並び, キャレットの前の確定済みの文字, キャレットの後ろの確定済みの文字, 直すか)
-        foreach (var (clauses, preceding, following, recased) in new (RewriteClause[], string?, string?, bool)[]
+        // (区間の並び, キャレットの前の確定済みの文字, キャレットの後ろの確定済みの文字, 直すか)
+        foreach (var (clauses, preceding, following, recased) in new (TextSpan[], string?, string?, bool)[]
                  {
                      ([E("github"), E(" "), J("no")], null, null, true),
                      ([E("github"), J("no")], null, null, true), // 日本語の区間の英字はかなで見せる
@@ -96,8 +97,8 @@ public static class RewriteTests
                  })
         {
             var context = Context with { Preceding = () => preceding, Following = () => following };
-            var expected = string.Join(" ", clauses.Select(c => recased && c.Kind == RewriteClauseKind.English && Context.Canonical(c.Text) is { } canonical ? canonical : c.Text));
-            Assert.Equal(expected, Rewrite(clauses, context), $"{preceding}|{string.Concat(clauses.Select(c => c.Text))}|{following}");
+            var expected = string.Join(" ", clauses.Select(c => recased && c.Kind == SpanKind.English && Context.Canonical(c.Text) is { } canonical ? canonical : c.Text));
+            Assert.Equal(expected, Recase(clauses, context), $"{preceding}|{string.Concat(clauses.Select(c => c.Text))}|{following}");
         }
     }
 
@@ -106,16 +107,16 @@ public static class RewriteTests
     {
         // Quoted には、同じ入力の中で語より前に打った文字を渡す
         var context = Context with { Quoted = typed => typed.EndsWith('"') };
-        Assert.Equal("\" iphone", Rewrite([E("\""), E("iphone")], context));
-        Assert.Equal("iPhone", Rewrite([E("iphone")], context));
+        Assert.Equal("\" iphone", Recase([E("\""), E("iphone")], context));
+        Assert.Equal("iPhone", Recase([E("iphone")], context));
     }
 
     [Fact]
-    public static void Rewritten_KeepsTheOriginalAsTheNextCandidate()
+    public static void Word_IsRecasedLikeASpan()
     {
-        Assert.Equal("GitHub github", string.Join(" ", RewriteRules.Word("github", Context).Candidates));
-        Assert.Equal("hello", string.Join(" ", RewriteRules.Word("hello", Context).Candidates));
-        Assert.Equal("apple", string.Join(" ", RewriteRules.Word("apple", Context).Candidates));
-        Assert.Equal("github", RewriteRules.Word("github", Context with { Preceding = () => "src/" }).Text, "1 語もキャレットの前後の文字を見る");
+        Assert.Equal("GitHub", ProperNounCase.Word("github", Context));
+        Assert.Equal("hello", ProperNounCase.Word("hello", Context));
+        Assert.Equal("apple", ProperNounCase.Word("apple", Context));
+        Assert.Equal("github", ProperNounCase.Word("github", Context with { Preceding = () => "src/" }), "1 語もキャレットの前後の文字を見る");
     }
 }

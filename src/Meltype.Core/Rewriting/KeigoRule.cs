@@ -191,7 +191,7 @@ internal static class KeigoRule
     {
         if (clauses.Count == 0) return [];
         var spans = Convert([.. clauses.Select((c, i) => new Span(i, 1, c.Reading, c.Text, c.Kind != RewriteClauseKind.Japanese))], before);
-        return spans.Where(s => s.Count > 1 || s.Text != s.Original).Select(s => new Rewrite(s.Start, s.Count, s.Forms.Count > 0 ? s.Forms : [s.Original], RewriteClauseKind.Japanese));
+        return spans.Where(s => s.Count > 1 || s.Text != s.Original).Select(s => new Rewrite(s.Start, s.Count, s.Forms.Count > 0 ? s.Forms : [s.Original]));
     }
 
     /// <summary>まとめた定型句と、書き換えた形を入れたまとまりの並び。</summary>
