@@ -134,6 +134,7 @@ dotnet test --solution Meltype.sln
 dotnet run --project src/Meltype.Core.DevTools -- --eval # 品質テスト（正解率と外れた例）
 dotnet run --project src/Meltype.Core.DevTools -- --repro kyouhagoogle enter # 打ったときの表示と確定結果
 dotnet run --project src/Meltype.Core.DevTools -- --repro # 打ったキーを 1 行ずつ読んで続けて試す
+(echo kyouhagoogle; echo exit node) | dotnet run --project src/Meltype.Core.DevTools -- --repro # 標準入力から何語もまとめて試す
 dotnet run --project src/Meltype.Core.DevTools -- --repro 26niti space --learn "niti → （日）" # 先に学習させてから打つ
 dotnet run --project src/Meltype.Core.DevTools -- --segments kyouhagoogle # 単位と英日区間分け
 dotnet run --project src/Meltype.Core.DevTools -- --version
