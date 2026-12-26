@@ -148,7 +148,7 @@ internal static class EngineContext
 
     /// <summary>
     /// 答えの確からしさを辞書と比べるときの、Zenzai の文脈: 直前の 40 文字。改行は空白にする。
-    /// 無ければ空。文脈の無い 1 語だけの読みは聞かない (<see cref="EngineConverter"/>) ので、代わりの文脈は渡さない。
+    /// 無ければ空。代わりの文脈 (<see cref="ZenzaiConverter.NeutralContext"/>) を渡しても、辞書と比べた結果は良くならない (実測)。
     /// </summary>
     public static string Tail(string? before)
     {

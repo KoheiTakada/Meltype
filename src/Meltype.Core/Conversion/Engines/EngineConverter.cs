@@ -31,7 +31,7 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
     {
         var before = request.Before ?? "";
         // 聞かない読みでも、Zenzai は起動しておく (次の文の答えに間に合うように)
-        if (request.Zenzai == ZenzaiUse.MozcOnly || zenzai?.Invoke() is not { IsAvailable: true } z || !IsWorthAsking(request, before))
+        if (request.Zenzai == ZenzaiUse.MozcOnly || zenzai?.Invoke() is not { IsAvailable: true } z || !request.Hiragana.Any(KanaChars.IsKana))
             return Convert(request.Hiragana, before, null);
         Subscribe(z);
         ModelAnswer? answer = null;
@@ -64,10 +64,6 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
         }
         yield return request with { Before = converter.InJapanese(before), Sentence = null };
     }
-
-    /// <summary>Zenzai に聞く値打ちがあるか。前の文字も無い 1 語だけの読みは、選ぶ手がかりが無く、辞書のほうが当たる。</summary>
-    private bool IsWorthAsking(ConversionRequest request, string before) => request.Hiragana is var reading && reading.Any(KanaChars.IsKana)
-        && (before.Length > 0 || request.Sentence?.Text.Length > reading.Length || engine.Converter.Dictionary.Readings.Find(reading) < 0 && !engine.UserWords.For(reading).ExtraWords(reading).Any());
 
     private List<ConversionClause> Convert(string reading, string before, ModelAnswer? answer)
     {
