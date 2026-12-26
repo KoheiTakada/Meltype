@@ -37,6 +37,8 @@ let
       ../../native/mozc/UT_DICTIONARIES
       ../../native/mozc/MOZC-UT-NOTICE.txt
       ../../dictionaries/words
+      ../../dictionaries/special/cheap-zenzai-clone.txt
+      ../../dictionaries/special/zenzai-guesses-wrong.txt
     ];
   };
   # sandbox ではネットワークに出られないので、UT_DICTIONARIES に固定した辞書をここで取り、
@@ -89,6 +91,14 @@ mozc.overrideAttrs (old: {
   # BUILD.bazel への足し方は native/mozc/build-mozc.sh と同じ
   postPatch = ''
     cd src
+    # Core が使う Mozc の命令と品詞の表の写しが、パッチを当てた Mozc と同じか確かめる (build-mozc.sh と同じ)
+    copies=${../../native/mozc/src}
+    for copy in $(cd "$copies" && find . -type f); do
+      if ! cmp -s "$copies/$copy" "$copy"; then
+        echo "native/mozc/src/''${copy#./} が、パッチを当てた Mozc の src/''${copy#./} と違います。" >&2
+        exit 1
+      fi
+    done
     ${mozc.passthru.setupBazelVendor vendorDeps}
     for name in dictionary_ut.txt dictionary_meltype.txt; do
       sed -i -E "s/^( *)\"dictionary09\\.txt\",\$/&\\n\\1\"$name\",/" data/dictionary_oss/BUILD.bazel
@@ -101,7 +111,7 @@ mozc.overrideAttrs (old: {
     runHook preBuild
     bazel build --action_env=HOME --lockfile_mode=error --vendor_dir=vendor_dir ${lib.escapeShellArgs bazelArgs}
     python3 ${meltypeSrc}/native/mozc/merge-ut-dictionary.py --mozc-src . --cache ${utDictionaries}
-    python3 ${meltypeSrc}/native/mozc/make-meltype-dictionary.py --mozc-src . --words ${meltypeSrc}/dictionaries/words
+    python3 ${meltypeSrc}/native/mozc/make-meltype-dictionary.py --mozc-src . --dictionaries ${meltypeSrc}/dictionaries
     bazel build --action_env=HOME --lockfile_mode=error --vendor_dir=vendor_dir ${lib.escapeShellArgs dataBazelArgs}
     runHook postBuild
   '';

@@ -132,7 +132,10 @@ foreach ($name in @('dictionary_ut.txt', 'dictionary_meltype.txt')) {
     [IO.File]::WriteAllText((Join-Path $src "data\dictionary_oss\$name"), '')
 }
 
-# Core (src\Meltype.Core) が使う Mozc の命令と品詞の表の写し (native\mozc\src) が、この版の Mozc と同じか確かめる。
+# Meltype のパッチ (mozc.patch) を当てる
+Invoke-Native git @('-C', $MozcSource, 'apply', $patch) 'mozc.patch を当てられませんでした。'
+
+# Core (src\Meltype.Core) が使う Mozc の命令と品詞の表の写し (native\mozc\src) が、パッチを当てたこの版の Mozc と同じか確かめる。
 # 違えば Core が Mozc と違う形でやり取りするので止める (build-mozc.sh と同じ)。
 $copies = Join-Path $here 'src'
 foreach ($copy in Get-ChildItem -LiteralPath $copies -File -Recurse) {
@@ -140,12 +143,9 @@ foreach ($copy in Get-ChildItem -LiteralPath $copies -File -Recurse) {
     $original = Join-Path $src $relative
     if (-not (Test-Path -LiteralPath $original) -or
         [Convert]::ToBase64String([IO.File]::ReadAllBytes($copy.FullName)) -ne [Convert]::ToBase64String([IO.File]::ReadAllBytes($original))) {
-        throw "native\mozc\src\$relative が Mozc ($commit) の src\$relative と違います。Mozc のファイルで置き換えてください。"
+        throw "native\mozc\src\$relative が、パッチを当てた Mozc ($commit) の src\$relative と違います。そのファイルで置き換えてください。"
     }
 }
-
-# Meltype のプロファイルを使うパッチ (mozc.patch) を当てる
-Invoke-Native git @('-C', $MozcSource, 'apply', $patch) 'mozc.patch を当てられませんでした。'
 
 Push-Location $src
 try {
@@ -175,7 +175,7 @@ try {
     # Mozc-UT の辞書と Meltype の語の辞書の語を足した Mozc のデータ (mozc.data)。mozc_server と同じ Mozc から作る
     # (Mozc は版の違うデータを読まない。build-mozc.sh と同じ)。mozc_server の options から、ターゲットだけを替える
     Invoke-PythonUtf8 @((Join-Path $here 'merge-ut-dictionary.py'), '--mozc-src', $src, '--cache', (Join-Path $MozcSource 'ut-dictionaries')) 'Mozc-UT の辞書を Mozc の辞書の形にできませんでした。'
-    Invoke-PythonUtf8 @((Join-Path $here 'make-meltype-dictionary.py'), '--mozc-src', $src, '--words', (Join-Path $here '..\..\dictionaries\words')) 'Meltype の語の辞書を Mozc の辞書の形にできませんでした。'
+    Invoke-PythonUtf8 @((Join-Path $here 'make-meltype-dictionary.py'), '--mozc-src', $src, '--dictionaries', (Join-Path $here '..\..\dictionaries')) 'Meltype の語の辞書を Mozc の辞書の形にできませんでした。'
     $options[1] = '//data_manager/oss:mozc_dataset_for_oss'
     Invoke-Native $Bazelisk (@('--nowindows_enable_symlinks') + $options) 'Mozc のデータのビルドに失敗しました。'
     $data = Get-ChildItem -Path (Join-Path $src 'bazel-out\*\bin\data_manager\oss\mozc.data') -ErrorAction SilentlyContinue |
