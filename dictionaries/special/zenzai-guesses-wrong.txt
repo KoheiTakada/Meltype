@@ -112,7 +112,8 @@
 六拍子の	CLASS NOUN	READING ろくびょうしの
 声部の進行	CLASS NOUN	READING せいぶのしんこう
 調号を書く	CLASS NOUN	READING ちょうごうをかく
-# 音楽理論の用語のうち、Mozc の辞書に無く、語の辞書 (domain-music-theory.txt) に入れても Zenzai が マルサ進行・4部音符 などにする語
+# 音楽理論の用語のうち、Mozc の辞書に無く、語の辞書 (music-theory.txt) に入れても Zenzai が マルサ進行・4部音符 などにする語。
+# 語としては music-theory.txt にも入れる。このファイルだけにあるのは、語でない句 (この和音・4拍子の) と、普段の文を壊さないように助詞を付けた形
 コンファメ進行	CLASS NOUN	READING こんふぁめしんこう
 コンファメ	CLASS NOUN	READING こんふぁめ
 丸サ進行	CLASS NOUN	READING まるさしんこう
