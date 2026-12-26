@@ -79,6 +79,9 @@ public static class EnglishAbbreviationTests
         }
         Assert.Equal("Please ", Committed("Pls ", expand: true));
         Assert.Equal("But I don't know", Committed("But idk\n", expand: true));
+        Assert.Equal("(I don't know)", Committed("(idk)\n", expand: true));
+        Assert.Equal("please!", Committed("pls!\n", expand: true));
+        Assert.Equal("messageをおくる", Committed("msgwookuru\n", expand: true));
     }
 
     [Theory]
@@ -87,6 +90,11 @@ public static class EnglishAbbreviationTests
     [InlineData("support\n", "support")]
     [InlineData("pls.com\n", "pls.com")]
     [InlineData("\"pls\n", "\"pls")]
+    [InlineData(";ty\n", ";ty")] // 定型文の読み
+    [InlineData("--msg\n", "--msg")]
+    [InlineData("msg=\n", "msg=")]
+    [InlineData("msg()\n", "msg()")]
+    [InlineData("#pls\n", "#pls")]
     [InlineData("github\n", "GitHub")]
     public static void OtherWords_AreNotExpanded_WhenEnabled(string typed, string expected) => Assert.Equal(expected, Committed(typed, expand: true));
 

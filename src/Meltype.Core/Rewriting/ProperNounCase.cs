@@ -42,7 +42,7 @@ internal static class ProperNounCase
     /// 文節 i の前 (step = -1) か後ろ (step = 1) の文字を、近い順に。隣の文節の打った文字の後に、文節の並びの外の確定済みの文字 (キャレットの前・後ろ) が続く。
     /// Kana は日本語の文節の文字か (英字をかなで見せる)。
     /// </summary>
-    private static IEnumerable<(char Char, bool Kana)> Outward(IReadOnlyList<RewriteClause> clauses, int i, int step, TypedContext context)
+    internal static IEnumerable<(char Char, bool Kana)> Outward(IReadOnlyList<RewriteClause> clauses, int i, int step, TypedContext context)
     {
         for (var j = i + step; j >= 0 && j < clauses.Count; j += step)
         {
@@ -66,5 +66,5 @@ internal static class ProperNounCase
     }
 
     /// <summary>空白でない ASCII の文字として見せるか (日本語の文節の英字は含めない)。</summary>
-    private static bool IsAscii((char Char, bool Kana) c) => !(c.Kana && char.IsAsciiLetter(c.Char)) && char.IsAscii(c.Char) && !char.IsWhiteSpace(c.Char);
+    internal static bool IsAscii((char Char, bool Kana) c) => !(c.Kana && char.IsAsciiLetter(c.Char)) && char.IsAscii(c.Char) && !char.IsWhiteSpace(c.Char);
 }
