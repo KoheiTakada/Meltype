@@ -249,7 +249,7 @@ internal static class ClauseCandidates
     /// 文節 clause の候補の一覧 candidates に、変換エンジンの候補の一覧 (はし → 橋 端 箸 …) を入れた並び。
     /// 変換エンジンの一覧は、文節が変換エンジンの答えと一緒に持っている一覧 (<see cref="Clause.Japanese.EngineCandidates"/>)。
     /// 持っていなければ (区切りを変えた文節・英語の文節) 読みだけで変換した答えから作る (<see cref="AnswerCandidates"/>)。
-    /// 日本語の文節は、最初の候補とユーザー辞書・同梱の辞書の語の後ろに足す (DictionaryWordsEnd)。
+    /// 日本語の文節は、最初の候補・変換エンジンの答え・ユーザー辞書と同梱の辞書の語 (DictionaryWordsEnd) の後ろに足す。
     /// 英語の文節は、ローマ字として読んだかなで一覧を引き、かなの候補 (go → ご) の後ろに足す。
     /// 足す一覧が無ければ candidates のまま。
     /// </summary>
@@ -257,9 +257,11 @@ internal static class ClauseCandidates
     {
         var reading = clause.IsEnglish ? RomajiReading(env, clause.Reading) : clause.Reading;
         if (reading is null) return candidates;
-        // 変換エンジンの候補は、日本語の文節では、最初の候補とユーザー辞書・同梱の辞書の語の後ろに入れる。
+        // 変換エンジンの候補は、日本語の文節では、最初の候補・変換エンジンの答え・ユーザー辞書と同梱の辞書の語の後ろに入れる。
         // 最初の候補のすぐ後ろに入れると、変換エンジンが知っている読みでは、辞書の語が候補の一覧の後ろに押しやられる (saiki → PSYQUI が 58 件中 51 番目: issue #1681)
-        var anchor = clause.IsEnglish ? IndexOf(candidates, reading) : Math.Max(DictionaryWordsEnd(env, candidates, reading), clause.Leading - 1);
+        // 学習・文脈の手がかりの語が最初の候補になると、変換エンジンの答えはその次に並ぶ。答えの前に一覧を入れると、Zenzai の答えが一覧 (Mozc の順) の中の順位まで下がる
+        var anchor = clause.IsEnglish ? IndexOf(candidates, reading)
+            : new[] { DictionaryWordsEnd(env, candidates, reading), clause.Leading - 1, clause.Engine is { } answer ? IndexOf(candidates, answer) : -1 }.Max();
         if (anchor < 0) return candidates;
         var engine = clause is Clause.Japanese { EngineCandidates: { } own } ? own : AnswerCandidates(env.Conversion.Convert(reading, null, ConversionUse.Standalone, env.Deadline));
         return DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. engine.Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
