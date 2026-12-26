@@ -52,8 +52,8 @@ public sealed partial class DictionaryBuilder
             AddEnglish(word, romaji.IsRomaji(word) ? EnglishList.Ambiguous : EnglishList.Common);
             Write(_english[word.ToLowerInvariant()], word);
         }
-        // countries that read as romaji to the end (Oman, San) are left to the words around them
-        foreach (var word in ListedWords(T("countries.txt"), File.ReadLines)) AddEnglish(word, romaji.IsRomaji(word) ? EnglishList.Ambiguous : EnglishList.Common);
+        // few write countries in Latin letters among Japanese: not どっかの Verde は for どっかの ver では, and Togo reads as とご to the end
+        foreach (var word in ListedWords(T("countries.txt"), File.ReadLines).Where(w => !romaji.IsRomaji(w))) AddEnglish(word, EnglishList.Rare);
         foreach (var name in (string[])["english-in-japanese.txt", "english-in-japanese-more.txt"])
             foreach (var line in File.ReadLines(T(name)))
                 if (ListedWords(line).ToArray() is [var word, var cost]) EnglishRow(word).SeenCost = int.Parse(cost, CultureInfo.InvariantCulture);
@@ -73,9 +73,6 @@ public sealed partial class DictionaryBuilder
                 AddEnglish(surface, surface.Length >= 4 && !romaji.IsRomaji(surface) ? EnglishList.Common : _spelledNames.Contains(surface) ? EnglishList.Ambiguous : EnglishList.None);
             if (_spelledNames.Contains(surface) && EnglishRow(surface) is var row && row.Written == surface) Write(row, surface);
         }
-        // these keys are far more often the Japanese word (ので, 誰)
-        foreach (var word in ListedWords(T("japanese.txt"), File.ReadLines))
-            if (_english.TryGetValue(word, out var row) && row.List != EnglishList.None) row.List = EnglishList.Rare;
         foreach (var name in (string[])["katakana-spellings.txt", "loanwords.txt"])
             foreach (var line in File.ReadLines(T(name)))
                 if (ListedWords(line).ToArray() is [var word, .. var katakana])
@@ -87,6 +84,9 @@ public sealed partial class DictionaryBuilder
             if (!line.StartsWith('#') && line.Split('\t') is [var noun, "n", var words] && !noun.All(Kana.IsHiragana))
                 foreach (var word in words.ToLowerInvariant().Split(',', StringSplitOptions.TrimEntries))
                     if (word.Length >= 3 && word.All(char.IsAsciiLetter) && (_nouns.TryGetValue(word, out var nouns) ? nouns : _nouns[word] = []) is { Count: < 6 } few) few.Add(noun);
+        // these keys are far more often the Japanese word (ので, 忍者, かるかん), but in an English sentence. No Japanese word reads like uniqlo
+        var readings = _items.Select(i => i.Reading).ToHashSet(StringComparer.Ordinal);
+        _onlyInEnglish.UnionWith(ListedWords(T("japanese.txt"), File.ReadLines).Where(w => romaji.IsRomaji(w) && readings.Contains(romaji.ToKana(w))));
         Log?.Invoke($"English words: {_english.Count}");
     }
 
@@ -98,6 +98,8 @@ public sealed partial class DictionaryBuilder
     }
 
     private readonly List<(string Word, string Japanese)> _loanwords = [];
+
+    private readonly HashSet<string> _onlyInEnglish = new(StringComparer.Ordinal);
 
     /// <summary>The Japanese nouns of an English word.</summary>
     private readonly Dictionary<string, List<string>> _nouns = new(StringComparer.Ordinal);
@@ -190,6 +192,10 @@ public sealed partial class DictionaryBuilder
             foreach (var kind in (PosKind[])[PosKind.Noun, PosKind.ProperNoun, PosKind.Suffix])
                 _weights[WordWeights.Next(first, WordWeights.Id(written.AsSpan(latin), WordNames.Letter(kind)))] = Together;
         }
+
+        foreach (var word in _onlyInEnglish)
+            if (_english.TryGetValue(word, out var row))
+                _english[word] = new English { Written = row.Written, Meanings = row.Meanings, Katakana = row.Katakana, TextCost = Math.Min(row.TextCost, RawEnglish.UsualInText) };
 
         var sorted = _english.OrderBy(w => w.Key, StringComparer.Ordinal).ToList();
         var rowOf = new List<int>();

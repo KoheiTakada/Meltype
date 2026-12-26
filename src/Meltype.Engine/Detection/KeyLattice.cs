@@ -420,7 +420,7 @@ internal sealed class KeyLattice
             var known = lexicon.Word(word, index, beforeHyphen: j < limit && _raw[j] == '-');
             // the last word may go on (meetin)
             bool unfinished = j == _raw.Length;
-            if (unfinished && i == 0 && _isStart && index >= 0 && (marks & EnglishMarks.Name) == 0) known = known with { Cost = known.Cost - Alone };
+            if (unfinished && i == 0 && _isStart && index >= 0) known = known with { Cost = known.Cost - Alone };
             if (unfinished && !(isKana && beginsJapanese)) known = known.OrCheaper(lexicon.Cheapest(listed).Plus(UnfinishedWord));
             int unknown = spelling + (unfinished ? 0 : letters.End(state));
             var (id, content) = _words.Dictionary.English.Ids(index, word);
@@ -432,11 +432,11 @@ internal sealed class KeyLattice
                 if (isKana && Cheapest(i, j, k => k is PosKind.Noun or PosKind.ProperNoun) is { } japanese)
                     (cost, id, content) = (Math.Min(cost, japanese.Cost - ThanTheNoun), WordWeights.Id(japanese.Surface, 'n'), WordWeights.Id(japanese.Surface));
             }
-            if (cost == int.MaxValue) continue;
-            Add(i, j, SpanKind.English, _words.Connections.IdOf(KeyPos.English), cost, "", id, content);
+            if (cost != int.MaxValue) Add(i, j, SpanKind.English, _words.Connections.IdOf(KeyPos.English), cost, "", id, content);
+            else if (known.InText is null) continue;
             // it begins with A, not a: a alone is あ
             if (!text || i == 0 && j == 1 && capitals == 0) continue;
-            cost = Math.Min(cost, known.InText ?? UnknownInEnglishText + unknown) - (i == 0 && _isStart ? TextAtStart : 0);
+            cost = Math.Min(cost, known.InText ?? UnknownInEnglishText + unknown) - (i == 0 && _isStart && !(j < _raw.Length && char.IsAsciiLetterOrDigit(_raw[j])) ? TextAtStart : 0);
             Add(i, j, SpanKind.English, _words.Connections.IdOf(KeyPos.EnglishText), cost, "", id, content);
             if (afterHyphen)
                 Add(new KeyNode { Begin = i, End = j, Kind = SpanKind.English, Lid = _words.Connections.IdOf(KeyPos.Hyphened), Rid = _words.Connections.IdOf(KeyPos.English), Cost = cost, Word = id, Content = content, IsEnglish = true });

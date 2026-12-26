@@ -41,6 +41,9 @@ internal record struct RawEnglish // compared by value, to keep each row once
 {
     public const short NoCost = short.MaxValue;
 
+    /// <summary>What most words cost in English text.</summary>
+    public const short UsualInText = 7600;
+
     /// <summary>What the weights of words in a row know it by when that is its katakana word (note = ノート), or 0.</summary>
     public uint Word;
     /// <summary>Where its <see cref="EnglishWords.Meanings"/> start, and how many there are.</summary>
