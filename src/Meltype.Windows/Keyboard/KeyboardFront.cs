@@ -68,6 +68,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     private IntPtr _lastLayout;
     private long _lastForcedClose;
     private int _forcedCloses;
+    private readonly VrChatTyping _vrChatTyping = new();
 
     /// <summary>
     /// 並べる入力。Key だけなら離したキー (Release は、押下を本体に送っていたら送る解放)、Event は押したキー、AltRelease は本体に答えを聞いて送り直す左右の Alt の解放、
@@ -351,6 +352,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         }
         lock (_gate) _sent.Add(e.PhysicalId);
         var output = Send(new ImeEvent.KeyPressed(key));
+        if (_composing) _vrChatTyping.Typed(_foreground.Current.ProcessName);
         // Shift・Ctrl は、本体が使った押下もアプリに通す。止めた押下は GetAsyncKeyState に表れないので、通さないと
         // 押したまま打った後のキー (変換中の Shift + ←) が修飾キーなしになる (#2118)。
         // Alt・Win は押して離すだけでメニューやスタートを開くので通さない (Shift・Ctrl の単独押しは下で防ぐ)
@@ -661,6 +663,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         _stale = true;
         Post(() =>
         {
+            // チャット欄を閉じた (送信した) か、ほかのウィンドウに移った
+            if (!attached) _vrChatTyping.Closed();
             // 変換を始めたときに読んだ入力欄でなく、今の入力欄で判断する
             _fieldAtComposition = null;
             if (_composing && !Send(new ImeEvent.StateRequested(), apply: false).State.HandlesInput) Abandon();
@@ -680,6 +684,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     {
         if (_composing) Send(new ImeEvent.CommitRequested());
         _composing = false;
+        _vrChatTyping.Closed();
         _composition.Hide();
         ReplayQueued();
         Send(new ImeEvent.StateRequested(), apply: false);
@@ -689,5 +694,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     {
         _pollTimer.Dispose();
         Stop();
+        _vrChatTyping.Dispose();
     }
 }
