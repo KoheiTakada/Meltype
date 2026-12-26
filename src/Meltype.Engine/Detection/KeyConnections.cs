@@ -52,6 +52,9 @@ internal sealed class KeyConnections
     /// <summary>English text begins, and Japanese follows it.</summary>
     private const int EnterText = 3300, LeaveText = 3900;
 
+    /// <summary>A second English word after a space: most of those are English text.</summary>
+    private const int AnotherEnglish = 900;
+
     /// <summary>A particle or the suffix of a noun that begins a sentence, of which more follows, ー at the beginning (-verbose), or a
     /// prefix at the end (4お), and the ending of a verb at the beginning.</summary>
     public const int LooseAffix = 4000, LooseEnding = 1100;
@@ -113,7 +116,8 @@ internal sealed class KeyConnections
         // like a number after an English word
         (KeyPos.English or KeyPos.EnglishText or KeyPos.EnglishHyphen or KeyPos.SpaceAfterEnglish or KeyPos.SpaceInEnglishText, KeyPos.Model or KeyPos.LastModel) => 0,
         (KeyPos.SpaceAfterJapanese, KeyPos.Model or KeyPos.LastModel) => _english.Before(0),
-        (KeyPos.English or KeyPos.SpaceAfterEnglish, KeyPos.SpaceAfterEnglish) or (KeyPos.SpaceAfterEnglish, KeyPos.English) => 0,
+        (KeyPos.English or KeyPos.SpaceAfterEnglish, KeyPos.SpaceAfterEnglish) => 0,
+        (KeyPos.SpaceAfterEnglish, KeyPos.English) => AnotherEnglish,
         (KeyPos.SpaceAfterEnglish, KeyPos.EnglishText) => EnterText,
         (KeyPos.EnglishText or KeyPos.SpaceInEnglishText, KeyPos.SpaceInEnglishText) or (KeyPos.SpaceInEnglishText, KeyPos.EnglishText) => 0,
         (KeyPos.SpaceAfterJapanese, KeyPos.SpaceAfterJapanese) => SpaceAfterJapanese,

@@ -20,7 +20,7 @@ internal readonly record struct EnglishWord(int? Cost, int? InText)
 /// <summary>The English words that the detection knows: those of the dictionary file and of the user's own lists.</summary>
 public sealed class LanguageLexicon
 {
-    private const int CommonCost = 5900, AmbiguousCost = 6300, RareCost = 6700, InText = 7600, RareInText = 9700;
+    private const int CommonCost = 5000, AmbiguousCost = 6000, RareCost = 6700, InText = 7600, RareInText = 9700;
 
     /// <summary>What a word costs more in Latin letters than the dictionary says, for a word that the dictionary writes like that
     /// (it was made for kana) and for one it has in katakana.</summary>

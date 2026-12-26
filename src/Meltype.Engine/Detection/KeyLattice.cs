@@ -74,18 +74,20 @@ internal sealed class KeyLattice
     private const int DomainName = 11000, DomainLetter = 1000;
     /// <summary>A capital that cuts a word in capitals, or that is inside Japanese.</summary>
     private const int StrayCapital = 10000;
-    /// <summary>Keys that few use for Japanese: c for か し く せ こ (cake, ice), cy for ちゃ, x and l for small kana, v, and n' where n
-    /// is ん by itself (don't).</summary>
-    private const int CForK = 2500, CForT = 3600, SmallKana = 1600, V = 800, NeedlessApostrophe = 4000;
+    /// <summary>Keys that few use for Japanese: cy for ちゃ, x and l for small kana, v, and n' where n is ん by itself (don't).</summary>
+    private const int CForT = 3600, SmallKana = 1600, V = 800, NeedlessApostrophe = 4000;
+    /// <summary>c for か し く せ こ (cake, ice) is a habit of a few people, who then type all of them so. The cost is that of being one of
+    /// them, which the c of the text share.</summary>
+    private const int CForK = 5000;
     /// <summary>One n for ん before な or や, where the table wants two: about one in four types so.</summary>
     private const int LoneN = 700;
     /// <summary>A symbol that is spelled with letters (zl → →, z. → …).</summary>
     private const int SpelledSymbol = 4000;
     /// <summary>Kana that no word has.</summary>
     private const int UnknownKana = 6200;
-    /// <summary>The first letters of a kana at the end (kak), and a word that goes on, English (meetin) or Japanese (testsur), more than
+    /// <summary>The first letters of a kana at the end (kak), and a word that goes on, English (meetin) or Japanese (testsur, ぶっ飛ん), more than
     /// one that is complete. The keys are read the same while typing and after the last one: what is shown is what is committed.</summary>
-    private const int UnfinishedKana = 4500, UnfinishedWord = 1200, UnfinishedReading = 4000;
+    private const int UnfinishedKana = 4500, UnfinishedWord = 500, UnfinishedReading = 4000;
     /// <summary>A word that the user chose to have in English or in Japanese: every thousandth word of theirs or so. In English it also
     /// costs that much less than the Japanese noun.</summary>
     private const int ChosenEnglish = 3500, ChosenJapanese = 3000, ThanTheNoun = 1000;
@@ -111,15 +113,21 @@ internal sealed class KeyLattice
     private readonly List<Node>[] _begin, _end;
     /// <summary>The kana that begins at each key, once asked for.</summary>
     private readonly (bool Known, RomajiUnit? Unit)[] _units;
+    /// <summary>What each c for か し く せ こ costs in this text.</summary>
+    private readonly int _cForK;
 
     private KeyLattice(KeyVocabulary words, string raw, int typed, bool isStart, DetectionOptions options, IDetectionMemory? memory)
     {
         (_words, _raw, _lower, _typed, _isStart, _options, _memory) = (words, raw, raw.ToLowerInvariant(), typed, isStart, options, memory);
         (_begin, _end) = (new List<Node>[raw.Length + 1], new List<Node>[raw.Length + 1]);
         _units = new (bool, RomajiUnit?)[raw.Length];
+        // who types ka, ku or ko does not have the habit
+        _cForK = Count('k', "auo") > 0 ? CForK : CForK / Math.Max(1, Count('c', "aiueo"));
         for (int i = 0; i <= raw.Length; i++) (_begin[i], _end[i]) = ([], []);
         for (int i = 0; i < raw.Length; i++)
             if (i == 0 || _end[i].Count > 0) WordsAt(i);
+
+        int Count(char consonant, string vowels) => Enumerable.Range(0, Math.Max(0, _lower.Length - 1)).Count(i => _lower[i] == consonant && vowels.Contains(_lower[i + 1]));
     }
 
     /// <param name="typed">Where the keys of the composition begin in <paramref name="raw"/>: what is before them is typed already,
@@ -602,6 +610,7 @@ internal sealed class KeyLattice
                 if ((flags & (WordFlags.Symbol | WordFlags.Misspelled)) != 0) continue;
                 int loose = start == 0 && _isStart && kana[0] == 'ー' ? LongVowelAtStart : start == 0 && _isStart && stop < _raw.Length ? _words.Connections.LooseAtStart(dict.Lid(e))
                     : stop == _raw.Length && start > 0 && dict.Pos.Kind(dict.Rid(e)) == PosKind.Prefix ? KeyConnections.LooseAffix : 0;
+                if (stop == _raw.Length && dict.Pos.IsStem(dict.Rid(e))) loose += UnfinishedWord;
                 var node = new KeyNode { Begin = start, End = stop, Kind = SpanKind.Japanese, Lid = dict.Lid(e), Rid = dict.Rid(e) + half, Cost = dict.Cost(e) + cost + loose, Dictionary = dict, Entry = e, Reading = kana, OtherReading = (flags & WordFlags.OtherReading) != 0 ? kana : null, LoneNs = loneNs };
                 if (kana[0] == 'ー') (node.Lid, node.Word) = (_words.Connections.IdOf(KeyPos.LongVowel), NoWord);
                 Add(node);
@@ -625,7 +634,7 @@ internal sealed class KeyLattice
             cost += _lower[i] switch
             {
                 // not ch, nor the first c of cch
-                'c' when i + 1 < _raw.Length => _lower[i + 1] switch { 'a' or 'i' or 'u' or 'e' or 'o' => CForK, 'y' => CForT, _ => 0 },
+                'c' when i + 1 < _raw.Length => _lower[i + 1] switch { 'a' or 'i' or 'u' or 'e' or 'o' => _cForK, 'y' => CForT, _ => 0 },
                 'x' or 'l' => SmallKana,
                 'v' => V,
                 '\'' when i + 1 < _raw.Length && _lower[i + 1] is not ('a' or 'i' or 'u' or 'e' or 'o' or 'y' or 'n') => NeedlessApostrophe,
