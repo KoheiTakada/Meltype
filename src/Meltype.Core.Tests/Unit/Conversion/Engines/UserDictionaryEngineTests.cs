@@ -198,18 +198,25 @@ public static class UserDictionaryEngineTests
     }
 
     [Fact]
-    public static void Runtime_SendsUserWordsWhenStartedAndChanged()
+    public static void Runtime_ConvertsUserWordsWhenStartedAndChanged()
     {
         using var directory = new TempDirectory();
+        directory.Write("userdict.txt", "しの\t紫乃\n");
         using var runtime = new MeltypeRuntime(directory.Path);
-        runtime.UserDictionary.Add("しの", "紫乃");
-        var helper = new FakeHelper("OK");
-        runtime.StartConverter(AppContext.BaseDirectory, helper);
-        Assert.True(SpinWait.SpinUntil(() => helper.Dictionary().Contains("しの\x1f紫乃\x1f名詞"), 5000), "変換エンジンを作ったら、登録した語を名詞として渡す: " + helper.Dictionary());
-        runtime.UserDictionary.Add("きごうとう", "記号等");
-        Assert.True(SpinWait.SpinUntil(() => helper.Dictionary().Contains("きごうとう\x1f記号等"), 5000), "語が変わったら渡し直す: " + helper.Dictionary());
-        runtime.UserDictionary.AddRange([new UserWord("ぐぐる", "ググる", "動詞ラ行五段")]);
-        Assert.True(SpinWait.SpinUntil(() => helper.Dictionary().Contains("ぐぐる\x1fググる\x1f動詞ラ行五段"), 5000), "登録した品詞を渡す: " + helper.Dictionary());
+        var converter = runtime.CreateConverter(directory.Path);
+        string? Text(string reading) => converter.ConvertText(reading, null);
+        Assert.Equal("紫乃", Text("しの"), "前に登録した語");
+        runtime.UserDictionary.Add("きごうとう", "記号等々");
+        Assert.Equal("記号等々", Text("きごうとう"), "登録したらすぐに使う");
+        runtime.UserDictionary.AddRange([new UserWord("ぐぐる", "ググる", "動詞ラ行五段"), new UserWord("よろ", "よろしくお願いします", "短縮よみ")]);
+        Assert.Equal("ググった", Text("ぐぐった"), "登録した品詞で活用する");
+        Assert.Equal("よろしくお願いします", Text("よろ"), "短縮よみ");
+        Assert.Equal("喜ぶ", Text("よろこぶ"), "短縮よみは、ほかの語の読みの中に当てはめない");
+        Assert.Equal("犬が好き", Text("いぬがすき"));
+        runtime.UserDictionary.AddRange([new UserWord("いぬ", "犬", "抑制単語")]);
+        Assert.DoesNotContain("犬", Text("いぬがすき"), StringComparison.Ordinal);
+        Assert.Empty(runtime.UserDictionary.Lookup("いぬ")); // 登録した語として候補に足すこともしない
+        Assert.Equal("子犬が好き", Text("こいぬがすき"), "抑制単語は、読みと表記が同じ語だけを変換に出さない");
     }
 
     [Fact]

@@ -805,14 +805,26 @@ public static class ClauseCandidatesTests
     [Fact]
     public static void SegmentationAlternativesAreSentenceCandidates()
     {
-        // botto は bot|と とも ぼっと とも読める。英日の区切りの案ごとの文を、文全体の 1 つの文節の候補にする
+        // gitto は git|と とも ぎっと とも読める。英日の区切りの案ごとの文を、文全体の 1 つの文節の候補にする
         var k = new Keyboard();
-        k.Type("botto ");
-        Assert.Equal("botと", string.Join("|", k.Host.View!.Clauses!));
-        Assert.True(k.Host.View.Candidates.Contains("ぼっと"), string.Join(" ", k.Host.View.Candidates));
-        while (string.Concat(k.Host.View!.Clauses!) != "ぼっと") k.Type(" ");
+        k.Type("gitto ");
+        Assert.Equal("gitと", string.Join("|", k.Host.View!.Clauses!));
+        Assert.True(k.Host.View.Candidates.Contains("ぎっと"), string.Join(" ", k.Host.View.Candidates));
+        while (string.Concat(k.Host.View!.Clauses!) != "ぎっと") k.Type(" ");
         k.Type("\n");
-        Assert.Equal("ぼっと", k.Host.Output.Single());
+        Assert.Equal("ぎっと", k.Host.Output.Single());
+    }
+
+    [Fact]
+    public static void BothReadingsOfN_AreSentenceCandidates()
+    {
+        // ん を n 2 つで打つ人も 1 つで打つ人もいるので、tanni は たんい (単位) とも たんに (単に) とも読める。どちらも候補に出す
+        foreach (var (typed, readings) in new[] { ("tanni ", new[] { "単位", "単に" }), ("kinyuu ", ["記入", "金融"]) })
+        {
+            var k = new Keyboard(converter: ConverterCalls.Engine());
+            k.Type(typed);
+            foreach (var reading in readings) Assert.Contains(reading, k.Host.View!.Candidates);
+        }
     }
 
     // #1737
@@ -821,18 +833,18 @@ public static class ClauseCandidatesTests
     {
         // → / ← で、選んでいる案の文節に分けて、文節ごとに選び直せる
         var k = new Keyboard();
-        k.Type("botto ");
+        k.Type("gitto ");
         k.Press(VirtualKeys.Right);
-        Assert.Equal("bot|と", string.Join("|", k.Host.View!.Clauses!));
+        Assert.Equal("git|と", string.Join("|", k.Host.View!.Clauses!));
         Assert.Equal(1, k.Host.View.SelectedClause);
 
         var j = new Keyboard();
-        j.Type("botto ");
-        while (string.Concat(j.Host.View!.Clauses!) != "ぼっと") j.Type(" ");
+        j.Type("gitto ");
+        while (string.Concat(j.Host.View!.Clauses!) != "ぎっと") j.Type(" ");
         j.Press(VirtualKeys.Left);
-        Assert.Equal("ぼっと", string.Join("|", j.Host.View!.Clauses!));
+        Assert.Equal("ぎっと", string.Join("|", j.Host.View!.Clauses!));
         j.Type("\n");
-        Assert.Equal("ぼっと", j.Host.Output.Single());
+        Assert.Equal("ぎっと", j.Host.Output.Single());
     }
 
     // #1737
@@ -873,15 +885,15 @@ public static class ClauseCandidatesTests
     [Fact]
     public static void OtherAlternativesDoNotAskZenzai()
     {
-        // Zenzai は最後に頼まれた 1 件だけを裏で処理するので、2 番目以降の区切りの案 (きょうはぼっと) は Zenzai に頼まない。
-        // いちばん良い案 (今日は|bot|と) の日本語は、今までどおり Zenzai に頼む
+        // Zenzai は最後に頼まれた 1 件だけを裏で処理するので、2 番目以降の区切りの案 (きょうはぎっと) は Zenzai に頼まない。
+        // いちばん良い案 (今日は|git|と) の日本語は、今までどおり Zenzai に頼む
         var converter = new RecordingStandaloneConverter();
         var k = new Keyboard(converter: converter);
-        k.Type("kyouhabotto ");
-        Assert.True(k.Host.View!.Candidates.Contains("きょうはぼっと"), string.Join(" ", k.Host.View.Candidates));
+        k.Type("kyouhagitto ");
+        Assert.True(k.Host.View!.Candidates.Contains("きょうはぎっと"), string.Join(" ", k.Host.View.Candidates));
         Assert.True(converter.WithZenzai.Contains("きょうは"), string.Join(" ", converter.WithZenzai));
-        Assert.True(!converter.WithZenzai.Contains("きょうはぼっと"), string.Join(" ", converter.WithZenzai));
-        Assert.True(converter.WithoutZenzai.Contains("きょうはぼっと"), string.Join(" ", converter.WithoutZenzai));
+        Assert.True(!converter.WithZenzai.Contains("きょうはぎっと"), string.Join(" ", converter.WithZenzai));
+        Assert.True(converter.WithoutZenzai.Contains("きょうはぎっと"), string.Join(" ", converter.WithoutZenzai));
     }
 
     // #1737

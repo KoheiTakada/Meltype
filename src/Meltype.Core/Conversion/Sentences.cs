@@ -42,7 +42,7 @@ internal static class Sentences
         {
             // 前の語が日本語でも「日本語の続き」とはしない (空白で区切って打った語なので、語の途中ではない)。
             // 英語の語が 2 語以上続いた後は、打つときと同じく英文の続き (this is + a)
-            var context = TextContext.None with { PrecedingEnglish = englishWords > 0 ? true : null, PrecedingEnglishSentence = englishWords >= 2 };
+            var context = TextContext.None with { PrecedingText = output.ToString() + kana, PrecedingEnglish = englishWords > 0 ? true : null, PrecedingEnglishSentence = englishWords >= 2 };
             var typedEnv = env.ForFragment() with { Context = () => context };
             var segments = TypedText.TypedOf(TextEdits.OfLetters(word), typedEnv).Segments();
             var shown = TextComposer.TypedSpans(segments, env);

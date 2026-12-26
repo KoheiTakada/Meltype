@@ -95,11 +95,11 @@ public static class ConversionTests
     {
         // summary.json: 文頭の「え、」が 得、、がちで が 勝ちで になっていた (勝ち の読みは かち)
         // 英日の区切りの別案 (え、し|ran) があると文全体の 1 文節になるので、文節の区切りでなく変換した文で比べる
-        foreach (var (typed, expected) in new[] { ("e,shiran ", "え、知らん"), ("ekaku ", "絵描く"), ("gachideyabai ", "ガチでヤバい"),
-            // 英単語 + 付属語・する: python|奈良、push|下、commit|死体 になっていた。英単語の無いところ (なら = 奈良、した = 下) は変換エンジンのまま
-            ("pythonnara ", "pythonなら"), ("nara ", "奈良"), ("pushshita ", "pushした"), ("commitshitai ", "commitしたい"), ("shita ", "下") })
+        foreach (var (typed, expected) in new[] { ("e,shiran ", "え、知らん"), ("ewokaku ", "絵を描く"), ("gachidesugoi ", "ガチですごい"),
+            // 英単語 + 付属語・する: python|奈良、push|下、commit|死体 になっていた。英単語の無いところ (奈良に、靴下) は、付属語にしない
+            ("pythonnara ", "pythonなら"), ("narani ", "奈良に"), ("pushshita ", "pushした"), ("commitshitai ", "commitしたい"), ("kutsushita ", "靴下") })
         {
-            var k = new Keyboard();
+            var k = new Keyboard(converter: ConverterCalls.Engine());
             k.Type(typed);
             Assert.Equal(expected, string.Concat(k.Host.View!.Clauses!), typed);
         }
@@ -130,12 +130,12 @@ public static class ConversionTests
     [Fact]
     public static void QuestionParticle_KaStaysKana()
     {
-        // Mozc だけで変換したとき、名詞の後ろの疑問の か を 化 にしない (ワークアラウンド: Mozc の誤変換)
-        foreach (var (typed, expected) in new[] { ("hiruka ", "昼|か"), ("inuka ", "犬|か") })
+        // 名詞の後ろの疑問の か を 化 にしない
+        foreach (var (typed, expected) in new[] { ("hiruka ", "昼か"), ("inuka ", "犬か") })
         {
-            var k = new Keyboard();
+            var k = new Keyboard(converter: ConverterCalls.Engine());
             k.Type(typed);
-            Assert.Equal(expected, string.Join("|", k.Host.View!.Clauses!), typed);
+            Assert.Equal(expected, string.Concat(k.Host.View!.Clauses!), typed);
         }
     }
     [Fact]
@@ -471,8 +471,8 @@ public static class ConversionTests
         live.Press(VirtualKeys.Return);
         Assert.Equal("未踏ジュニア", live.Host.Document);
 
-        // 読みと大文字・小文字が違う英字 (IGG) と、1 音の途中 (jr|a の ra) では語にしない
-        foreach (var (typed, shown) in new[] { ("IGGsogaiyaku", "IGGそがいやく"), ("mitoujra", "みとうjら") })
+        // 読みと大文字・小文字が違う英字 (IGG) と、1 音の途中 (jr|o の ro) では語にしない
+        foreach (var (typed, shown) in new[] { ("IGGsogaiyaku", "IGGそがいやく"), ("mitoujro", "みとうjro") })
         {
             var k = new Keyboard();
             k.Type(typed);

@@ -23,7 +23,7 @@ internal abstract class TestConverter : IKanjiConverter
 
     /// <summary>
     /// 読み全体の答え。無ければ、英数字の混ざった読み (githubにぷっしゅ) を、英数字の部分はそのままの文節、かなの部分はその部分だけの答えにする
-    /// (偽物はかなの読みの答えしか書かないが、変換エンジンには前の英数字の語を読みに付けて頼む)。どのかなの部分にも答えが無ければ null。
+    /// (偽物にはかなの読みの答えだけを書く)。どのかなの部分にも答えが無ければ null。
     /// </summary>
     private IReadOnlyList<ConversionClause>? Answer(string hiragana, string? before)
     {
@@ -74,6 +74,9 @@ internal sealed class MoreCandidatesConverter(IKanjiConverter inner, Func<string
 /// <summary>テストから変換エンジンを呼ぶ。deadline を渡さなければ、答えるまで待つ。</summary>
 internal static class ConverterCalls
 {
+    /// <summary>アプリと同じ変換エンジン (Zenzai なし)。付属語・活用のように、語のつながりで決まる変換は、偽の変換エンジンでは確かめられない。</summary>
+    public static EngineConverter Engine() => new(Detection.CompositionDetector.CreateDefault().Engine);
+
     public static IReadOnlyList<ConversionClause>? ConvertClauses(this IKanjiConverter converter, string hiragana, string? before, Deadline? deadline = null) =>
         converter.Convert(new ConversionRequest(hiragana, before) { Deadline = deadline ?? Deadline.Unbounded });
 

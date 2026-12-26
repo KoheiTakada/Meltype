@@ -74,7 +74,7 @@ internal sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create,
                 var wait = WaitBeforeRetry();
                 var detail = _loggedCreateError ? ex.Message : ex.ToString();
                 _loggedCreateError = true;
-                Diagnostics.Log.Error($"Zenzai を使えないので、Mozc で変換します ({wait.TotalMinutes} 分後にもう一度試します): {detail}");
+                Diagnostics.Log.Error($"Zenzai を使えないので、辞書だけで変換します ({wait.TotalMinutes} 分後にもう一度試します): {detail}");
             }
         }
         return _zenzai;
@@ -124,10 +124,9 @@ internal sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create,
 
     /// <summary>llama-server を起動して、最初の変換を待たずにモデルを読ませておく。</summary>
     /// <param name="serverRecords">起動した llama-server を記録するフォルダー (<see cref="ZenzaiConverter.ServerRecords"/>)。</param>
-    /// <param name="mozc">作る ZenzaiConverter に渡す、答えを確かめる Mozc。</param>
-    internal static ZenzaiConverter CreateAndWarmUp(string server, string model, string serverRecords, MozcConverter mozc, TimeProvider? time)
+    internal static ZenzaiConverter CreateAndWarmUp(string server, string model, string serverRecords, TimeProvider? time)
     {
-        var zenzai = new ZenzaiConverter(server, model, serverRecords, mozc, time: time);
+        var zenzai = new ZenzaiConverter(server, model, serverRecords, mozc: null, time: time);
         try
         {
             if (zenzai.IsInstalled) zenzai.WarmUp();

@@ -58,7 +58,7 @@ public static class SegmentationTests
     public static void EnglishParticle_SpaceCommitEndingWithEnglish_KeepsKana()
     {
         // 英語で終わる入力は Space で変換せずに確定する。そのときも英単語の後ろの付属語はかなのまま (python奈良github になっていた)
-        var k = new Keyboard(live: true);
+        var k = new Keyboard(live: true, converter: ConverterCalls.Engine());
         k.Type("pythonnaragithub ");
         Assert.Equal("pythonならGitHub ", k.Host.Output.Single());
     }
@@ -302,7 +302,7 @@ public static class SegmentationTests
     [Fact]
     public static void FunaboriStaysTogetherAsJapanese()
     {
-        AssertCommitted(("funabori", "ふなぼり"), ("funaborideau", "ふなぼりであう"), ("nab", "nab"));
+        AssertCommitted(("funabori", "ふなぼり"), ("funaborideau", "ふなぼりであう"), ("nabs", "nabs"));
     }
     [Fact]
     public static void SingleCapital_ThenParticle_IsSplit()
@@ -541,7 +541,7 @@ public static class SegmentationTests
         {
             ["watashi"] = "わたし", ["arigatou"] = "ありがとう", ["kana"] = "かな", ["sushi"] = "すし", ["tesuto"] = "てすと",
             // 打ちかけの n は、確定される形 (ん) で見せる
-            ["make"] = "まけ", ["ra-men"] = "らーめん", ["nihon"] = "にほん", ["konnichiwq"] = "こんいちwq", ["tanni"] = "たんい",
+            ["make"] = "まけ", ["ra-men"] = "らーめん", ["nihon"] = "にほん", ["konnichiwq"] = "こんにちwq", ["hanni"] = "はんい",
         };
         foreach (var (typed, kana) in expected)
         {

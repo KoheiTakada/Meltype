@@ -17,6 +17,20 @@ internal sealed record ConversionClause(string Reading, string Text, bool Zenzai
     public IReadOnlyList<string>? Candidates { get; init; }
 }
 
+/// <summary>初めて読むときに作る一覧。</summary>
+internal sealed class ListOnDemand<T>(Func<IReadOnlyList<T>> make) : IReadOnlyList<T>
+{
+    private readonly Lazy<IReadOnlyList<T>> _items = new(make);
+
+    public int Count => _items.Value.Count;
+
+    public T this[int index] => _items.Value[index];
+
+    public IEnumerator<T> GetEnumerator() => _items.Value.GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
 /// <summary>変換エンジンへの依頼で、Zenzai の答えをどう使うか (<see cref="ConversionRequest.Zenzai"/>)。</summary>
 internal enum ZenzaiUse
 {
@@ -85,6 +99,16 @@ internal static class EngineContext
     {
         var text = before?.Replace("\r", "").Replace("\n", "").Trim();
         return string.IsNullOrEmpty(text) ? null : text.Length > 100 ? text[^100..] : text;
+    }
+
+    /// <summary>
+    /// 答えの確からしさを辞書と比べるときの、Zenzai の文脈: 直前の 40 文字。改行は空白にする。
+    /// 無ければ空。文脈の無い 1 語だけの読みは聞かない (<see cref="EngineConverter"/>) ので、代わりの文脈は渡さない。
+    /// </summary>
+    public static string Tail(string? before)
+    {
+        var text = before ?? "";
+        return (text.Length > 40 ? text[^40..] : text).Replace('\n', ' ');
     }
 }
 

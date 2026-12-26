@@ -209,21 +209,21 @@ public static class ClauseResizeTests
     [Fact]
     public static void ShiftArrowReadsTheSoundSplitByEnglishTogether()
     {
-        // 報告: pond|足 (pondashi) の pond を縮めると ぽん|dあし になる。da の途中で英語と区切れていても、打ったとおりの だ に読み直す
+        // 報告: pond|足 (pondashi) の pond を縮めると ぽん|dあし になる。da の途中で英語と区切れていても (bed|あき)、打ったとおりの だ に読み直す
         var k = new Keyboard();
-        k.Type("pondaki ");
-        Assert.Equal("pondあき", k.Host.View!.Candidates[0]);
+        k.Type("bedaki ");
+        Assert.Equal("bedあき", k.Host.View!.Candidates[0]);
         k.TypeKeys((VirtualKeys.Left, true));
-        Assert.Equal("ぽん|だき", string.Join("|", k.Host.View.Clauses!), "縮める");
+        Assert.Equal("べ|だき", string.Join("|", k.Host.View.Clauses!), "縮める");
         k.TypeKeys((VirtualKeys.Right, true));
-        Assert.Equal("ぽんだ|き", string.Join("|", k.Host.View.Clauses!), "縮めてから伸ばす");
+        Assert.Equal("べだ|き", string.Join("|", k.Host.View.Clauses!), "縮めてから伸ばす");
         k.TypeKeys((VirtualKeys.Right, true));
-        Assert.Equal("ぽんだき", string.Join("|", k.Host.View.Clauses!), "最後まで伸ばす");
+        Assert.Equal("べだき", string.Join("|", k.Host.View.Clauses!), "最後まで伸ばす");
 
         k = new Keyboard();
-        k.Type("pondaki ");
+        k.Type("bedaki ");
         k.TypeKeys((VirtualKeys.Right, true));
-        Assert.Equal("ぽんだ|き", string.Join("|", k.Host.View!.Clauses!), "初めから伸ばす");
+        Assert.Equal("べだ|き", string.Join("|", k.Host.View!.Clauses!), "初めから伸ばす");
     }
     [Fact]
     public static void Clauses_ShiftArrowKeepsEnglishWhenItCannotMove()
@@ -240,13 +240,13 @@ public static class ClauseResizeTests
         k.Key(VirtualKeys.LShift, up: true);
 
         k = new Keyboard();
-        k.Type("konohotelXyz");
+        k.Type("konohotelXYZ");
         k.Press(VirtualKeys.Convert);
-        Assert.Equal("この|hotel|Xyz", string.Join("|", k.Host.View!.Clauses!));
+        Assert.Equal("この|hotel|XYZ", string.Join("|", k.Host.View!.Clauses!));
         k.Press(VirtualKeys.Right);
         k.Key(VirtualKeys.LShift);
         k.Press(VirtualKeys.Right);
-        Assert.Equal("この|hotel|Xyz", string.Join("|", k.Host.View.Clauses!), "次の文節がかなに読めないので伸ばせない");
+        Assert.Equal("この|hotel|XYZ", string.Join("|", k.Host.View.Clauses!), "次の文節がかなに読めないので伸ばせない");
         k.Key(VirtualKeys.LShift, up: true);
     }
     private sealed class MutableZenzaiConverter : IKanjiConverter
@@ -303,17 +303,17 @@ public static class ClauseResizeTests
     {
         // 変換中に押した Shift を本体が使うと、フックが OS に届けないので、続く ← に Shift が付かず文節の選択になっていた
         var k = new Keyboard();
-        k.Type("m3e4wotukau ");
+        k.Type("m3ka4wotukau ");
         k.Press(VirtualKeys.Right);
         k.Key(VirtualKeys.LShift);
         k.Press(VirtualKeys.Left);
         k.Key(VirtualKeys.LShift, up: true);
-        Assert.Equal("m|3え4をつか|う", string.Join("|", k.Host.View!.Clauses!), "後ろの文節が縮む");
+        Assert.Equal("m|3か4をつか|う", string.Join("|", k.Host.View!.Clauses!), "後ろの文節が縮む");
         Assert.Equal("", k.Host.Document, "確定しない");
         k.Key(VirtualKeys.LShift);
         k.Press(VirtualKeys.Right);
         k.Key(VirtualKeys.LShift, up: true);
-        Assert.Equal("m|3え4をつかう", string.Join("|", k.Host.View!.Clauses!), "伸ばす");
+        Assert.Equal("m|3か4をつかう", string.Join("|", k.Host.View!.Clauses!), "伸ばす");
     }
 
     // #1737

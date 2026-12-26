@@ -32,8 +32,8 @@ internal sealed class ConversionService(IKanjiConverter converter)
         converter.Convert(Request(kana, before, Zenzai(use), deadline));
 
     /// <summary>
-    /// 答えを後から受け取れるフロントで、打っている間に見せる答えの問い合わせ。待たず、本命の文は Mozc と Zenzai の答えが揃うまで読み全体の答えを使わない
-    /// (<see cref="ZenzaiUse.Require"/>)。Prefer では、読みが伸びるたびに Mozc の答えを見せてから Zenzai の答えに替えるので、見せた漢字が揺れる。
+    /// 答えを後から受け取れるフロントで、打っている間に見せる答えの問い合わせ。待たず、本命の文は Zenzai の答えが届くまで読み全体の答えを使わない
+    /// (<see cref="ZenzaiUse.Require"/>)。Prefer では、読みが伸びるたびに辞書だけの答えを見せてから Zenzai も使った答えに替えるので、見せた漢字が揺れる。
     /// cachedOnly なら変換エンジンには頼まず、変換エンジンのキャッシュにある答えだけを見る。reading の問い合わせに答えがあったかは <see cref="LiveQuery.Outcome"/>。
     /// </summary>
     public LiveQuery Live(string reading, bool cachedOnly) => new(this, reading, cachedOnly);

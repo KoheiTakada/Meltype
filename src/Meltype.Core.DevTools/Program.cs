@@ -37,7 +37,7 @@ internal static class Program
                 Repro.Type(henkan, args[1..]);
                 return 0;
             case "--segments":
-                // 調べる用: 打った文字の単位と、英語 / 日本語の区間分け (Enter の前) と、区間分けのラティスの道と重み
+                // 調べる用: 打った文字の単位と、英語 / 日本語の区間分けと、選んだ理由
                 {
                     var text = new Conversion.CompositionTextState();
                     var env = TestSupport.Env(Detection.CompositionDetector.CreateDefault());
@@ -45,10 +45,9 @@ internal static class Program
                     Console.OutputEncoding = new System.Text.UTF8Encoding(false);
                     var typed = Conversion.TypedText.Of(text, env);
                     Console.WriteLine("units: " + string.Join(" ", Conversion.TypedMarks.Read(typed).Select(u => $"{u.Raw}={u.Kana}")) + (typed.Pending.Length > 0 ? $" +{typed.Pending}" : ""));
-                    // 区間分けだけを、ラティスの道を書き出す判定器でやり直す
-                    var traced = TestSupport.Env(Detection.CompositionDetector.CreateDefault(null, Detection.LinkWeights.Default, latticeTrace: Console.WriteLine));
-                    var segments = Conversion.TextSegments.Segments(Conversion.TypedText.Of(text, traced));
-                    Console.WriteLine("segments: " + string.Join(" | ", segments.Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
+                    env.Settings.LogTypedText = true;
+                    Console.WriteLine("segments: " + string.Join(" | ", Conversion.TextSegments.Segments(typed).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
+                    Console.WriteLine(Conversion.TextSegments.ExplainSegments(typed));
                 }
                 return 0;
             case "--accuracy":
@@ -97,6 +96,10 @@ internal static class Program
                 // --mixed-context [例のファイル]: 英単語が決め手になる変換の評価セットの、種類ごとの正解率 (MixedContext)
                 MixedContext.Measure(henkan, args.ElementAtOrDefault(1));
                 henkan.Shutdown();
+                return 0;
+            case "--build-dictionary":
+                // --build-dictionary Mozc のデータのフォルダー 辞書のフォルダー 出力ファイル [Mozc UT のフォルダー]: 変換と日英の判定に使う meltype.dic を作る
+                Engine.Lexicon.DictionaryBuilder.BuildStandard(args[1], args[2], args[3], Console.Error.WriteLine, args.ElementAtOrDefault(4));
                 return 0;
             case "--mozc-convert":
                 // 標準入力を Mozc だけで変換する。--reverse は入力から読みを逆変換する。

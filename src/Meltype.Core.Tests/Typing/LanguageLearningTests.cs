@@ -685,7 +685,7 @@ public static class LanguageLearningTests
         foreach (var (typed, rights, expected) in new[]
         {
             ("mainnipushsuru", 2, "main|に|ぷsh|する"),
-            ("soredemedalsha", 1, "それで|めだls|は"), // 単位は sha、ラティスは medals|ha
+            ("soredeitemsha", 1, "それで|いてms|は"), // 単位は sha、区切りは items|ha
         })
         {
             var k = new TypingHarness.Keyboard { FunctionKeysAffectSelectedClause = true };
@@ -703,7 +703,7 @@ public static class LanguageLearningTests
         foreach (var (typed, shown, afterBackspace) in new[]
         {
             ("pythonno", "pythonの", "python"), // 単位は nn|o、ラティスは python|no
-            ("soredemedalsha", "それでmedalsは", "それでmedals"), // 単位は sha、ラティスは medals|ha
+            ("soredeitemsha", "それでitemsは", "それでitems"), // 単位は sha、区切りは items|ha
         })
         {
             var k = new TypingHarness.Keyboard();
