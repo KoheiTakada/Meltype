@@ -179,7 +179,7 @@ public sealed partial class KanaKanjiConverter
             {
                 var sub = reading.AsSpan(i, j - i);
                 readings = _dict.Readings.GoingOnWith(readings, j - 1 - i, AsListed(reading[j - 1]));
-                int ri = readings.First < readings.End && _dict.Readings[readings.First].Length == sub.Length ? readings.First : -1;
+                int ri = readings.First < readings.End && _dict.Readings.Length(readings.First) == sub.Length ? readings.First : -1;
                 string? subStr = null;
                 if (ri >= 0)
                 {

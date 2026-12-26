@@ -402,6 +402,8 @@ public sealed partial class DictionaryBuilder
         var best = new Dictionary<(string, string, ushort, ushort), Item>();
         foreach (var it in _items)
         {
+            // Mozc lists each Greek letter as its own reading, which no keys type; without them a character of a reading is one byte
+            if (it.Reading.Any(c => c is >= '\u0300' and <= '\u03FF')) continue;
             var key = (it.Reading, it.Surface, it.Lid, it.Rid);
             if (!best.TryGetValue(key, out var old))
             {
@@ -420,52 +422,33 @@ public sealed partial class DictionaryBuilder
             .ToList();
         MarkOtherReadings(items, pos);
 
-        var readingOffsets = new List<int> { 0 };
-        var readingChars = new StringBuilder();
+        var readings = new List<string>();
         var entryStarts = new List<int>();
         var entries = new RawEntry[items.Count];
-        var surfaces = new StringBuilder();
-        var surfaceIndex = new Dictionary<string, int>(StringComparer.Ordinal);
+        var classes = new Dictionary<RawClass, int>();
+        // numbered as they come, and in their order once all are known
+        var surfaces = new Dictionary<string, int>(StringComparer.Ordinal);
 
         int Store(string s)
         {
-            if (surfaceIndex.TryGetValue(s, out var o)) return o;
-            if (s.Length > ushort.MaxValue) s = s[..ushort.MaxValue];
-            o = surfaces.Length;
-            surfaces.Append((char)s.Length).Append(s);
-            surfaceIndex[s] = o;
-            return o;
+            if (!surfaces.TryGetValue(s, out int number)) surfaces[s] = number = surfaces.Count;
+            return number;
         }
 
-        // made here because sorting the words takes seconds, longer than an app waits for a reconversion
-        var bySurface = new List<int>();
-        string? prev = null;
         for (int i = 0; i < items.Count; i++)
         {
             var it = items[i];
-            if (it.Reading != prev)
+            if (readings.Count == 0 || it.Reading != readings[^1])
             {
-                if (prev is not null) readingOffsets.Add(readingChars.Length);
-                readingChars.Append(it.Reading);
+                readings.Add(it.Reading);
                 entryStarts.Add(i);
-                prev = it.Reading;
             }
-            byte kind;
-            int off = 0;
-            if (it.Surface == it.Reading) kind = 0;
-            else if (it.Surface == Kana.ToKatakana(it.Reading)) kind = 1;
-            else
-            {
-                kind = 2;
-                off = Store(it.Surface);
-                if ((it.Flags & SystemDictionary.NotTheReading) == 0) bySurface.Add(i);
-            }
-            var rid = it.Rid == beforeTa && it.Reading[^1] != 'っ' ? beforeDa : it.Rid;
-            entries[i] = new RawEntry { Lid = it.Lid, Rid = rid, Cost = it.Cost, Flags = (byte)it.Flags, SurfaceKind = kind, SurfaceOffset = off };
+            var of = new RawClass(it.Lid, it.Rid == beforeTa && it.Reading[^1] != 'っ' ? beforeDa : it.Rid, it.Flags);
+            if (!classes.TryGetValue(of, out int number)) classes[of] = number = classes.Count;
+            var surface = it.Surface == it.Reading ? RawEntry.AsRead : it.Surface == Kana.ToKatakana(it.Reading) ? RawEntry.InKatakana : new UInt24(Store(it.Surface));
+            entries[i] = new RawEntry { Class = checked((ushort)number), Cost = it.Cost, Surface = surface };
         }
-        readingOffsets.Add(readingChars.Length);
         entryStarts.Add(items.Count);
-        int readingCount = entryStarts.Count - 1;
 
         var spellings = _spellings.Distinct().OrderBy(s => s.Spelling, StringComparer.Ordinal).ThenBy(s => s.Surface, StringComparer.Ordinal).ToList();
         var spellChars = new StringBuilder();
@@ -486,6 +469,17 @@ public sealed partial class DictionaryBuilder
 
         var english = CompileEnglish(items, Store);
 
+        string[] written = [.. surfaces.Keys.Order(StringComparer.Ordinal)];
+        var places = new int[written.Length];
+        for (int i = 0; i < written.Length; i++) places[surfaces[written[i]]] = i;
+        int Place(int number) => number < 0 ? number : places[number];
+        foreach (ref var entry in entries.AsSpan())
+            if (IsStored(entry)) entry.Surface = new UInt24(places[entry.Surface.Value]);
+        foreach (ref var row in english.Rows.AsSpan()) (row.Written, row.Japanese) = (Place(row.Written), Place(row.Japanese));
+        for (int i = 1; i < spellTable.Count; i += 3) spellTable[i] = Place(spellTable[i]);
+        // made here because sorting the words takes seconds, longer than an app waits for a reconversion
+        var bySurface = Enumerable.Range(0, items.Count).Where(i => IsStored(entries[i]) && (items[i].Flags & SystemDictionary.NotTheReading) == 0).OrderBy(i => entries[i].Surface.Value).Select(i => new UInt24(i));
+
         var posOffsets = new List<int> { 0 };
         var posChars = new StringBuilder();
         foreach (var f in pos.Features)
@@ -499,27 +493,26 @@ public sealed partial class DictionaryBuilder
         var sections = new byte[SystemDictionary.SectionCount][];
         sections[(int)SystemDictionary.Section.PosOffsets] = MemoryMarshal.AsBytes(posOffsets.ToArray().AsSpan()).ToArray();
         sections[(int)SystemDictionary.Section.PosChars] = CharsToBytes(posChars.ToString());
-        sections[(int)SystemDictionary.Section.Connection] = MemoryMarshal.AsBytes(_connection.AsSpan()).ToArray();
+        sections[(int)SystemDictionary.Section.Connection] = ConnectionTable.Pack(_connection, n);
         sections[(int)SystemDictionary.Section.Boundary] = _boundary!;
-        sections[(int)SystemDictionary.Section.ReadingOffsets] = MemoryMarshal.AsBytes(readingOffsets.ToArray().AsSpan()).ToArray();
-        sections[(int)SystemDictionary.Section.ReadingChars] = CharsToBytes(readingChars.ToString());
-        sections[(int)SystemDictionary.Section.EntryStarts] = MemoryMarshal.AsBytes(entryStarts.ToArray().AsSpan()).ToArray();
+        (sections[(int)SystemDictionary.Section.ReadingBlocks], sections[(int)SystemDictionary.Section.ReadingAlphabet], sections[(int)SystemDictionary.Section.Readings]) = SortedWords.Pack(readings);
+        sections[(int)SystemDictionary.Section.EntryStarts] = PackedStarts.Pack(CollectionsMarshal.AsSpan(entryStarts));
         sections[(int)SystemDictionary.Section.Entries] = MemoryMarshal.AsBytes(entries.AsSpan()).ToArray();
-        sections[(int)SystemDictionary.Section.Surfaces] = CharsToBytes(surfaces.ToString());
+        sections[(int)SystemDictionary.Section.Classes] = MemoryMarshal.AsBytes(classes.OrderBy(c => c.Value).Select(c => c.Key).ToArray().AsSpan()).ToArray();
+        (sections[(int)SystemDictionary.Section.SurfaceBlocks], sections[(int)SystemDictionary.Section.SurfaceAlphabet], sections[(int)SystemDictionary.Section.Surfaces]) = WrittenForms.Pack(written);
         sections[(int)SystemDictionary.Section.Spellings] = MemoryMarshal.AsBytes(spellTable.ToArray().AsSpan()).ToArray();
         sections[(int)SystemDictionary.Section.SpellingChars] = CharsToBytes(spellChars.ToString());
         sections[(int)SystemDictionary.Section.Info] = CharsToBytes(string.Join(';', _info));
-        sections[(int)SystemDictionary.Section.BySurface] = MemoryMarshal.AsBytes(
-            bySurface.OrderBy(i => items[i].Surface, StringComparer.Ordinal).ToArray().AsSpan()).ToArray();
+        sections[(int)SystemDictionary.Section.BySurface] = MemoryMarshal.AsBytes(bySurface.ToArray().AsSpan()).ToArray();
 
         sections[(int)SystemDictionary.Section.Weights] = Weights().Bytes.ToArray();
-        sections[(int)SystemDictionary.Section.EnglishStarts] = MemoryMarshal.AsBytes(english.Starts.AsSpan()).ToArray();
-        sections[(int)SystemDictionary.Section.EnglishCharacters] = CharsToBytes(english.Characters);
+        (sections[(int)SystemDictionary.Section.EnglishBlocks], sections[(int)SystemDictionary.Section.EnglishAlphabet], sections[(int)SystemDictionary.Section.EnglishWords]) = SortedWords.Pack(english.Words);
+        sections[(int)SystemDictionary.Section.EnglishRows] = MemoryMarshal.AsBytes(english.RowOf.AsSpan()).ToArray();
         sections[(int)SystemDictionary.Section.English] = MemoryMarshal.AsBytes(english.Rows.AsSpan()).ToArray();
         sections[(int)SystemDictionary.Section.EnglishMeanings] = MemoryMarshal.AsBytes(english.Meanings.AsSpan()).ToArray();
         sections[(int)SystemDictionary.Section.EnglishLetters] = MemoryMarshal.AsBytes(english.Letters.AsSpan()).ToArray();
 
-        int headerSize = 8 + 4 * 3 + SystemDictionary.SectionCount * 8;
+        int headerSize = 8 + 4 * 2 + SystemDictionary.SectionCount * 8;
         int offset = Align(headerSize);
         var table = new (int, int)[SystemDictionary.SectionCount];
         for (int i = 0; i < sections.Length; i++)
@@ -531,7 +524,6 @@ public sealed partial class DictionaryBuilder
         Encoding.ASCII.GetBytes(SystemDictionary.Magic).CopyTo(output, 0);
         int p = 8;
         BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(p), n); p += 4;
-        BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(p), readingCount); p += 4;
         BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(p), spellings.Count); p += 4;
         for (int i = 0; i < sections.Length; i++)
         {
@@ -543,8 +535,11 @@ public sealed partial class DictionaryBuilder
         var tmp = path + ".tmp";
         File.WriteAllBytes(tmp, output);
         File.Move(tmp, path, overwrite: true);
-        Log?.Invoke($"wrote {path}: {output.Length / 1024 / 1024} MiB, {readingCount} readings, {items.Count} entries, {spellings.Count} spellings");
+        Log?.Invoke(string.Join(", ", sections.Select((s, i) => $"{(SystemDictionary.Section)i} {s.Length / 1e6:0.0}")));
+        Log?.Invoke($"wrote {path}: {output.Length / 1024 / 1024} MiB, {readings.Count} readings, {items.Count} entries, {spellings.Count} spellings");
     }
+
+    private static bool IsStored(RawEntry entry) => entry.Surface != RawEntry.AsRead && entry.Surface != RawEntry.InKatakana;
 
     private readonly Dictionary<ulong, int> _weights = [];
     /// <summary>The words that have weights with those near them.</summary>

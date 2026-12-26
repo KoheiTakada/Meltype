@@ -11,33 +11,39 @@ namespace Meltype.Engine.Lexicon;
 /// pairs, and most are not in it.</summary>
 public sealed unsafe class WordWeights
 {
-    // A slot holds 48 bits of the mixed key and the weight; 0 is an empty slot. The bits left out are among those that choose
-    // the slot, so practically no key passes for another.
-    private const ulong Mix = 0x9E3779B97F4A7C15;
-    private readonly ulong* _slots;
-    private readonly int _bits;
-    private readonly ulong[]? _own;
+    // A slot holds 32 bits of the mixed key and the weight; all 0 is an empty slot. The slot is chosen by the other bits, so practically
+    // no key passes for another.
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    private struct Slot
+    {
+        public uint Key;
+        public short Weight;
+    }
+
+    private readonly Slot* _slots;
+    private readonly int _count;
+    private readonly Slot[]? _own;
     private int _free;
 
     /// <summary>An empty table for up to <paramref name="capacity"/> weights.</summary>
     public WordWeights(int capacity)
     {
-        _bits = Math.Max(1, BitOperations.Log2(BitOperations.RoundUpToPowerOf2((uint)Math.Max(1, capacity) * 4 / 3 + 1)));
-        _own = GC.AllocateArray<ulong>(1 << _bits, pinned: true);
-        _slots = (ulong*)Marshal.UnsafeAddrOfPinnedArrayElement(_own, 0);
+        // 80% full: most pairs are not in the table, and are looked for up to the next empty slot
+        _count = checked(capacity * 5 / 4 + 2);
+        _own = GC.AllocateArray<Slot>(_count, pinned: true);
+        _slots = (Slot*)Marshal.UnsafeAddrOfPinnedArrayElement(_own, 0);
         _free = capacity;
     }
 
     /// <summary>The table that <see cref="Bytes"/> gave, which must stay where it is.</summary>
     internal WordWeights(byte* slots, int length)
     {
-        int count = length / sizeof(ulong);
-        if (count < 2 || length % sizeof(ulong) != 0 || !BitOperations.IsPow2(count)) throw new InvalidDataException("corrupt weight table");
-        _slots = (ulong*)slots;
-        _bits = BitOperations.Log2((uint)count);
+        _count = length / sizeof(Slot);
+        if (_count < 2 || length % sizeof(Slot) != 0) throw new InvalidDataException("corrupt weight table");
+        _slots = (Slot*)slots;
     }
 
-    internal ReadOnlySpan<byte> Bytes => new(_slots, sizeof(ulong) << _bits);
+    internal ReadOnlySpan<byte> Bytes => new(_slots, sizeof(Slot) * _count);
 
     /// <summary>The number of a word (FNV-1a), never 0, which stands for no word. The highest bit is not set: those numbers are of
     /// English words (<see cref="EnglishWords.Content"/>).</summary>
@@ -78,23 +84,32 @@ public sealed unsafe class WordWeights
 
     public int this[ulong key]
     {
-        get => (short)_slots[Find(key)];
+        get => _slots[Find(Mixed(key))].Weight;
         set
         {
             if (_own is null) throw new InvalidOperationException("the weights in a dictionary file cannot be changed");
-            int i = Find(key);
-            if (_slots[i] == 0 && --_free < 0) throw new InvalidOperationException("the weight table is full");
-            _slots[i] = key * Mix << 16 | (ushort)(short)Math.Clamp(value, short.MinValue, short.MaxValue);
+            ulong mixed = Mixed(key);
+            int i = Find(mixed);
+            if (IsEmpty(_slots[i]) && --_free < 0) throw new InvalidOperationException("the weight table is full");
+            _slots[i] = new Slot { Key = (uint)mixed, Weight = (short)Math.Clamp(value, short.MinValue, short.MaxValue) };
         }
     }
 
-    // the slot of the key, or the empty one where it belongs
-    private int Find(ulong key)
+    private static bool IsEmpty(Slot slot) => slot.Key == 0 && slot.Weight == 0;
+
+    // every bit depends on all of the key (the end of SplitMix64), and no two keys give the same
+    private static ulong Mixed(ulong key)
     {
-        ulong mixed = key * Mix;
-        int mask = (1 << _bits) - 1;
-        int i = (int)(mixed >> (64 - _bits));
-        while (_slots[i] is var slot && slot != 0 && (slot ^ mixed << 16) >> 16 != 0) i = (i + 1) & mask;
+        key = (key ^ key >> 30) * 0xBF58476D1CE4E5B9;
+        key = (key ^ key >> 27) * 0x94D049BB133111EB;
+        return key ^ key >> 31;
+    }
+
+    // the slot of the key, or the empty one where it belongs
+    private int Find(ulong mixed)
+    {
+        int i = (int)((mixed >> 32) * (uint)_count >> 32);
+        while (_slots[i] is var slot && slot.Key != (uint)mixed && !IsEmpty(slot)) i = i + 1 == _count ? 0 : i + 1;
         return i;
     }
 }

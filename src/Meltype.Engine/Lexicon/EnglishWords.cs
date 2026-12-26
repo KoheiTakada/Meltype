@@ -37,11 +37,11 @@ internal enum EnglishMarks : byte
 
 /// <summary>What the dictionary file says about an English word.</summary>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-internal struct RawEnglish
+internal record struct RawEnglish // compared by value, to keep each row once
 {
     public const short NoCost = short.MaxValue;
 
-    /// <summary>What the weights of words in a row know it by: its katakana word (note = ノート), or itself.</summary>
+    /// <summary>What the weights of words in a row know it by when that is its katakana word (note = ノート), or 0.</summary>
     public uint Word;
     /// <summary>Where its <see cref="EnglishWords.Meanings"/> start, and how many there are.</summary>
     public int FirstMeaning;
@@ -62,15 +62,19 @@ internal struct RawEnglish
 /// <summary>The English words of the dictionary in the order of their letters, all in small letters.</summary>
 internal readonly unsafe struct EnglishWords
 {
+    private readonly int* _rowOf;
     private readonly RawEnglish* _rows;
+    private readonly int _rowCount;
     private readonly uint* _meanings;
     private readonly int _meaningCount;
     private readonly short* _letters;
 
-    public EnglishWords(SortedWords words, ReadOnlySpan<RawEnglish> rows, ReadOnlySpan<uint> meanings, ReadOnlySpan<short> letters)
+    /// <param name="rowOf">The row of each word.</param>
+    public EnglishWords(SortedWords words, ReadOnlySpan<int> rowOf, ReadOnlySpan<RawEnglish> rows, ReadOnlySpan<uint> meanings, ReadOnlySpan<short> letters)
     {
-        if (rows.Length != words.Count || letters.Length != LetterCosts.Size) throw new InvalidDataException("corrupt English words");
-        (Words, _meaningCount) = (words, meanings.Length);
+        if (rowOf.Length != words.Count || letters.Length != LetterCosts.Size) throw new InvalidDataException("corrupt English words");
+        (Words, _rowCount, _meaningCount) = (words, rows.Length, meanings.Length);
+        fixed (int* r = rowOf) _rowOf = r;
         fixed (RawEnglish* r = rows) _rows = r;
         fixed (uint* m = meanings) _meanings = m;
         fixed (short* l = letters) _letters = l;
@@ -83,7 +87,7 @@ internal readonly unsafe struct EnglishWords
         get
         {
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)Words.Count, nameof(index));
-            return ref _rows[index];
+            return ref new ReadOnlySpan<RawEnglish>(_rows, _rowCount)[_rowOf[index]];
         }
     }
 
@@ -92,7 +96,7 @@ internal readonly unsafe struct EnglishWords
 
     /// <param name="index">Its place here, or below 0.</param>
     public (uint Word, uint Content) Ids(int index, ReadOnlySpan<char> word) =>
-        index < 0 ? (WordWeights.Id(word, 'n'), WordWeights.Id(word)) : (this[index].Word, IsEnglish | (uint)index);
+        (index >= 0 && this[index].Word is not 0 and var katakana ? katakana : WordWeights.Id(word, 'n'), index < 0 ? WordWeights.Id(word) : IsEnglish | (uint)index);
 
     /// <summary>Set in the number of a content word that is English.</summary>
     public const uint IsEnglish = 1u << 31;

@@ -382,7 +382,7 @@ internal sealed class KeyLattice
         {
             char c = _lower[j - 1];
             if (listed.First < listed.End) listed = lexicon.Listed.GoingOnWith(listed, j - 1 - i, c);
-            int index = listed.First < listed.End && lexicon.Listed[listed.First].Length == j - i ? listed.First : -1;
+            int index = listed.First < listed.End && lexicon.Listed.Length(listed.First) == j - i ? listed.First : -1;
             var marks = index < 0 ? EnglishMarks.None : lexicon.Marks(index);
             if ((marks & EnglishMarks.Symbols) != 0) Add(i, j, SpanKind.English, KeyPos.English, SymbolName);
             all &= char.IsAsciiLetter(c) || c == '\'';
@@ -575,7 +575,7 @@ internal sealed class KeyLattice
         {
             int best = -1;
             for (int i = range.First; i < range.End; i++)
-                if (dict.Readings[i].Length >= shortest && dict.EntryRange(i).Start is var e && (best < 0 || dict.Cost(e) < dict.Cost(best))) best = e;
+                if (dict.Readings.Length(i) >= shortest && dict.EntryRange(i).Start is var e && (best < 0 || dict.Cost(e) < dict.Cost(best))) best = e;
             if (best < 0) return;
             int loose = start == 0 && _isStart ? _words.Connections.LooseAtStart(dict.Lid(best)) : 0;
             Add(new KeyNode { Begin = start, End = _raw.Length, Kind = SpanKind.Japanese, Lid = dict.Lid(best), Rid = _words.Connections.IdOf(KeyPos.Unfinished), Cost = dict.Cost(best) + cost + UnfinishedReading + loose, Word = NoWord });
@@ -605,7 +605,7 @@ internal sealed class KeyLattice
         var dict = _words.Dictionary;
         // the first of two same consonants is っ, and the word goes on with the second
         int half = _lower[stop - 1] is var c && kana[^1] == 'っ' && stop < _raw.Length && _lower[stop] == c && c != 'u' ? _words.Connections.BeforeSameConsonant : 0;
-        if (readings.First < readings.End && dict.Readings[readings.First].Length == kana.Length)
+        if (readings.First < readings.End && dict.Readings.Length(readings.First) == kana.Length)
         {
             var (first, last) = dict.EntryRange(readings.First);
             for (int e = first; e < last && dict.Cost(e) <= dict.Cost(first) + Dearer; e++)

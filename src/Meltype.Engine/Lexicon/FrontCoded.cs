@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Meltype Contributors
+using System.Runtime.InteropServices;
+
+namespace Meltype.Engine.Lexicon;
+
+/// <summary>Sorted words of bytes, where they lie in the mapped dictionary. A word has only what is not at the start of the word before
+/// it; every 16th is whole, so that one is read without those of other blocks.</summary>
+internal readonly unsafe struct FrontCoded
+{
+    private const int BlockBits = 4, InBlock = (1 << BlockBits) - 1;
+
+    /// <summary>A word begins with a byte: how many bytes it shares with the one before, and how many follow. If those are this many,
+    /// another byte says how many more.</summary>
+    private const int Many = 15;
+
+    /// <summary>The length of the longest word that can be written.</summary>
+    public const int Longest = Many + byte.MaxValue;
+
+    private readonly int* _blocks;
+    private readonly byte* _bytes;
+    private readonly int _length;
+
+    /// <param name="blocks">Where each block starts, and after them how many words there are.</param>
+    public FrontCoded(ReadOnlySpan<int> blocks, ReadOnlySpan<byte> bytes)
+    {
+        if (blocks.Length == 0 || blocks[^1] < 0 || (blocks[^1] + InBlock) >> BlockBits != blocks.Length - 1 || blocks[..^1].ContainsAnyExceptInRange(0, bytes.Length))
+            throw new InvalidDataException("corrupt words");
+        fixed (int* b = blocks) _blocks = b;
+        fixed (byte* b = bytes) _bytes = b;
+        (Count, _length) = (blocks[^1], bytes.Length);
+    }
+
+    public int Count { get; }
+
+    /// <summary>Writes the word to <paramref name="word"/>, which has room for <see cref="Longest"/>, and returns its length.</summary>
+    public int Read(int index, Span<byte> word)
+    {
+        var words = From(index & ~InBlock);
+        int length = 0;
+        for (int i = index & ~InBlock; i <= index; i++)
+        {
+            words.MoveNext();
+            words.Rest.CopyTo(word[words.Shared..]);
+            length = words.Length;
+        }
+        return length;
+    }
+
+    public int Length(int index)
+    {
+        var words = From(index & ~InBlock);
+        for (int i = index & ~InBlock; i <= index; i++) words.MoveNext();
+        return words.Length;
+    }
+
+    /// <summary>The first of the range, words that share their first <paramref name="place"/> bytes, whose byte there comes after
+    /// <paramref name="value"/>.</summary>
+    public int After((int First, int End) range, int place, int value)
+    {
+        if (range.First >= range.End) return range.First;
+        // the last block whose first word is in the range and does not come after; the one with the start of the range if there is none
+        int low = range.First >> BlockBits, high = (range.End - 1) >> BlockBits;
+        while (low < high)
+        {
+            int middle = (low + high + 1) >> 1;
+            var first = From(middle << BlockBits);
+            first.MoveNext();
+            if (first.At(place, 0) <= value) low = middle;
+            else high = middle - 1;
+        }
+        var words = From(low << BlockBits);
+        int end = Math.Min(range.End, (low + 1) << BlockBits);
+        for (int i = low << BlockBits, found = 0; i < end; i++)
+        {
+            words.MoveNext();
+            found = words.At(place, found);
+            if (i >= range.First && found > value) return i;
+        }
+        return end;
+    }
+
+    private Reader From(int first)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)first, (uint)Count, nameof(first));
+        return new Reader(new ReadOnlySpan<byte>(_bytes, _length)[_blocks[first >> BlockBits]..]);
+    }
+
+    /// <summary>Reads the words of a block one after another.</summary>
+    private ref struct Reader(ReadOnlySpan<byte> bytes)
+    {
+        private ReadOnlySpan<byte> _bytes = bytes;
+
+        public int Shared { get; private set; }
+
+        /// <summary>What the word has after the bytes that it shares.</summary>
+        public ReadOnlySpan<byte> Rest { get; private set; }
+
+        public readonly int Length => Shared + Rest.Length;
+
+        public void MoveNext()
+        {
+            int head = 1, more = _bytes[0] & Many;
+            Shared = _bytes[0] >> 4;
+            if (more == Many) more += _bytes[head++];
+            Rest = _bytes.Slice(head, more);
+            _bytes = _bytes[(head + more)..];
+        }
+
+        /// <summary>The byte at a place, or -1 after the end of the word.</summary>
+        /// <param name="before">That of the word before.</param>
+        public readonly int At(int place, int before) => place < Shared ? before : place < Length ? Rest[place - Shared] : -1;
+    }
+
+    /// <param name="words">Distinct words in ascending order.</param>
+    public static (byte[] Blocks, byte[] Bytes) Pack(IEnumerable<byte[]> words)
+    {
+        var (blocks, bytes, count) = (new List<int>(), new List<byte>(), 0);
+        byte[] before = [];
+        foreach (var word in words)
+        {
+            int shared = 0;
+            if ((count++ & InBlock) == 0) blocks.Add(bytes.Count);
+            else shared = Math.Min(Many, before.AsSpan().CommonPrefixLength(word));
+            int more = word.Length - shared;
+            if (word.Length > Longest) throw new InvalidDataException($"a word of {word.Length} bytes is too long for the dictionary");
+            bytes.Add((byte)(shared << 4 | Math.Min(more, Many)));
+            if (more >= Many) bytes.Add((byte)(more - Many));
+            bytes.AddRange(word.AsSpan(shared));
+            before = word;
+        }
+        blocks.Add(count);
+        return ([.. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(blocks))], [.. bytes]);
+    }
+}

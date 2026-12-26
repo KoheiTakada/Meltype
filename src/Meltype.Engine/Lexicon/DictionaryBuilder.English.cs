@@ -139,7 +139,7 @@ public sealed partial class DictionaryBuilder
     private const int MostlyNames = 8000;
 
     /// <summary>Gives the English words their costs and meanings, adds their forms, and lays them out.</summary>
-    private (int[] Starts, string Characters, RawEnglish[] Rows, uint[] Meanings, short[] Letters) CompileEnglish(IEnumerable<Item> items, Func<string, int> store)
+    private (string[] Words, int[] RowOf, RawEnglish[] Rows, uint[] Meanings, short[] Letters) CompileEnglish(IEnumerable<Item> items, Func<string, int> store)
     {
         var katakana = new Dictionary<string, int>(StringComparer.Ordinal);
         var nouns = _nouns.SelectMany(n => n.Value).Concat(_loanwords.Select(l => l.Japanese)).Distinct().ToDictionary(n => n, _ => RawEnglish.NoCost, StringComparer.Ordinal);
@@ -192,21 +192,18 @@ public sealed partial class DictionaryBuilder
         }
 
         var sorted = _english.OrderBy(w => w.Key, StringComparer.Ordinal).ToList();
-        var starts = new List<int> { 0 };
-        var characters = new StringBuilder();
-        var rows = new List<RawEnglish>();
+        var rowOf = new List<int>();
+        var rows = new Dictionary<RawEnglish, int>();
         var meanings = new List<uint>();
         foreach (var (word, row) in sorted)
         {
-            characters.Append(word);
-            starts.Add(characters.Length);
             int first = meanings.Count;
             // only those that the weights know
             meanings.AddRange(row.Meanings.Append(word).Select(w => WordWeights.Id(w)).Distinct().Where(_near.Contains).Take(byte.MaxValue));
-            rows.Add(new RawEnglish
+            var raw = new RawEnglish
             {
-                Word = WordWeights.Id(row.Katakana ?? word, 'n'),
-                FirstMeaning = first,
+                Word = row.Katakana is null ? 0 : WordWeights.Id(row.Katakana, 'n'),
+                FirstMeaning = meanings.Count == first ? 0 : first,
                 MeaningCount = (byte)(meanings.Count - first),
                 Written = row.Written is null ? -1 : store(row.Written),
                 Japanese = Usual(row.Meanings) is { } usual ? store(usual) : -1,
@@ -216,9 +213,11 @@ public sealed partial class DictionaryBuilder
                 TextCost = (short)row.TextCost,
                 List = row.List,
                 Marks = row.Marks,
-            });
+            };
+            if (!rows.TryGetValue(raw, out int at)) rows[raw] = at = rows.Count;
+            rowOf.Add(at);
         }
-        return ([.. starts], characters.ToString(), [.. rows], [.. meanings], LetterCosts.Count(sorted.Where(w => (w.Value.Marks & EnglishMarks.Symbols) == 0).Select(w => w.Key)));
+        return ([.. sorted.Select(w => w.Key)], [.. rowOf], [.. rows.OrderBy(r => r.Value).Select(r => r.Key)], [.. meanings], LetterCosts.Count(sorted.Where(w => (w.Value.Marks & EnglishMarks.Symbols) == 0).Select(w => w.Key)));
 
         // what most of the lists have; of those the loanword (commit is コミット, though the sentences of the lists say 自殺)
         string? Usual(IReadOnlyList<string> japanese) => japanese.Where(j => nouns[j] != RawEnglish.NoCost).GroupBy(j => j)
