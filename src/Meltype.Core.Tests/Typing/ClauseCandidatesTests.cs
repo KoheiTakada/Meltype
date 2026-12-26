@@ -801,7 +801,6 @@ public static class ClauseCandidatesTests
         Assert.Equal("再帰", candidates[2], "変換エンジンの候補は辞書の語の次から");
     }
 
-    /// <summary>こうせい を 校正 にする変換エンジン。候補の一覧では 校正 が先頭でない (Zenzai の答えと Mozc の一覧の組み合わせ)。</summary>
     private sealed class KouseiConverter : TestConverter
     {
         public override string? Convert(string hiragana, string? before) => hiragana == "こうせい" ? "校正" : null;
@@ -813,7 +812,6 @@ public static class ClauseCandidatesTests
     [Fact]
     public static void EngineAnswerStaysNextToTheLearnedWord()
     {
-        // 更生 を学習すると、変換エンジンの答え 校正 が、変換エンジンの候補の一覧の中の順位 (5 番目) まで下がっていた
         string[] engine = ["構成", "厚生", "公正", "校正", "更生"];
         var k = new Keyboard(converter: new KouseiConverter(), moreCandidates: reading => reading == "こうせい" ? engine : []);
         k.Type("kousei ");
