@@ -134,6 +134,17 @@ const dictionaries: Record<string, Config> = {
       ];
     },
   },
+  // 読み<Tab>記号<Tab>値<Tab>単位
+  "constants.txt": {
+    format: tabbed(4, 4, ([reading, symbol, value]) => [
+      hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
+      symbol.length > 0 ? null : "記号が無い",
+      /^-?[0-9]+(?:\.[0-9]+)?(?:e-?[0-9]+)?$/.test(value!)
+        ? null
+        : `値「${value}」が数でない`,
+    ]),
+    keysOf: (line) => [[line.split("\t")[0]!, line]],
+  },
   // 読み 候補 : 手がかり …。Core (ConversionPreferences) は最初の : で分け、前後を空白・タブ・全角空白で区切る (: の前後の空白は問わない)
   "contexts.txt": {
     format: (line) => {
