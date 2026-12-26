@@ -28,8 +28,8 @@ internal sealed class ConversionService(IKanjiConverter converter)
     /// 読みを文節に区切って変換する (待つのは deadline まで)。変換できなければ (変換エンジンが使えない・deadline までに答えが無い) null。
     /// 答えが後から届いたら、変換エンジンの ResultReady で知らせる。
     /// </summary>
-    public IReadOnlyList<ConversionClause>? Convert(string kana, string? before, ConversionUse use, Deadline deadline) =>
-        converter.Convert(Request(kana, before, Zenzai(use), deadline));
+    public IReadOnlyList<ConversionClause>? Convert(string kana, string? before, ConversionUse use, Deadline deadline, SentenceReading? sentence = null) =>
+        converter.Convert(Request(kana, before, Zenzai(use), deadline, sentence));
 
     /// <summary>
     /// 答えを後から受け取れるフロントで、打っている間に見せる答えの問い合わせ。待たず、本命の文は Zenzai の答えが届くまで読み全体の答えを使わない
@@ -46,8 +46,8 @@ internal sealed class ConversionService(IKanjiConverter converter)
         var other => throw new InvalidOperationException($"不明な ConversionUse: {other}"),
     };
 
-    private static ConversionRequest Request(string kana, string? before, ZenzaiUse zenzai, Deadline deadline) =>
-        new(kana, string.IsNullOrEmpty(before) ? null : before) { Zenzai = zenzai, Deadline = deadline };
+    private static ConversionRequest Request(string kana, string? before, ZenzaiUse zenzai, Deadline deadline, SentenceReading? sentence) =>
+        new(kana, string.IsNullOrEmpty(before) ? null : before) { Zenzai = zenzai, Deadline = deadline, Sentence = sentence };
 
     private IReadOnlyList<ConversionClause>? Ask(ConversionRequest request, bool cachedOnly) =>
         cachedOnly ? converter.Cached(request) : converter.Convert(request);
@@ -58,9 +58,9 @@ internal sealed class ConversionService(IKanjiConverter converter)
         /// <summary>読み全体 (reading) の問い合わせの結果。答えを直す処理がほかの読みを頼んでも、その結果では決めない。</summary>
         public LiveOutcome Outcome { get; private set; } = LiveOutcome.NotAsked;
 
-        public IReadOnlyList<ConversionClause>? Convert(string kana, string? before, ConversionUse use)
+        public IReadOnlyList<ConversionClause>? Convert(string kana, string? before, ConversionUse use, SentenceReading? sentence = null)
         {
-            var request = Request(kana, before, use == ConversionUse.Sentence ? ZenzaiUse.Require : Zenzai(use), Deadline.Expired);
+            var request = Request(kana, before, use == ConversionUse.Sentence ? ZenzaiUse.Require : Zenzai(use), Deadline.Expired, sentence);
             var answer = service.Ask(request, cachedOnly);
             if (kana == reading && Outcome != LiveOutcome.Answered) Outcome = answer is null ? LiveOutcome.Missed : LiveOutcome.Answered;
             return answer;

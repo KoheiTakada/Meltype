@@ -216,7 +216,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         var (hiragana, before) = (request.Hiragana, request.Before);
         if (string.IsNullOrEmpty(hiragana) || hiragana.Length > MaxReading || !IsAvailable || IsResting) return null;
         var context = _mozc is null ? EngineContext.Tail(before) : EngineContext.Passage(before) ?? NeutralContext;
-        return new LiveRequest(hiragana, context, context + "\u0000" + hiragana);
+        // Zenzai の答えだけを使うときは、頼む文が同じなら (記号の全角と半角が違うだけなら) 頼み直さない
+        return new LiveRequest(hiragana, context, _mozc is null ? Prompt(hiragana, context) : context + "\u0000" + hiragana);
     }
 
     private readonly record struct LiveRequest(string Hiragana, string Context, string Key);

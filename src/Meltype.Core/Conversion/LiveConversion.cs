@@ -7,6 +7,9 @@ using Meltype.Notation;
 
 namespace Meltype.Conversion;
 
+/// <summary>日本語の区間の読み kana の答え。shown はその区間より前に見せている文字、around は変換ボックスの読みのうち、その区間の前と後ろ。</summary>
+internal delegate IReadOnlyList<TypingClause.Japanese> SegmentAnswer(string kana, string shown, (string Ahead, string After) around);
+
 /// <summary>打っている間の文節の並びと文字 (表示・確定する文字)。ライブ変換の答え (区間ごとの文節)。</summary>
 internal static class LiveConversion
 {
@@ -53,7 +56,8 @@ internal static class LiveConversion
         if (live.Outcome == LiveOutcome.NotAsked && clauses is [_, .., var last] && last.Reading.All(char.IsAsciiLetter))
             return [.. Shown(text, env, kana[..^last.Reading.Length], before), last];
         if (live.Outcome != LiveOutcome.Missed) return [.. clauses];
-        return AnsweredHead(text, env, kana, before) is var (head, end) ? [.. head, new TypingClause.Kana(kana[end..])] : [.. clauses];
+        return AnsweredHead(text, env, kana, before) is var (head, end)
+            ? [.. head, .. end < kana.Length ? [new TypingClause.Kana(kana[end..])] : Array.Empty<TypingClause.Japanese>()] : [.. clauses];
     }
 
     /// <summary>
@@ -62,11 +66,13 @@ internal static class LiveConversion
     /// </summary>
     private static (List<TypingClause.Converted> Head, int End)? AnsweredHead(CompositionTextState text, ConversionEnv env, string kana, string before)
     {
-        for (var end = kana.Length - 1; end > 0 && CountsAsLive(kana[..end]); end--)
+        // 後ろに英単語を打ち始めると、続きも見せて聞き直す。その答えが届くまでは、この読みまでを聞いた答えのまま
+        for (var end = kana.Length; end > 0 && CountsAsLive(kana[..end]); end--)
         {
-            if (KanaChars.IsSmallKana(kana[end]) || kana[end] == 'ー') continue;
+            if (end < kana.Length && (KanaChars.IsSmallKana(kana[end]) || kana[end] == 'ー')) continue;
             var live = env.Conversion.Live(kana[..end], cachedOnly: true);
-            var head = ConvertLive(text, env with { LiveQuery = live }, kana[..end], before);
+            var sentence = env.Sentence is { } s ? s with { Text = s.Text[..(s.Start + end)] } : null;
+            var head = ConvertLive(text, env with { LiveQuery = live, Sentence = sentence }, kana[..end], before);
             if (live.Outcome == LiveOutcome.Answered) return (head, end);
         }
         return null;
@@ -117,8 +123,8 @@ internal static class LiveConversion
     internal static IReadOnlyList<TypingClause> AutoClauses(CompositionTextState text, ConversionEnv env, bool final) =>
         TypedText.Of(text, env).Clauses(final, Answer(text, env, wait: false));
 
-    private static Func<string, string, IReadOnlyList<TypingClause.Japanese>>? Answer(CompositionTextState text, ConversionEnv env, bool wait) => env.Settings.LiveConversion
-        ? (kana, shown) => LiveAnswer(text, env, kana, EngineClauses.SegmentBefore(env, shown), wait)
+    private static SegmentAnswer? Answer(CompositionTextState text, ConversionEnv env, bool wait) => env.Settings.LiveConversion
+        ? (kana, shown, around) => LiveAnswer(text, env.Within(around.Ahead, kana, around.After), kana, EngineClauses.SegmentBefore(env, shown), wait)
         : null;
 
     /// <summary><see cref="CurrentComposed"/> の文字。</summary>

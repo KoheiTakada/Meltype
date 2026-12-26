@@ -73,6 +73,9 @@ public sealed partial class DictionaryBuilder
                 AddEnglish(surface, surface.Length >= 4 && !romaji.IsRomaji(surface) ? EnglishList.Common : _spelledNames.Contains(surface) ? EnglishList.Ambiguous : EnglishList.None);
             if (_spelledNames.Contains(surface) && EnglishRow(surface) is var row && row.Written == surface) Write(row, surface);
         }
+        // these keys are far more often the Japanese word (ので, 誰)
+        foreach (var word in ListedWords(T("japanese.txt"), File.ReadLines))
+            if (_english.TryGetValue(word, out var row) && row.List != EnglishList.None) row.List = EnglishList.Rare;
         foreach (var name in (string[])["katakana-spellings.txt", "loanwords.txt"])
             foreach (var line in File.ReadLines(T(name)))
                 if (ListedWords(line).ToArray() is [var word, .. var katakana])

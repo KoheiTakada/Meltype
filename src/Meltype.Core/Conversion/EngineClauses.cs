@@ -57,7 +57,8 @@ internal static class EngineClauses
             }
             if (segment.Kana.Length == 0) continue;
             var before = Before();
-            var japanese = PostProcessJapaneseClauses(ConvertJapaneseSegment(text, env, segment.Kana, before, use), env, before);
+            var within = env.Within(TextComposer.ReadingOf(segments.Take(s)), segment.Kana, TextComposer.ReadingOf(segments.Skip(s + 1)));
+            var japanese = PostProcessJapaneseClauses(ConvertJapaneseSegment(text, within, segment.Kana, before, use), env, before);
             // 候補の最後に、打ったままの英字 (あぴ → api) と全角の英字も出す (Space を連打して英字に戻せる)。
             var offset = 0;
             foreach (var converted in japanese)
@@ -116,7 +117,7 @@ internal static class EngineClauses
                 if (i < kana.Length && keep[i] == keep[start] && !(keep[i] && (NotationRules.IsPairedSymbol(kana[i]) || NotationRules.IsPairedSymbol(kana[i - 1])))) continue;
                 var run = kana[start..i];
                 if (keep[start]) result.Add(KeptClause(text, env, run));
-                else result.AddRange(ConvertWithEngine(text, env, run, before + string.Concat(result.Select(c => c.First)), use, i < kana.Length ? kana[i] : null));
+                else result.AddRange(ConvertWithEngine(text, env.Sentence is { } s ? env with { Sentence = s with { Start = s.Start + start } } : env, run, before + string.Concat(result.Select(c => c.First)), use, i < kana.Length ? kana[i] : null));
                 start = i;
             }
             return result;
@@ -249,7 +250,7 @@ internal static class EngineClauses
                 Candidates = last.Candidates?.Where(c => c.EndsWith(mark) || c.EndsWith(following.Value)).Select(c => c[..^1]).ToList(),
             }];
         }
-        var result = env.LiveQuery is { } live ? live.Convert(kana, before, use) : env.Conversion.Convert(kana, before, use, env.Deadline);
+        var result = env.LiveQuery is { } live ? live.Convert(kana, before, use, env.Sentence) : env.Conversion.Convert(kana, before, use, env.Deadline, env.Sentence);
         return result?.SelectMany(SplitAtMarks).ToList();
     }
 

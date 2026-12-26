@@ -31,19 +31,43 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
     {
         var before = request.Before ?? "";
         // 聞かない読みでも、Zenzai は起動しておく (次の文の答えに間に合うように)
-        if (request.Zenzai == ZenzaiUse.MozcOnly || zenzai?.Invoke() is not { IsAvailable: true } z || !IsWorthAsking(request.Hiragana, before))
+        if (request.Zenzai == ZenzaiUse.MozcOnly || zenzai?.Invoke() is not { IsAvailable: true } z || !IsWorthAsking(request, before))
             return Convert(request.Hiragana, before, null);
         Subscribe(z);
-        // Zenzai は日本語のモデルなので、前の英単語は訳した語で伝える
-        var question = request with { Before = engine.Converter.InJapanese(before) };
-        var answer = ask(z, question);
-        if (answer is null && request.Zenzai == ZenzaiUse.Require && z.CanAnswer(question)) return null;
-        return Convert(request.Hiragana, before, answer);
+        ModelAnswer? answer = null;
+        foreach (var question in Questions(request, before))
+        {
+            if (!z.CanAnswer(question)) continue;
+            if (ask(z, question) is not { } whole)
+            {
+                if (request.Zenzai == ZenzaiUse.Require) return null;
+                break;
+            }
+            answer = question.Sentence is { } sentence ? sentence.PartOf(whole, request.Hiragana.Length) : whole;
+            if (answer is not null) break;
+        }
+        return Convert(request.Hiragana, before, answer?.InWidthsOf(request.Hiragana));
+    }
+
+    /// <summary>
+    /// Zenzai に聞くこと。まず変換ボックス全体を聞く (せいどはまだmozcのほうがつよい → 精度は…)。長すぎて聞けない・答えから切り出せないときは、この読みだけを聞く。
+    /// Zenzai は日本語のモデルなので、英単語は訳した語で伝える (dog + をかう → 犬をかう → 飼う)。
+    /// </summary>
+    private IEnumerable<ConversionRequest> Questions(ConversionRequest request, string before)
+    {
+        var (converter, length) = (engine.Converter, request.Hiragana.Length);
+        if (request.Sentence is { } s && s.Text.Length > length)
+        {
+            var ahead = converter.InJapanese(s.Text[..s.Start], inReading: true);
+            var sentence = new SentenceReading(converter.InJapanese(s.Before), ahead + request.Hiragana + converter.InJapanese(s.Text[(s.Start + length)..], inReading: true), ahead.Length);
+            yield return request with { Hiragana = sentence.Text, Before = sentence.Before, Sentence = sentence };
+        }
+        yield return request with { Before = converter.InJapanese(before), Sentence = null };
     }
 
     /// <summary>Zenzai に聞く値打ちがあるか。前の文字も無い 1 語だけの読みは、選ぶ手がかりが無く、辞書のほうが当たる。</summary>
-    private bool IsWorthAsking(string reading, string before) => reading.Any(KanaChars.IsKana)
-        && (before.Length > 0 || engine.Converter.Dictionary.Readings.Find(reading) < 0 && !engine.UserWords.For(reading).ExtraWords(reading).Any());
+    private bool IsWorthAsking(ConversionRequest request, string before) => request.Hiragana is var reading && reading.Any(KanaChars.IsKana)
+        && (before.Length > 0 || request.Sentence?.Text.Length > reading.Length || engine.Converter.Dictionary.Readings.Find(reading) < 0 && !engine.UserWords.For(reading).ExtraWords(reading).Any());
 
     private List<ConversionClause> Convert(string reading, string before, ModelAnswer? answer)
     {

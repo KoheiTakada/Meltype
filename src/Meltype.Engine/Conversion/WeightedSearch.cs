@@ -215,15 +215,17 @@ public sealed partial class KanaKanjiConverter
         node.Leans = kind == PosKind.Suffix && inflects;
     }
 
-    /// <summary>The text with Japanese words for the English ones (犬 for dog): what a model that knows only Japanese can go by.</summary>
-    internal string InJapanese(string text)
+    /// <summary>The text with Japanese words for the English ones (犬 for dog): what a model that knows only Japanese can go by.
+    /// With <paramref name="inReading"/> the text is a reading, and words with hiragana (押す for push) would be read as part of it.</summary>
+    internal string InJapanese(string text, bool inReading = false)
     {
         var japanese = new StringBuilder();
         for (int i = 0, length; i < text.Length; i += length)
         {
             for (length = 0; i + length < text.Length && char.IsAsciiLetter(text[i + length]);) length++;
             var word = text.Substring(i, length = Math.Max(1, length));
-            japanese.Append(_dict.English.Words.Find(word.ToLowerInvariant()) is >= 0 and var known ? _dict.JapaneseFor(known) ?? word : word);
+            japanese.Append(_dict.English.Words.Find(word.ToLowerInvariant()) is >= 0 and var known && _dict.JapaneseFor(known) is { } meaning
+                && !(inReading && meaning.Any(c => Kana.IsHiragana(c))) ? meaning : word);
         }
         return japanese.ToString();
     }

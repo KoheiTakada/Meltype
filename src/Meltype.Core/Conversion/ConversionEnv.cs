@@ -30,6 +30,13 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// <summary>打っている間に見せる答えの問い合わせ (<see cref="ConversionService.Live"/>)。null なら <see cref="Deadline"/> まで待って変換する。</summary>
     public ConversionService.LiveQuery? LiveQuery { get; init; }
 
+    /// <summary>変換している読みが、変換ボックス全体の読みのどこにあるか。</summary>
+    public Engines.SentenceReading? Sentence { get; init; }
+
+    /// <summary>変換ボックスの読みが ahead・reading・after と続くとき、その reading を変換するときの <see cref="Sentence"/> を付けたもの。</summary>
+    public ConversionEnv Within(string ahead, string reading, string after) =>
+        this with { Sentence = new(Context().PrecedingText ?? "", ahead + reading + after, ahead.Length) };
+
     /// <summary>
     /// クリップボードの文字 (設定 Settings.ClipboardCandidates が ON のときだけ、変換した瞬間に 1 回読む)。
     /// 読めない・文字ではない・履歴に残さない印がある (パスワード管理ソフトなど) ときは null。

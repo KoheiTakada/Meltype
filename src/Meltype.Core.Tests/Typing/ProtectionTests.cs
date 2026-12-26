@@ -274,7 +274,7 @@ public static class ProtectionTests
             var env = TestSupport.Env(Detection.CompositionDetector.CreateDefault());
             foreach (var c in "kyouha「" + token + "」ashita") text = text.Append(c);
             var calls = new List<string>();
-            var shown = TypedText.Of(text, env).Compose(final: true, answer: (kana, _) =>
+            var shown = TypedText.Of(text, env).Compose(final: true, answer: (kana, _, _) =>
             {
                 calls.Add(kana);
                 return [new TypingClause.Converted(kana, null, kana.Replace("きょうは", "今日は").Replace("あした", "明日"))];

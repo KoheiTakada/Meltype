@@ -62,6 +62,9 @@ internal sealed class KeyLattice
     private const int LatinName = 3500;
     /// <summary>One small letter as a word, and w for laughing.</summary>
     private const int OneLetter = 6100, Laugh = 500;
+    /// <summary>How much less a listed English word costs that is all there is: Japanese goes on more often, and few of the words that people
+    /// convert one by one are also English.</summary>
+    private const int Alone = 550;
     /// <summary>What a word of no list costs more than its letters in English text.</summary>
     private const int UnknownInEnglishText = 2400;
     /// <summary>How much less it costs that a text begins with English than that English begins inside of it.</summary>
@@ -417,6 +420,7 @@ internal sealed class KeyLattice
             var known = lexicon.Word(word, index, beforeHyphen: j < limit && _raw[j] == '-');
             // the last word may go on (meetin)
             bool unfinished = j == _raw.Length;
+            if (unfinished && i == 0 && _isStart && index >= 0 && (marks & EnglishMarks.Name) == 0) known = known with { Cost = known.Cost - Alone };
             if (unfinished && !(isKana && beginsJapanese)) known = known.OrCheaper(lexicon.Cheapest(listed).Plus(UnfinishedWord));
             int unknown = spelling + (unfinished ? 0 : letters.End(state));
             var (id, content) = _words.Dictionary.English.Ids(index, word);
@@ -635,6 +639,8 @@ internal sealed class KeyLattice
             {
                 // not ch, nor the first c of cch
                 'c' when i + 1 < _raw.Length => _lower[i + 1] switch { 'a' or 'i' or 'u' or 'e' or 'o' => _cForK, 'y' => CForT, _ => 0 },
+                // ディ is typed dexi
+                'x' when i >= 2 && i + 1 < _raw.Length && _lower[(i - 2)..(i + 2)] is "texi" or "dexi" => 0,
                 'x' or 'l' => SmallKana,
                 'v' => V,
                 '\'' when i + 1 < _raw.Length && _lower[i + 1] is not ('a' or 'i' or 'u' or 'e' or 'o' or 'y' or 'n') => NeedlessApostrophe,

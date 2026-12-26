@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Engine.Conversion;
 using Meltype.Libraries.Chars;
 
 namespace Meltype.Conversion.Engines;
@@ -62,8 +63,52 @@ internal sealed record ConversionRequest(string Hiragana, string? Before)
     /// </summary>
     public ZenzaiUse Zenzai { get; init; } = ZenzaiUse.Prefer;
 
+    /// <summary>読みが変換ボックスの一部なら、変換ボックス全体の読み。Zenzai には全体を見せる (前後の英単語の先まで読んで選べる)。</summary>
+    public SentenceReading? Sentence { get; init; }
+
     /// <summary>答えを待ってよい時刻。過ぎても答えが無ければ null を返し、答えができたら <see cref="IKanjiConverter.ResultReady"/> で知らせる。</summary>
     public Deadline Deadline { get; init; } = Deadline.Unbounded;
+}
+
+/// <summary>変換ボックス全体の読み (英語の区間は打った英字のまま) と、その中で変換する読みの位置。</summary>
+/// <param name="Before">変換ボックスより前の文字列。</param>
+/// <param name="Text">全体の読み。</param>
+/// <param name="Start">変換する読みが始まる位置。</param>
+internal sealed record SentenceReading(string Before, string Text, int Start)
+{
+    /// <summary>Text への答えのうち、変換する読み (length 文字) に当たる部分。前後の読みでない文字 (英字・訳した語) を目印に切り出し、答えにそのまま残っていなければ null。</summary>
+    public ModelAnswer? PartOf(ModelAnswer answer, int length)
+    {
+        var (head, rest) = (Text[..Start].TrimEnd(), Text[(Start + length)..].TrimStart());
+        var (from, to, end) = (0, answer.Text.Length, 0);
+        foreach (var (typed, at) in Typed(head))
+        {
+            var found = answer.Text.IndexOf(typed, from, StringComparison.OrdinalIgnoreCase);
+            if (found < 0) return null;
+            (from, end) = (found + typed.Length, at + typed.Length);
+        }
+        if (end != head.Length) return null;
+        if (rest.Length > 0)
+        {
+            if (Typed(rest).FirstOrDefault() is not ({ } next, 0)) return null;
+            to = answer.Text.IndexOf(next, from, StringComparison.OrdinalIgnoreCase);
+        }
+        while (from < to && answer.Text[from] == ' ') from++;
+        while (from < to && answer.Text[to - 1] == ' ') to--;
+        return from < to ? answer.Part(from, to) : null;
+    }
+
+    // 数字だけの並びは、漢数字にもなるので目印にしない
+    private static IEnumerable<(string Text, int At)> Typed(string text)
+    {
+        for (int i = 0, end; i < text.Length; i = end + 1)
+        {
+            for (end = i; end < text.Length && (IsTyped(text[end]) || end > i && text[end] == 'ー');) end++;
+            if (text.AsSpan(i, end - i).ContainsAnyExceptInRange('0', '9')) yield return (text[i..end], i);
+        }
+
+        static bool IsTyped(char c) => c is >= '!' and <= '~' or >= 'ァ' and <= 'ヺ' or >= '一' and <= '龯';
+    }
 }
 
 /// <summary>
