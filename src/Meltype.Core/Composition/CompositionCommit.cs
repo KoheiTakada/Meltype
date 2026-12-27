@@ -120,7 +120,7 @@ internal static class CompositionCommit
         }
         // 変換していない入力の読みは、英語の区間もかなに読んだもの (hello → へっぉ) なので、英語の区間があれば覚えない
         if (clauses is null ? !HasEnglishSegment(input.Text, env) : clauses.All(CompositionLearning.Learnable))
-            RememberPhrase(input, env, clauses is not null ? string.Concat(clauses.Select(c => c.IsEnglish ? "" : c.Reading)) : TypedText.Of(input.Text, env).AllKana(final: true), NotationRules.Write(text, env.Settings.Punctuation), english);
+            RememberPhrase(input, env, clauses is not null ? string.Concat(clauses.Select(c => c.IsEnglish ? "" : c.Reading)) : TypedText.Of(input.Text, env).AllKana(final: true), text, english);
     }
 
     /// <summary>再変換の確定: 入れた文字は、アプリが選択していた文字と置き換える。</summary>
@@ -232,10 +232,12 @@ internal static class CompositionCommit
         CommitText(state, env, text, preserveText: true, rule: "保護区間 (メンション・URL・メール・パス) で終わるので、打ったまま");
     }
 
-    /// <summary>確定した日本語の語句を、予測変換のために覚える (設定「予測変換」が ON のとき)。</summary>
-    private static void RememberPhrase(CompositionInput input, CompositionEnv env, string reading, string text, bool english)
+    /// <summary>確定した日本語の語句を、予測変換のため (設定「予測変換」が ON のとき) と、Zenzai に書き方を覚えさせるため (設定「Zenzai に書き方を覚えさせる」が ON のとき) に覚える。</summary>
+    private static void RememberPhrase(CompositionInput input, CompositionEnv env, string reading, ComposedText text, bool english)
     {
-        if (!english && CompositionLifecycle.Learning(input, env) && env.Settings.PredictiveCandidates) env.Output.Learned.Add(new LearningEffect.Phrase(reading, text));
+        if (english || !CompositionLifecycle.Learning(input, env)) return;
+        if (env.Settings.PredictiveCandidates) env.Output.Learned.Add(new LearningEffect.Phrase(reading, NotationRules.Write(text, env.Settings.Punctuation)));
+        if (env.Settings.PersonalizeZenzai) env.Output.Learned.Add(new LearningEffect.Sentence(reading, text.Text));
     }
 
     /// <summary>確定した文節を学習する。設定 Settings.LearningEnabled が OFF なら覚えない (issue #277)</summary>

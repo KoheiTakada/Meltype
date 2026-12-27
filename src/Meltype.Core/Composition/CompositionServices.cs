@@ -26,6 +26,9 @@ internal sealed record CompositionServices : ConversionSources
     /// <summary>予測変換の候補を出す元 (null なら出さない)。</summary>
     public Predictor? Predictor { get; init; }
 
+    /// <summary>Zenzai に書き方を覚えさせるための、確定した文の記録。null なら記録しない。</summary>
+    public SentenceRecords? Sentences { get; init; }
+
     /// <summary>学習データを除いたもの (設定 Settings.LearningEnabled が OFF のとき)。学習データを足したら、ここでも除く。</summary>
-    public CompositionServices WithoutLearning() => this with { History = null, TranslationHistory = null, UtilityFormats = null, Languages = null, Predictor = Predictor?.WithoutLearning() };
+    public CompositionServices WithoutLearning() => this with { History = null, TranslationHistory = null, UtilityFormats = null, Languages = null, Sentences = null, Predictor = Predictor?.WithoutLearning() };
 }

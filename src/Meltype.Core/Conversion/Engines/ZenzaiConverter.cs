@@ -49,6 +49,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     private readonly string _serverPath;
     private readonly string _modelPath;
+    private readonly string? _learnedPath;
     private readonly int _timeoutMs;
     private readonly Uri? _fixedEndpoint;
     private readonly object _gate = new();
@@ -95,13 +96,15 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <param name="timeoutMs">1 回の変換を待つ時間。</param>
     /// <param name="mozc">答えを確かめて文節に分ける Mozc (<see cref="DropUntypedReading"/>・<see cref="MozcConverter.BuildNow"/>)。止めるのは持ち主。
     /// null なら、答えを文節に分けずに返す (<see cref="Answer"/>)。</param>
-    public ZenzaiConverter(string serverPath, string modelPath, string serverRecords, MozcConverter? mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null)
+    /// <param name="learnedPath">モデルに足す、利用者の書き方を学んだ結果 (<see cref="Learning.LearnedWeights"/>)。無ければ null。</param>
+    public ZenzaiConverter(string serverPath, string modelPath, string serverRecords, MozcConverter? mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null, string? learnedPath = null)
     {
         _serverRecords = serverRecords;
         _mozc = mozc;
         _time = time ?? TimeProvider.System;
         _serverPath = serverPath;
         _modelPath = modelPath;
+        _learnedPath = learnedPath;
         _timeoutMs = timeoutMs;
         _worker = new LatestRequestWorker<LiveRequest>(ProcessBackground);
     }
@@ -111,7 +114,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// ポートは 0 にして llama-server に選ばせ、選んだポートは出力から読む (<see cref="ListeningEndpoint"/>)。Meltype が空きを調べてから渡すと、llama-server が待ち受けるまでにほかのプロセスがそのポートを取れる。
     /// Meltype は /completion しか使わないので、スロットの情報 (/slots) と Web UI は出さない。
     /// </summary>
-    internal static List<string> ServerArguments(string modelPath)
+    internal static List<string> ServerArguments(string modelPath, string? learnedPath = null)
     {
         // -c (KV キャッシュのトークン数) は、文脈 (EngineContext.Passage の 100 文字。語彙に無い字は 1 文字 3 トークン) と読み (MaxReading の 80 文字)・
         // 特殊トークン・生成 (n_predict の 96) が入る 512 にする。いちばん長い要求 (語彙に無い字 100 文字の文脈と 80 文字の読み) は、b11719 で
@@ -122,6 +125,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             "--cache-ram", "0",
             // zenz の前処理 (gpt2-small-japanese-char) は本家の llama.cpp に無く、読み込めない。gpt-2 に差し替えると本家でも動く (#849 で Serugu さんが確かめた)
             "--override-kv", "tokenizer.ggml.pre=str:gpt-2", "-ngl", "0" };
+        if (learnedPath is not null) arguments.AddRange(["--lora", learnedPath]);
         return arguments;
     }
 
@@ -502,7 +506,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
-            foreach (var argument in ServerArguments(_modelPath))
+            foreach (var argument in ServerArguments(_modelPath, _learnedPath))
                 info.ArgumentList.Add(argument);
             // API キーは llama-server の起動時だけ作る。Android の NativeAOT では乱数生成に APK 未同梱の OpenSSL が必要。
             // ほかのプロセスから変換を頼めないようにし、ほかのユーザーからも読める引数にはキーを入れない。
@@ -697,8 +701,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         return long.Parse(fields[22 - 3], CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Windows: Meltype が終わる (強制終了も含む) と、llama-server も OS が終わらせる (<see cref="WindowsProcessJob"/>)。</summary>
-    private static void BindToThisProcess(Process process)
+    /// <summary>Windows: Meltype が終わる (強制終了も含む) と、process も OS が終わらせる (<see cref="WindowsProcessJob"/>)。</summary>
+    internal static void BindToThisProcess(Process process)
     {
         if (!OperatingSystem.IsWindows()) return;
         try
@@ -711,7 +715,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         }
     }
 
-    private static void Kill(Process process)
+    internal static void Kill(Process process)
     {
         try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }

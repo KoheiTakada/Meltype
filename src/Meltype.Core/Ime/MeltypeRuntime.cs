@@ -81,6 +81,7 @@ public sealed class MeltypeRuntime : IDisposable
             Lexicon = JapaneseLexicon.Load(Detector.Romaji),
             TranslationHistory = Learning.Translations,
             UtilityFormats = Learning.UtilityFormats,
+            Sentences = Learning.Sentences,
             GitHubTitles = () => GitHubTitles,
         };
         Connect(Detector, _shared);
@@ -136,6 +137,9 @@ public sealed class MeltypeRuntime : IDisposable
     /// </summary>
     public void StartConverter(string appDirectory) => _converter = CreateConverter(appDirectory);
 
+    /// <summary>ゲームが動いているか (動いている間は、Zenzai に書き方を覚えさせない)。<see cref="StartConverter"/> の前に入れる。タイマーのスレッドで呼ぶ。</summary>
+    public Func<bool> GameRunning { get; set; } = () => false;
+
     private EngineConverter? _converter;
 
     private EngineConverter Converter => _converter ?? throw new InvalidOperationException("変換エンジンを先に用意してください (StartConverter)");
@@ -187,13 +191,30 @@ public sealed class MeltypeRuntime : IDisposable
         // 強制終了された Meltype の llama-server は、Zenzai が OFF でも起動したときに終わらせる
         var records = ZenzaiConverter.ServerRecords(DataDirectory);
         ZenzaiConverter.EndStaleServers(records);
-        var zenzai = new ZenzaiHolder((server, model) => ZenzaiHolder.CreateAndWarmUp(server, model, records, _time), _time);
+        var zenzai = new ZenzaiHolder((server, model, learned) => ZenzaiHolder.CreateAndWarmUp(server, model, learned, records, _time), _time);
         _converters.Add(zenzai);
+        var lastConversion = _time.GetTimestamp();
+        static bool Personal(Settings settings) => settings is { UseZenzai: true, LearningEnabled: true, PersonalizeZenzai: true };
+        var learner = new MeltzenzLearner(() => MeltzenzLearner.Start(MeltzenzLearner.ProgramPath(appDirectory), Learning.Sentences.Folder), Learning.Sentences,
+            () => Personal(Settings.Current) && _time.GetElapsedTime(Volatile.Read(ref lastConversion)) >= LearnAfter && !GameRunning());
+        _converters.Add(_time.CreateTimer(_ => learner.Tick(), null, LearnCheck, LearnCheck));
+        _converters.Add(learner);
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
-        return new EngineConverter(Detector.Engine, () => Settings.Current is { UseZenzai: true } settings
-            ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory))
-            : zenzai.Get("", ""));
+        return new EngineConverter(Detector.Engine, () =>
+        {
+            Volatile.Write(ref lastConversion, _time.GetTimestamp());
+            return Settings.Current is { UseZenzai: true } settings
+                ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory),
+                    Personal(settings) ? Learning.Sentences.Learned?.Path : null)
+                : zenzai.Get("", "");
+        });
     }
+
+    /// <summary>変換しなくなってからこの時間がたったら、Zenzai に書き方を覚えさせてよい (打っている間の変換を遅くしない)。</summary>
+    private static readonly TimeSpan LearnAfter = TimeSpan.FromMinutes(1);
+
+    /// <summary>学び始めてよいか・止めるかを見る間隔。学んでいる間は、優先度を下げても変換が 4 割ほど遅くなる (Ryzen 5 5500U) ので、打ち始めたらすぐ止める。</summary>
+    private static readonly TimeSpan LearnCheck = TimeSpan.FromSeconds(5);
 
     /// <summary>ユーザー辞書の語を変換エンジンに渡す (作ったとき・語が変わったとき)。日本語 / 英語の判定も、登録した読みを語として読む。</summary>
     private void ConnectUserDictionary()

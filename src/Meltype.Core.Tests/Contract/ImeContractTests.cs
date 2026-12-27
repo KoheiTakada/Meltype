@@ -1189,7 +1189,7 @@ public static class ImeContractTests
     [Fact]
     public static void PrivateAndLearningOff_ConvertButDoNotLearn()
     {
-        foreach (var mode in new[] { "通常", "設定OFF", "Private", "Privateから通常欄へ移動", "Password" })
+        foreach (var mode in new[] { "通常", "書き方は覚えさせない", "設定OFF", "Private", "Privateから通常欄へ移動", "Password" })
         {
             using var directory = new TempDirectory();
             // 時計を進めないので、学習データは FlushAll のときだけ書く
@@ -1210,6 +1210,7 @@ public static class ImeContractTests
         saves.FlushAll();
         var originalPhrases = File.ReadAllText(phrasePath);
         var translationHistory = new ChoiceCounts(translationPath, "英訳の学習データ", saves);
+        var sentences = new SentenceRecords(Path.Combine(directory, "meltzenz"), saves);
         var converter = new LearningConverter();
         var front = new Front
         {
@@ -1218,11 +1219,12 @@ public static class ImeContractTests
             {
                 // 学習 OFF でも出る候補 (ユーザー辞書の語) を確定しても覚えないことを見る
                 Languages = languages, History = history, Predictor = new Predictor(phrases, () => [("にほんごでにゅうりょく", "日本語で入力")], history),
-                Translations = TranslationDictionary.Parse("川\tn\triver"), TranslationHistory = translationHistory,
+                Translations = TranslationDictionary.Parse("川\tn\triver"), TranslationHistory = translationHistory, Sentences = sentences,
             }
         };
         front.Settings.PredictiveCandidates = true;
         front.Settings.LearningEnabled = mode != "設定OFF";
+        front.Settings.PersonalizeZenzai = mode != "書き方は覚えさせない";
 
         void SetField(bool beforeCommit)
         {
@@ -1265,8 +1267,10 @@ public static class ImeContractTests
         Assert.True(predictionIndex >= 0, front.Trace);
         Commit("日本語で入力", "CandidateClicked", $",\"index\":{predictionIndex}");
 
-        var learns = mode == "通常";
+        var learns = mode is "通常" or "書き方は覚えさせない";
         saves.FlushAll();
+        // 英字の入った確定 (tao・river) は記録しない
+        Assert.Equal(mode == "通常" ? 1 : 0, sentences.Count, mode);
         Assert.Equal(learns, languages.Get("tao") == true, mode);
         Assert.Equal(learns ? "日本語文" : null, history.Get("にほんご"), mode);
         Assert.Equal(learns ? 1 : 0, translationHistory.Get("かわ").Count, mode);
