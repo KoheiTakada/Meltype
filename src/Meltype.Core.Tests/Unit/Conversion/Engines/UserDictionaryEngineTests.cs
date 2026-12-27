@@ -120,6 +120,7 @@ public static class UserDictionaryEngineTests
     [InlineData("くろだてはるなが", "黒立てはるなが", false)] // Mozc が辞書の語の表記にしなかった
     [InlineData("けいせきを", "蛍石を", false)] // 同じ読みのよく使う語 (形跡) がある
     [InlineData("かほが", "カホが", false)] // 読みが 2 文字以下
+    [InlineData("なんじか", "難治化", false)] // *.generated.txt の語 (Zenzai は 何時か)
     public static void Zenzai_DoesNotReplaceDictionaryWords_WithoutCommonHomophone(string reading, string text, bool kept)
     {
         using var mozc = new MozcConverter(new FakeHelper("OK") { Conversion = $"{reading}\x1f{text}" });

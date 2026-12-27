@@ -63,7 +63,7 @@ internal static class WordDictionary
     /// <summary>
     /// Mozc・Zenzai が誤変換する語句の辞書 (dictionaries/special/ のファイル)。変換では Mozc の辞書に入れて、Mozc がこの語句にした文節を
     /// Zenzai の答えで置き換えず (Conversion.Engines.EngineFixes)、日英の判定では語の辞書と同じに使う (<see cref="JudgingTexts"/>)。
-    /// 語の辞書の語は、同じ読みのよく使う語が無ければここに書かなくても Zenzai の答えで置き換わらない。扱いはどのファイルも同じで、ファイルは語の意味で分けてある
+    /// 手で書いた語の辞書の語は、同じ読みのよく使う語が無ければここに書かなくても Zenzai の答えで置き換わらない。扱いはどのファイルも同じで、ファイルは語の意味で分けてある
     /// (cheap-zenzai-clone.txt: Mozc が知っているけど、スコアリングを間違える語。zenzai-guesses-wrong.txt: Mozc は正しく、Zenz が間違える語)。
     /// native/mozc/make-meltype-dictionary.py の FIX_NAMES も同じファイル。
     /// </summary>
@@ -205,26 +205,22 @@ internal static class WordDictionary
     }
 
     /// <summary>
-    /// 語の辞書の、Mozc のデータに入る読み (<see cref="ReachesMozcData"/>) のうち select に合うものを、「読み&lt;TAB&gt;表記」の行にして table に足す。
-    /// 語の辞書は 6 万語あるので、語ごとのオブジェクトを作らない。
+    /// 語の辞書 name の、Mozc のデータに入る読み (<see cref="ReachesMozcData"/>) のうち select に合うものを、「読み&lt;TAB&gt;表記」の行にして table に足す。
     /// </summary>
-    public static void AppendMozcDataReadings(System.Text.StringBuilder table, Func<string, bool> select)
+    public static void AppendMozcDataReadings(string name, System.Text.StringBuilder table, Func<string, bool> select)
     {
-        foreach (var name in EmbeddedNames)
+        Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
         {
-            Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
+            var surface = line[facts.Surface];
+            foreach (var range in readings)
             {
-                var surface = line[facts.Surface];
-                foreach (var range in readings)
+                if (!ReachesMozcData(facts.Class, surface, facts.Variant, line[range.Text], range.Shortened, range.Misspelled)) continue;
+                foreach (var reading in MozcReadings(line[range.Text].ToString()))
                 {
-                    if (!ReachesMozcData(facts.Class, surface, facts.Variant, line[range.Text], range.Shortened, range.Misspelled)) continue;
-                    foreach (var reading in MozcReadings(line[range.Text].ToString()))
-                    {
-                        if (select(reading)) table.Append(reading).Append('\t').Append(surface).Append('\n');
-                    }
+                    if (select(reading)) table.Append(reading).Append('\t').Append(surface).Append('\n');
                 }
-            });
-        }
+            }
+        });
     }
 
     /// <summary>

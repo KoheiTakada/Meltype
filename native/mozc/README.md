@@ -27,7 +27,7 @@ Android では同じプロセス内の Mozc を JNI 経由で使い、1 行の�
 
 `mozc_server` の隣に置く Mozc のデータ `mozc.data` は、Mozc の辞書に次の語を足したものです。
 
-- Meltype の語の辞書の語のうち、Mozc の辞書に無い活用しない日本語の語 (選び方は `make-meltype-dictionary.py` の先頭)。同じ読みのよく使う語が無い語は、Mozc がその語にした文節を Zenzai の答えで置き換えません (`EngineFixes.cs`)
+- Meltype の語の辞書の語のうち、Mozc の辞書に無い活用しない日本語の語 (選び方は `make-meltype-dictionary.py` の先頭)。`*.generated.txt` 以外の辞書の、同じ読みのよく使う語が無い語は、Mozc がその語にした文節を Zenzai の答えで置き換えません (`EngineFixes.cs`)
 - Mozc・Zenzai の誤変換を直す語句 (`dictionaries/special/cheap-zenzai-clone.txt`・`zenzai-guesses-wrong.txt`) のうち、活用しない語句。Mozc の辞書にある語句も入れる。Mozc がこの語句にした文節は、Zenzai の答えで置き換えません (`EngineFixes.cs`)
 - Mozc-UT の辞書 (`UT_DICTIONARIES`) の語。人名・地名・SudachiDict・NEologd・EDICT2・SKK-JISYO の 6 つで、コストを 1000 上げて入れる (値の理由は `merge-ut-dictionary.py` の `COST_OFFSET`)。新しい版が出たら `ut-dictionaries-update.yml` が Issue を立てるので、`UT_DICTIONARIES` の commit と SHA-256 を替え、`MOZC-UT-NOTICE.txt` を確かめる
 
