@@ -65,20 +65,20 @@ internal static class CompositionController
     }
 
     /// <summary>
-    /// 候補の一覧の index 番目をクリックした。一覧は場面で決まる (入力中は予測の候補とその後ろに並べた入力中の文節の候補、変換中は選んでいる文節の候補) ので、場面で読む。
-    /// 入力中は、選択を動かすだけ (<see cref="CandidateClick.Highlight"/>) なら何もせず、選んだら確定する。
+    /// 候補の一覧の index 番目への操作 (クリック・選択の移動)。一覧は場面で決まる (入力中は予測の候補とその後ろに並べた入力中の文節の候補、変換中は選んでいる文節の候補) ので、場面で読む。
+    /// 入力中は、選択を動かすだけ (<see cref="CandidateAction.Highlight"/>) なら何もせず、選んだら確定する。
     /// </summary>
-    public static SessionResult Click(CompositionState state, CompositionEnv env, int index, CandidateClick click) =>
+    public static SessionResult Candidate(CompositionState state, CompositionEnv env, int index, CandidateAction action) =>
         state.Scene.Match(new CompositionScene.Cases<SessionResult>
         {
-            Idle = _ => Current(state, env),
-            Typing = typing => click.Match(new CandidateClick.Cases<SessionResult>
+            Idle = _ => CompositionOutput.Result(env, consumed: true),
+            Typing = typing => action.Match(new CandidateAction.Cases<SessionResult>
             {
-                Highlight = _ => Current(state, env),
-                Choose = _ => CommitPredictionAt(state, env, typing.Input, index),
-                ChooseAndCommit = _ => CommitPredictionAt(state, env, typing.Input, index),
+                Highlight = _ => CompositionOutput.Result(env, consumed: true),
+                Choose = _ => CommitTypingListItem(state, env, typing.Input, index),
+                ChooseAndCommit = _ => CommitTypingListItem(state, env, typing.Input, index),
             }),
-            Converting = converting => SelectCandidate(state, env, converting, index, click.Match(new CandidateClick.Cases<bool>
+            Converting = converting => SelectCandidate(state, env, converting, index, action.Match(new CandidateAction.Cases<bool>
             {
                 Highlight = _ => false,
                 Choose = _ => false,
@@ -87,9 +87,9 @@ internal static class CompositionController
         });
 
     /// <summary>変換中の文節の候補を番号で選ぶ。commitThroughClause なら、選んだ文節までを同じ出来事で確定する。</summary>
-    private static SessionResult SelectCandidate(CompositionState state, CompositionEnv env, CompositionScene.Converting? converting, int index, bool commitThroughClause)
+    private static SessionResult SelectCandidate(CompositionState state, CompositionEnv env, CompositionScene.Converting converting, int index, bool commitThroughClause)
     {
-        if (converting?.Conversion.SelectedClause.Candidates is { } candidates && index >= 0 && index < candidates.Count)
+        if (converting.Conversion.SelectedClause.Candidates is var candidates && index >= 0 && index < candidates.Count)
         {
             var chosen = CompositionLifecycle.Update(state, converting, CandidateChoice.Choose(converting.Input, converting.Conversion, env, candidates[index]));
             if (commitThroughClause) CompositionCommit.ThroughSelectedClause(state, chosen, env.WaitingForInput());
@@ -99,14 +99,14 @@ internal static class CompositionController
     }
 
     /// <summary>入力中の一覧の index 番目を確定する。shown は表示したときの入力 (予測の候補と入力中の文節の候補を持つ)。</summary>
-    private static SessionResult CommitPredictionAt(CompositionState state, CompositionEnv env, CompositionInput shown, int index)
+    private static SessionResult CommitTypingListItem(CompositionState state, CompositionEnv env, CompositionInput shown, int index)
     {
         // 予測の候補の後ろは、入力中の文節の候補。表示していない予測の候補は確定しない
         var listed = shown.Predictions?.Items.Count ?? 0;
         if (index >= listed)
             return shown.ShownTypingCandidates is { } clauseCandidates
                 ? SelectTypingCandidate(state, env, shown, clauseCandidates, index - listed)
-                : Current(state, env);
+                : CompositionOutput.Result(env, consumed: true);
         if (CompositionPredictions.WithCurrentPredictions(shown, env, state.Direct).Predictions?.Items is { } predictions && index >= 0 && index < predictions.Count)
         {
             var input = CompositionLifecycle.UpdateInput(state, shown, shown with { Text = shown.Text.MergeTail() }).Input;
@@ -122,9 +122,9 @@ internal static class CompositionController
     /// </summary>
     private static SessionResult SelectTypingCandidate(CompositionState state, CompositionEnv env, CompositionInput input, Conversion typing, int index)
     {
-        if (index >= typing.SelectedClause.Candidates.Count) return Current(state, env);
         // Space と同じように読みを固定して変換に入る
-        var converting = CompositionLifecycle.Convert(state, input with { Text = input.Text.Settle() }, typing);
+        if (index >= typing.SelectedClause.Candidates.Count ||
+            CompositionLifecycle.Convert(state, input with { Text = input.Text.Settle() }, typing) is not { } converting) return CompositionOutput.Result(env, consumed: true);
         return SelectCandidate(state, env, converting, index, commitThroughClause: true);
     }
 
@@ -189,37 +189,4 @@ internal static class CompositionController
     /// <summary>入力中に Ctrl と一緒に押すと、変換ボックスで使うキー。入力していなければ空。ほかの Ctrl のキーは、確定してアプリへ送る。</summary>
     internal static IReadOnlyList<int> ComposingControlKeys(CompositionState state, CompositionEnv env) =>
         state.Scene is CompositionScene.WithInput scene ? [.. env.Keymap.ControlKeys(scene is CompositionScene.Converting).Distinct().Order()] : [];
-}
-
-/// <summary>候補の一覧のクリックの種類 (<see cref="CompositionController.Click"/>)。</summary>
-internal abstract record CandidateClick
-{
-    private CandidateClick() { }
-
-    internal abstract T Match<T>(Cases<T> cases);
-
-    internal readonly record struct Cases<T>
-    {
-        public required Func<Highlight, T> Highlight { get; init; }
-        public required Func<Choose, T> Choose { get; init; }
-        public required Func<ChooseAndCommit, T> ChooseAndCommit { get; init; }
-    }
-
-    /// <summary>選択を動かすだけ (マウスでなぞった)。入力中の一覧では何もしない。</summary>
-    internal sealed record Highlight : CandidateClick
-    {
-        internal override T Match<T>(Cases<T> cases) => cases.Highlight(this);
-    }
-
-    /// <summary>選ぶ。入力中の一覧の候補は確定する。</summary>
-    internal sealed record Choose : CandidateClick
-    {
-        internal override T Match<T>(Cases<T> cases) => cases.Choose(this);
-    }
-
-    /// <summary>選んで、その文節までを確定する (Android のタップ)。</summary>
-    internal sealed record ChooseAndCommit : CandidateClick
-    {
-        internal override T Match<T>(Cases<T> cases) => cases.ChooseAndCommit(this);
-    }
 }

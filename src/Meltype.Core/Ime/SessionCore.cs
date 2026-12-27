@@ -136,8 +136,8 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
             CommitRequested = _ => core.CommitPending(),
             CommittedByApp = _ => core.CommittedOutside(),
             CandidateClicked = clicked => clicked.CommitThroughClause && !active ? core.Unchanged()
-                : core.Click(clicked.Index, clicked.CommitThroughClause ? new CandidateClick.ChooseAndCommit() : new CandidateClick.Choose()),
-            CandidateHighlighted = highlighted => core.Click(highlighted.Index, new CandidateClick.Highlight()),
+                : core.Candidate(clicked.Index, clicked.CommitThroughClause ? new CandidateAction.ChooseAndCommit() : new CandidateAction.Choose()),
+            CandidateHighlighted = highlighted => core.Candidate(highlighted.Index, new CandidateAction.Highlight()),
             ConversionFinished = _ => active && core.RefreshConversion() is { } refreshed ? refreshed : core.Unchanged(),
             CaretMoved = _ => core.Unchanged(),
             StateRequested = _ => core.Unchanged(),
@@ -274,7 +274,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     public SessionResult? RefreshConversion() => Call(CompositionEnvFor(), c => CompositionController.RefreshConversion(State.Composition, c));
 
     /// <summary>候補の一覧の index 番目をクリックした・選択を動かしたとき。</summary>
-    public SessionResult Click(int index, CandidateClick click) => Call(CompositionEnvFor(), c => CompositionController.Click(State.Composition, c, index, click));
+    public SessionResult Candidate(int index, CandidateAction action) => Call(CompositionEnvFor(), c => CompositionController.Candidate(State.Composition, c, index, action));
 
     /// <summary>入力欄を作り直さないフロント (Meltype キーボード) でも、外で変えたユーザー辞書を使う。</summary>
     private void RefreshUserDictionary(long now)

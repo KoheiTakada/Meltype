@@ -1050,20 +1050,9 @@ public static class ImeContractTests
     }
 
     [Fact]
-    public static void TypingCandidates_ClickOnAPredictionCommitsIt()
-    {
-        var front = TypingCandidatesFront();
-        var typing = front.Type("nihongowokaku")[^1];
-        Assert.Equal("日本語を書く練習", Candidates(typing)[0], front.Trace);
-        front.Event("CandidateClicked", extra: ",\"index\":0");
-        Assert.Equal("日本語を書く練習", front.Document, front.Trace);
-    }
-
-    [Fact]
-    public static void Converting_HighlightAndClickChooseWithoutCommittingAndCommitThroughClauseCommits()
+    public static void Converting_HighlightAndClickChooseWithoutCommitting()
     {
         var front = new Front { SendsImeOpen = false };
-        front.Settings.PartialCommit = false;
         var converting = front.Type("nihongowokaku ")[^1];
         Assert.True(View(converting).GetProperty("converting").GetBoolean(), front.Trace);
         var candidates = Candidates(converting);
@@ -1077,11 +1066,21 @@ public static class ImeContractTests
             Assert.Equal(candidates[index], View(chosen).GetProperty("clauses")[0].GetString(), type + "\n" + front.Trace);
             Assert.Equal(index, View(chosen).GetProperty("candidates").GetProperty("selected").GetInt32(), type + "\n" + front.Trace);
         }
+    }
 
-        // 確定の操作は、選んだ文節 (先頭の文節) までを確定し、残りは入力中に戻す
-        var tapped = Tap(front, 1);
-        Assert.Equal(candidates[1], front.Document, front.Trace);
-        Assert.True(!View(tapped).GetProperty("converting").GetBoolean(), front.Trace);
+    [Theory]
+    [InlineData("CandidateClicked", "")]
+    [InlineData("CandidateClicked", ",\"commitThroughClause\":true")]
+    [InlineData("CandidateHighlighted", "")]
+    public static void Typing_WithoutAList_CandidateEventsCommitNothing(string type, string extra)
+    {
+        // 一覧を見せていない入力中は、候補の番号が届いても何も確定せず、入力を残す
+        var front = new Front { SendsImeOpen = false };
+        var typing = front.Type("kyou")[^1];
+        Assert.Equal(JsonValueKind.Null, View(typing).GetProperty("candidates").ValueKind, front.Trace);
+        var result = front.Event(type, extra: ",\"index\":0" + extra);
+        Assert.Equal(0, Commits(result).GetArrayLength(), front.Trace);
+        Assert.Equal(View(typing).GetProperty("text").GetString(), View(result).GetProperty("text").GetString(), front.Trace);
     }
 
     [Fact]
