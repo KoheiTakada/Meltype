@@ -10,7 +10,7 @@ namespace Meltype.Conversion.Engines;
 /// Mozc がこの語にした文節を、Zenzai の答えで置き換えない語 (<see cref="ConversionClause.UserWord"/>)。
 /// <list type="bullet">
 /// <item>変換エンジンの補正の語句 (dictionaries/special/ の <see cref="WordDictionary.EngineFixNames"/>) のすべて</item>
-/// <item>手で書いた語の辞書 (dictionaries/words/ の *.generated.txt 以外) から mozc.data に入れた語のうち、同じ読みのよく使う語が無いもの (<see cref="AppendWordsWithoutCommonHomophone"/>)</item>
+/// <item>語の辞書 (dictionaries/words/) の *.generated.txt 以外から mozc.data に入れた語のうち、同じ読みのよく使う語が無いもの (<see cref="AppendWordsWithoutCommonHomophone"/>)</item>
 /// </list>
 /// mozc.data の語には、どの辞書の語かを表す印が Mozc の候補に付かないので、読みと表記で見分ける。
 /// </summary>
