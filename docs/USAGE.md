@@ -5,7 +5,7 @@
 英語も日本語も、切り替えずにローマ字で打つだけです。
 
 ```
-kyouhagoogledekensaku  →  今日はgoogleで検索
+kyouhagoogledekensaku  →  今日はGoogleで検索
 ```
 
 このページはデスクトップ版の共通操作です。インストールと OS ごとの設定は [Windows](WINDOWS.md)・[Mac](MACOS.md)・[Linux](LINUX.md)、端末版は [TTY](TTY.md)、ソフトウェアキーボードの操作は [Android](ANDROID.md) にあります。文書の一覧は [README.md](README.md) を見てください。
