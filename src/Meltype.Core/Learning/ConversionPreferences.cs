@@ -7,9 +7,11 @@ using Meltype.Config;
 namespace Meltype.Learning;
 
 /// <summary>
-/// 文脈の手がかりで変換を選ぶ規則 (dictionaries/special/contexts.txt)。
+/// ユーザーが contexts.txt に書いた、文脈の手がかりで変換を選ぶ規則。
 /// 形式は 1 行に「読み 候補 : 手がかり 手がかり …」。前後の文字列に手がかりが含まれていれば、その候補を最初にする
-/// (気温 が近くにあれば あつい → 暑い、財布 なら かわ → 革)。変換エンジンだけでは文脈を読み切れない語を補う。
+/// (気温 が近くにあれば あつい → 暑い、財布 なら かわ → 革)。
+/// 同梱の手がかり (dictionaries/special/contexts.txt) は、変換の辞書の重みにしてあるので、ここでは読まない。ここの規則は
+/// 変換エンジンの答えを必ず置き換えるので、同梱の分まで当てると、1 つの手がかりだけで正しい答えを変えてしまう (一 があれば あと → 後 で、あと一人 が 後一人 になる)。
 /// </summary>
 internal sealed class ContextRules
 {
@@ -24,7 +26,6 @@ internal sealed class ContextRules
     public static ContextRules Load(string? userDirectory)
     {
         var rules = new ContextRules();
-        rules.AddText(Libraries.Lexicon.DictionarySource.ReadEmbedded("contexts.txt"));
         Config.DataFile.LoadUserText(userDirectory, "contexts.txt", "ユーザーの文脈辞書", rules.AddText);
         return rules;
     }

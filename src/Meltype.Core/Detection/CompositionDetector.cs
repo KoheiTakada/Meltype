@@ -129,6 +129,7 @@ internal sealed class CompositionDetector
         {
             Mode = allJapanese ? DetectionMode.JapaneseOnly : conditions.Manual ? DetectionMode.JapaneseFirst : DetectionMode.Auto,
             TextBefore = conditions.Before,
+            BeforeEnglish = conditions.BeforeEnglish,
             AtSignVerbatim = conditions.EnglishMentions,
             CommandPrefixVerbatim = !conditions.SlashAsDot,
             EnglishBias = lean.English,

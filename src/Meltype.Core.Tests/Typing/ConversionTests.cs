@@ -13,6 +13,7 @@ using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
+using Meltype.Libraries.Lexicon;
 using Meltype.Notation;
 using static Meltype.DevTools.TypingHarness;
 
@@ -104,10 +105,18 @@ public static class ConversionTests
             Assert.Equal(expected, string.Concat(k.Host.View!.Clauses!), typed);
         }
     }
+    // 同梱の手がかり (アプリでは辞書の重みになる) を、ユーザーが contexts.txt に書いたものとして読む
+    private static ContextRules BundledCues()
+    {
+        var rules = new ContextRules();
+        rules.AddText(DictionarySource.ReadEmbedded("contexts.txt"));
+        return rules;
+    }
+
     [Fact]
     public static void CorpusContextRules_PreferChatFormsWhenCued()
     {
-        var rules = ContextRules.Load(null);
+        var rules = BundledCues();
         Assert.Equal("ガチで", ChooseKana(rules, "がちで", "終わってる")!);
         Assert.Equal("垢", ChooseKana(rules, "あか", "Twitterのアカウント")!);
         Assert.Equal("鯖", ChooseKana(rules, "さば", "Discordコミュ")!);
@@ -200,7 +209,7 @@ public static class ConversionTests
     [Fact]
     public static void Conversion_ContextRulesIke()
     {
-        var rules = ContextRules.Load(null);
+        var rules = BundledCues();
         Assert.Equal("行け", ChooseKana(rules, "いけ", "ねむ学校"), "学校いけ → 行け (池にしない)");
         Assert.Equal("行けよ", ChooseKana(rules, "いけよ", "早く"), "助詞付きでも 行け");
         Assert.Equal("池", ChooseKana(rules, "いけ", "公園の"), "公園なら 池");
@@ -210,7 +219,7 @@ public static class ConversionTests
     [Fact]
     public static void Conversion_ContextRulesDoNotReplacePartOfAnotherWord()
     {
-        var rules = ContextRules.Load(null);
+        var rules = BundledCues();
         foreach (var surrounding in new[] { "メール", "コード", "メール。" })
         {
             foreach (var (reading, engine) in new[]
@@ -228,7 +237,7 @@ public static class ConversionTests
     {
         // 送り仮名が助詞の頭の文字 (し・さ・っ・す・せ) で始まる動詞も、語の途中で置き換えない (#1352 のレビュー)。
         // 変換エンジンの 隠 / 変わ / 交わ は、規則の候補 (かく → 書く、かわ → 川) に無い。
-        var rules = ContextRules.Load(null);
+        var rules = BundledCues();
         foreach (var (reading, surrounding, engine) in new[]
         {
             ("かくして", "メール", "隠して"), ("かくした", "メール", "隠した"), ("かくさない", "メール", "隠さない"),
@@ -240,7 +249,7 @@ public static class ConversionTests
     public static void Conversion_ContextRulesKeepOpenEndedParticles()
     {
         // 語尾は列挙しない。変換エンジンが 先頭部分の語 + 残りのかな と区切っていれば補正する (#1352 のレビュー)。
-        var rules = ContextRules.Load(null);
+        var rules = BundledCues();
         foreach (var (reading, surrounding, engine, expected) in new[]
         {
             ("はしには", "ご飯", "橋には", "箸には"), ("かわでは", "泳ぐ", "皮では", "川では"),
@@ -253,7 +262,7 @@ public static class ConversionTests
     [Fact]
     public static void Conversion_ContextRulesKeepParticlesAndInflections()
     {
-        var rules = ContextRules.Load(null);
+        var rules = BundledCues();
         foreach (var (reading, surrounding, engine, expected) in new[]
         {
             ("かく", "メール", "核", "書く"), ("かく", "イラスト", "書く", "描く"), ("かくよ", "メール", "描くよ", "書くよ"),
@@ -291,17 +300,17 @@ public static class ConversionTests
     [Fact]
     public static void Conversion_ContextRulesPickTheRightWord()
     {
-        var k = new Keyboard();
+        var k = new Keyboard(converter: ConverterCalls.Engine());
         k.Host.PrecedingText = "今日の気温は";
         k.Type("atsui ");
         Assert.Equal("暑い", k.Host.View!.Clauses![0], "気温 が前にあれば あつい → 暑い");
 
-        k = new Keyboard();
+        k = new Keyboard(converter: ConverterCalls.Engine());
         k.Host.PrecedingText = "財布の";
         k.Type("kawa ");
         Assert.Equal("革", k.Host.View!.Clauses![0], "財布 が前にあれば かわ → 革");
 
-        k = new Keyboard();
+        k = new Keyboard(converter: ConverterCalls.Engine());
         k.Type("kawa ");
         Assert.Equal("川", k.Host.View!.Clauses![0], "手がかりが無ければ変換エンジンの結果");
     }
@@ -605,31 +614,18 @@ public static class ConversionTests
     }
 
     /// <summary>しけんし を 試験し、しけんしたい を 試験したい にする変換エンジン (issue #1276)。</summary>
-    private sealed class ShikenshiConverter : TestConverter
-    {
-        public override string? Convert(string hiragana, string? before) => hiragana switch
-        {
-            "しけんし" => "試験し",
-            "しけんしたい" => "試験したい",
-            _ => null,
-        };
-
-        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
-            Convert(hiragana, before) is { } text ? [new(hiragana, text)] : null;
-    }
-
     [Fact]
     public static void EnglishInTheSameCompositionIsAContextCue()
     {
         // #1276: ph|しけんし の しけんし は、同じ変換ボックスの英字 (ph) を手がかりに 試験紙 にする
         foreach (var live in new[] { false, true })
         {
-            var k = new Keyboard(live: live, converter: new ShikenshiConverter());
+            var k = new Keyboard(live: live, converter: ConverterCalls.Engine());
             k.Type("phsikennsi ");
             Assert.Equal("pH試験紙", k.Host.View?.Text, $"Space (ライブ変換 {live})");
         }
         // 手がかりが無ければ、変換エンジンのまま
-        var plain = new Keyboard(converter: new ShikenshiConverter());
+        var plain = new Keyboard(converter: ConverterCalls.Engine());
         plain.Type("sikennsi ");
         Assert.Equal("試験し", plain.Host.View?.Text);
         // ph を含む英単語は手がかりにしない (php・iphone・phone・graph・alpha の ph)
@@ -637,12 +633,12 @@ public static class ConversionTests
         {
             foreach (var (typed, expected) in new[] { ("phpsikennsitai ", "PHP試験したい"), ("iphonesikennsitai ", "iPhone試験したい"), ("phonesikennsi ", "phone試験し") })
             {
-                var k = new Keyboard(live: live, converter: new ShikenshiConverter());
+                var k = new Keyboard(live: live, converter: ConverterCalls.Engine());
                 k.Type(typed);
                 Assert.Equal(expected, k.Host.View?.Text, $"{typed}(ライブ変換 {live})");
             }
         }
-        var rules = ContextRules.Load(null);
+        var rules = BundledCues();
         Assert.Equal(null, ChooseKana(rules, "しけんし", "graphと alphaの"), "確定済みの英単語の中の ph も手がかりにしない");
         Assert.Equal("試験紙", ChooseKana(rules, "しけんし", "pHの"), "英単語の境界にある pH は手がかり");
     }

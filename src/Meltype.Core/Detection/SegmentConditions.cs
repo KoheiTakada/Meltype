@@ -9,6 +9,9 @@ internal sealed record SegmentConditions
     /// <summary>キャレットの前の文字 (打った文字を分けて区切るときは、その前の部分も含む)。</summary>
     public string Before { get; init; } = "";
 
+    /// <summary>キャレットの後ろが英語 (sushi| is great)。</summary>
+    public bool BeforeEnglish { get; init; }
+
     /// <summary>自動判定を使わない (設定 AutoDetection が OFF)。Shift で打った大文字始まりの語だけを英語にする。</summary>
     public bool Manual { get; init; }
 

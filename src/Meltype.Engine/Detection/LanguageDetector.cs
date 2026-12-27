@@ -35,6 +35,8 @@ public sealed class DetectionOptions
     public bool CommandPrefixVerbatim { get; set; } = true;
     /// <summary>The text right before the composition, which the keys may go on with ("I " then "want").</summary>
     public string TextBefore { get; set; } = "";
+    /// <summary>English follows the composition in the text (| is great).</summary>
+    public bool BeforeEnglish { get; set; }
     /// <summary>Added to what every typed English word costs, to find the other ways to read the keys: below 0 for more English, above
     /// for less.</summary>
     public int EnglishBias { get; set; }

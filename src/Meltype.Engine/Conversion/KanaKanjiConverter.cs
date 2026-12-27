@@ -127,6 +127,8 @@ public sealed partial class KanaKanjiConverter
         public bool InDigits;
         public required List<Node>[] BeginAt;
         public required List<Node>[] EndAt;
+        /// <summary>The left side of what comes after the reading: 0 when that is nothing.</summary>
+        public int Follows;
         /// <summary>What it costs to put a word after another when one has a part of speech that the dictionary does not (numbered
         /// after its own).</summary>
         public required Func<int, int, int> Connect;

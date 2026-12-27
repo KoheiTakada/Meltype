@@ -28,6 +28,11 @@ internal enum KeyPos
     SpaceAfterJapanese,
     /// <summary>ー as a word (すごーい): it goes on with a kana, never with an English word (pre-made).</summary>
     LongVowel,
+    /// <summary>The English that is in the text already after the keys, and the space before it.</summary>
+    EnglishAfter,
+    /// <summary>A kana of a Japanese word that is in no list, which goes on with more of them. Everything else comes after it like after a
+    /// noun.</summary>
+    UnknownKana,
     /// <summary>The first letters of a kana, at the end.</summary>
     Unfinished,
 }
@@ -61,13 +66,13 @@ internal sealed class KeyConnections
 
     private readonly SystemDictionary _dict;
     private readonly EnglishConnections _english;
-    private readonly int _longVowel, _glued;
+    private readonly int _noun, _longVowel, _glued;
 
     public KeyConnections(SystemDictionary dict, EnglishConnections english)
     {
         (_dict, _english) = (dict, english);
-        int noun = dict.Pos.FindFirst("名詞,一般");
-        (_longVowel, _glued) = (dict.Pos.FindFirst("記号,句点,*,*,*,*,ー"), dict.Connection(noun, noun) + Glued);
+        _noun = dict.Pos.FindFirst("名詞,一般");
+        (_longVowel, _glued) = (dict.Pos.FindFirst("記号,句点,*,*,*,*,ー"), dict.Connection(_noun, _noun) + Glued);
     }
 
     /// <summary>The number of a part of speech: they come after those of the dictionary.</summary>
@@ -81,7 +86,8 @@ internal sealed class KeyConnections
     /// <param name="left">The left side of the second word.</param>
     public int Cost(int right, int left)
     {
-        int count = _dict.Pos.Count;
+        int count = _dict.Pos.Count, unknown = IdOf(KeyPos.UnknownKana);
+        if (right == unknown) return left == unknown ? 0 : left < count ? _dict.Connection(_noun, left) : Cost(_noun, left);
         if (right >= BeforeSameConsonant)
             return left < count ? _dict.Connection(right - BeforeSameConsonant, left) : left == IdOf(KeyPos.Unfinished) ? 0 : Never;
         if (right >= count && left >= count) return Between((KeyPos)(right - count), (KeyPos)(left - count));
@@ -96,6 +102,7 @@ internal sealed class KeyConnections
                 KeyPos.LongVowel => _dict.Connection(right, _longVowel),
                 KeyPos.EnglishHyphen when _dict.Pos.Kind(right) == PosKind.Number => Hyphenated,
                 KeyPos.Unfinished => 0,
+                KeyPos.EnglishAfter => _dict.Connection(right, 0) + Japanese(right, SpaceAfterJapanese),
                 _ => Never,
             };
         return (KeyPos)(right - count) switch
@@ -129,6 +136,7 @@ internal sealed class KeyConnections
         // the words of a text have spaces between them, and what is no kana yet begins Japanese
         (KeyPos.EnglishText, KeyPos.English) => _glued + LeaveText,
         (KeyPos.EnglishText or KeyPos.SpaceInEnglishText, KeyPos.Unfinished) => LeaveText,
+        (_, KeyPos.EnglishAfter) => 0,
         (not (KeyPos.Unfinished or KeyPos.EnglishHyphen), KeyPos.Unfinished) => 0,
         _ => Never,
     };

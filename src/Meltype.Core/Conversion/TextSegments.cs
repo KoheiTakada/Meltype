@@ -81,13 +81,14 @@ internal static class TextSegments
         return key.ToString();
     }
 
-    /// <summary>打った文字の from 番目からを区切る条件。</summary>
-    internal static SegmentConditions Conditions(this TypedText text, int from = 0)
+    /// <summary>打った文字の from 番目から to 番目までを区切る条件。</summary>
+    internal static SegmentConditions Conditions(this TypedText text, int from = 0, int? to = null)
     {
         var context = text.Env.Context();
         return new SegmentConditions
         {
             Before = context.PrecedingText + text.Raw[..from],
+            BeforeEnglish = (to is null || to == text.Raw.Length) && context.FollowingEnglish == true,
             Manual = text.EffectiveManual,
             EnglishMentions = text.EnglishMentions,
             SlashAsDot = from == 0 && text.Units is [{ Kana: "・", Raw: "/" }, ..],
@@ -157,7 +158,7 @@ internal static class TextSegments
         {
             if (from == to) return;
             var gapUnits = text.UnitsInRawRange(units, from, to, out var pending);
-            var segments = env.Detector.Segment(gapUnits, pending, text.Conditions(from), reasons);
+            var segments = env.Detector.Segment(gapUnits, pending, text.Conditions(from, to), reasons);
             // 内部の区切りの子音は後の保護文字列とは結合しない。末尾の Pending は表示側が扱う。
             if (to < raw.Length && pending.Length > 0 && !segments[^1].IsEnglish)
                 segments = [.. segments.Take(segments.Count - 1), segments[^1] with

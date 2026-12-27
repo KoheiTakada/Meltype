@@ -296,6 +296,8 @@ public sealed partial class DictionaryBuilder
     /// <summary>The cost up to which a word of the Mozc dictionary is a common one: 言の葉, for one, is not (6372).</summary>
     private const int Common = 5800;
 
+    private static bool IsCommon(Item word) => (word.Flags & WordFlags.Meltype) == 0 && word.Cost < Common;
+
     /// <summary>What a word costs more than the one it is to come after. A word of another part of speech can cost about this much more
     /// to join (堅牢 is an adjective, 賢狼 a noun).</summary>
     private const int After = 1000;
@@ -307,13 +309,18 @@ public sealed partial class DictionaryBuilder
     private static List<Item> InOrder(IEnumerable<Item> words)
     {
         var all = words.ToList();
-        var common = all.Where(w => (w.Flags & WordFlags.Meltype) == 0 && w.Cost < Common).DefaultIfEmpty().MinBy(w => w.Cost);
+        var common = all.Where(IsCommon).DefaultIfEmpty().MinBy(w => w.Cost);
+        // the reading in kana is no other word (もぐる is 潜る)
+        if (common.Surface == common.Reading) common = default;
+        var asRead = all.Where(IsAsRead).DefaultIfEmpty().MinBy(w => w.Cost);
         for (int i = 0; i < all.Count; i++)
         {
             var w = all[i];
             // Meltype's words all cost the same, how rare they may be: 芽花椰菜 comes after ブロッコリー
             if (common.Surface is not null && (w.Flags & WordFlags.Meltype) != 0 && Kana.ToHiragana(w.Surface) != Kana.ToHiragana(common.Surface))
-                all[i] = w with { Cost = Math.Max(w.Cost, (short)(common.Cost + After)) };
+                all[i] = w = w with { Cost = Math.Max(w.Cost, (short)(common.Cost + After)) };
+            // what a name is short for comes after the name (ブルアカ, then ブルーアーカイブ)
+            if (asRead.Surface is not null && IsListedKana(w) && !IsAsRead(w)) all[i] = w = w with { Cost = Math.Max(w.Cost, (short)(asRead.Cost + After)) };
             // a number in kana is wanted in kanji (十二月, then 12月), like those that SpokenNumbers puts together
             if (!w.Surface.Any(Kana.IsAsciiDigit) || w.Reading.Any(Kana.IsAsciiDigit)) continue;
             int kanji = all.FindIndex(o => o.Lid == w.Lid && o.Surface == NumberNotation.DigitsToKanji(w.Surface));
@@ -331,6 +338,9 @@ public sealed partial class DictionaryBuilder
             }
         }
         return all;
+
+        static bool IsListedKana(Item w) => (w.Flags & WordFlags.Meltype) != 0 && w.Surface.All(Kana.IsKana);
+        static bool IsAsRead(Item w) => IsListedKana(w) && Kana.ToHiragana(w.Surface) == w.Reading;
     }
 
     /// <summary>Marks the words that are written like others and read in a less usual way (<see cref="WordFlags.OtherReading"/>). How a
@@ -411,6 +421,8 @@ public sealed partial class DictionaryBuilder
                 continue;
             }
             var keep = it.Cost < old.Cost ? it : old;
+            // a sentence model knows a common word that a list has too (医師 is a qualification)
+            if (IsCommon(it) || IsCommon(old)) keep = keep with { Flags = keep.Flags & ~WordFlags.Meltype };
             // ♥ is in the symbol table too
             best[key] = (it.Flags & old.Flags & WordFlags.Emoji) == 0 ? keep with { Flags = keep.Flags & ~WordFlags.Emoji } : keep;
         }

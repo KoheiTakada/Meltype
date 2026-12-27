@@ -47,8 +47,8 @@ public sealed partial class KanaKanjiConverter
     internal List<FoundPath> Search(Lattice lat, TextBefore before, int results)
     {
         int n = lat.Reading.Length;
-        if (Viterbi(lat, 0, n, before.Last.Rid, 0) is not { } last) return [];
-        CostOfRest(lat, last.Total + Connect(lat, last.Rid, 0) + PruneMargin);
+        if (Viterbi(lat, 0, n, before.Last.Rid, lat.Follows) is not { } last) return [];
+        CostOfRest(lat, last.Total + Connect(lat, last.Rid, lat.Follows) + PruneMargin);
 
         var beam = new Hypothesis[(n + 1) * BeamWidth];
         var count = new int[n + 1];
@@ -133,7 +133,7 @@ public sealed partial class KanaKanjiConverter
                 if (node.Total == int.MaxValue) continue;
                 if (!byRid.TryGetValue(node.Rid, out int rest))
                 {
-                    rest = i == n ? Connect(lat, node.Rid, 0) : int.MaxValue;
+                    rest = i == n ? Connect(lat, node.Rid, lat.Follows) : int.MaxValue;
                     foreach (var (lid, cost) in byLid) rest = Math.Min(rest, cost + Connect(lat, node.Rid, lid));
                     byRid[node.Rid] = rest;
                 }
