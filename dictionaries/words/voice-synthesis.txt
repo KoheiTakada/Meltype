@@ -311,3 +311,5 @@ tuki.	CLASS PROPER_NOUN	READING つき RARE
 ナツノセ	CLASS PROPER_NOUN	READING なつのせ RARE
 # Issue #1155 (ボカロP の Orangestar の別名)
 蜜柑星	CLASS PROPER_NOUN	READING みかんせい
+# カンザキイオリが神崎伊織になる
+カンザキイオリ	CLASS PROPER_NOUN	READING かんざきいおり RARE
