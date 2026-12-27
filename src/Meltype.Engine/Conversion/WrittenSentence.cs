@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 using Meltype.Engine.Lexicon;
+using Meltype.Engine.Text;
 
 namespace Meltype.Engine.Conversion;
 
@@ -84,6 +85,24 @@ public sealed partial class KanaKanjiConverter
     private static string? WrittenAt(ReadOnlySpan<char> text, Node word) =>
         text.StartsWith(word.Surface) ? word.Surface : word.InDigits is { } digits && text.StartsWith(digits) ? digits : null;
 
+    /// <summary>What the text has in katakana for the reading from <paramref name="i"/> on and the dictionary does not list: a model knows
+    /// slang and names that it does not (キチゲ).</summary>
+    private List<Node> InKatakana(Lattice lat, int i, string text, IEnumerable<int> places)
+    {
+        var words = new List<Node>();
+        foreach (int at in places)
+        {
+            int length = 0;
+            while (i + length < lat.Reading.Length && at + length < text.Length && Kana.IsKatakana(text[at + length]) && Kana.ToHiragana(text[at + length]) == lat.Reading[i + length])
+            {
+                var written = text.Substring(at, ++length);
+                if (length > 1 && !lat.BeginAt[i].Exists(w => w.End == i + length && w.Surface == written))
+                    words.Add(new Node { Begin = i, End = i + length, Surface = written, Lid = _nounId, Rid = _nounId, Cost = UnknownCost });
+            }
+        }
+        return words;
+    }
+
     /// <summary>The cheapest words, by the dictionary, that spell <paramref name="target"/>, or null.</summary>
     internal List<Node>? Spell(Lattice lat, string target, TextBefore before)
     {
@@ -96,7 +115,7 @@ public sealed partial class KanaKanjiConverter
         best[start] = (0, start);
         for (int i = 0; i < n; i++)
         {
-            foreach (var word in lat.BeginAt[i])
+            foreach (var word in lat.BeginAt[i].Concat(InKatakana(lat, i, target, (ends[i] ?? []).Select(e => e.At).Distinct())))
             {
                 foreach (var from in ends[i] ?? [])
                 {
