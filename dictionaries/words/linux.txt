@@ -18,7 +18,6 @@ Kali	CLASS PROPER_NOUN	SPELLING kali
 # https://github.com/meltype/Meltype/issues/2830
 brainux	CLASS PROPER_NOUN	SPELLING brainux	READING ぶれいなっくす
 # デスクトップ
-# GNOME は綴りが英単語の gnome と同じで、SPELLING を書いても大文字にならない (ProperNounCase)
 Wayland	CLASS PROPER_NOUN	SPELLING wayland	READING うぇいらんど
 Hyprland	CLASS PROPER_NOUN	SPELLING hyprland	READING はいぱーらんど
 hyprctl	CLASS PROPER_NOUN	SPELLING hyprctl
@@ -28,6 +27,7 @@ Xwayland	CLASS PROPER_NOUN	SPELLING xwayland
 KWin	CLASS PROPER_NOUN	SPELLING kwin
 i3wm	CLASS PROPER_NOUN	SPELLING i3wm
 Xfce	CLASS PROPER_NOUN	SPELLING xfce
+GNOME	CLASS PROPER_NOUN	SPELLING gnome
 # システム
 systemd	CLASS PROPER_NOUN	SPELLING systemd	READING しすてむでぃー
 PipeWire	CLASS PROPER_NOUN	SPELLING pipewire	READING ぱいぷわいやー
