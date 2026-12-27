@@ -223,3 +223,5 @@ daw vst vsti lfo adsr ott sidechain
 abseil abseil-cpp gguf
 # dic-nico-intersection の nico が にこー になっていた (辞書追加リクエストのメモ)
 nico
+# reprosita が れproした になっていた
+repro repros

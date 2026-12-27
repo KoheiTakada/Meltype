@@ -33,3 +33,5 @@
 アクセス指定	CLASS SURU_NOUN	READING あくせすしてい
 # Zenzai が 高梨星乃 にする
 小鳥遊ホシノ	CLASS PROPER_NOUN	READING たかなしほしの
+# Mozc の辞書にも無い (五度圏ず・ゴドケンズ になっていた)
+五度圏図	CLASS NOUN	READING ごどけんず
