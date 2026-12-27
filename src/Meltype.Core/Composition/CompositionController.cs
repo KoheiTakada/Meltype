@@ -64,8 +64,20 @@ internal static class CompositionController
         return CompositionRefresh.Refresh(state, env) ? CompositionOutput.Result(env, consumed: true) : null;
     }
 
-    /// <summary>変換中の文節の候補を番号で選ぶ。確定の操作なら、選んだ文節までを同じ出来事で確定する。</summary>
-    public static SessionResult SelectCandidate(CompositionState state, CompositionEnv env, int index, bool commitThroughClause = false)
+    /// <summary>
+    /// 候補の一覧の index 番目をクリックした。一覧は場面で決まる (入力中は予測の候補とその後ろに並べた入力中の文節の候補、変換中は選んでいる文節の候補) ので、場面で読む。
+    /// 入力中は、選択を動かすだけ (<see cref="CandidateClick.Highlight"/>) なら何もせず、選んだら確定する。
+    /// </summary>
+    public static SessionResult Click(CompositionState state, CompositionEnv env, int index, CandidateClick click) =>
+        state.Scene.Match(new CompositionScene.Cases<SessionResult>
+        {
+            Idle = _ => Current(state, env),
+            Typing = typing => click is CandidateClick.Highlight ? Current(state, env) : CommitPredictionAt(state, env, typing.Input, index),
+            Converting = _ => SelectCandidate(state, env, index, click is CandidateClick.ChooseAndCommit),
+        });
+
+    /// <summary>変換中の文節の候補を番号で選ぶ。commitThroughClause なら、選んだ文節までを同じ出来事で確定する。</summary>
+    private static SessionResult SelectCandidate(CompositionState state, CompositionEnv env, int index, bool commitThroughClause)
     {
         if (state.Scene is CompositionScene.Converting converting &&
             converting.Conversion.SelectedClause.Candidates is var candidates && index >= 0 && index < candidates.Count)
@@ -77,17 +89,18 @@ internal static class CompositionController
         return CompositionOutput.Result(env, consumed: true);
     }
 
-    /// <summary>予測変換の候補を番号で選んで確定する (Meltype IME の候補の一覧をクリックしたとき)。</summary>
-    public static SessionResult CommitPredictionAt(CompositionState state, CompositionEnv env, int index)
+    /// <summary>入力中の一覧の index 番目を確定する。shown は表示したときの入力 (予測の候補と入力中の文節の候補を持つ)。</summary>
+    private static SessionResult CommitPredictionAt(CompositionState state, CompositionEnv env, CompositionInput shown, int index)
     {
-        // 予測の候補 (表示したときの入力が持っている) の後ろは、入力中の文節の候補。表示していない予測の候補は確定しない
-        if (state.Scene is CompositionScene.Typing { Input: var shown } && shown.Predictions?.Items.Count is var listed && index >= (listed ?? 0))
+        // 予測の候補の後ろは、入力中の文節の候補。表示していない予測の候補は確定しない
+        var listed = shown.Predictions?.Items.Count ?? 0;
+        if (index >= listed)
             return shown.ShownTypingCandidates is { } clauseCandidates
-                ? SelectTypingCandidate(state, env, shown, clauseCandidates, index - (listed ?? 0))
+                ? SelectTypingCandidate(state, env, shown, clauseCandidates, index - listed)
                 : Current(state, env);
-        if (state.Scene is CompositionScene.Typing { Input: var typing } && CompositionPredictions.WithCurrentPredictions(typing, env, state.Direct).Predictions?.Items is { } predictions && index >= 0 && index < predictions.Count)
+        if (CompositionPredictions.WithCurrentPredictions(shown, env, state.Direct).Predictions?.Items is { } predictions && index >= 0 && index < predictions.Count)
         {
-            var input = CompositionLifecycle.UpdateInput(state, typing, typing with { Text = typing.Text.MergeTail() }).Input;
+            var input = CompositionLifecycle.UpdateInput(state, shown, shown with { Text = shown.Text.MergeTail() }).Input;
             CompositionCommit.CommitPrediction(state, input, env, predictions[index]);
             CompositionPresentation.UpdateView(state, env);
         }
@@ -167,4 +180,19 @@ internal static class CompositionController
     /// <summary>入力中に Ctrl と一緒に押すと、変換ボックスで使うキー。入力していなければ空。ほかの Ctrl のキーは、確定してアプリへ送る。</summary>
     internal static IReadOnlyList<int> ComposingControlKeys(CompositionState state, CompositionEnv env) =>
         state.Scene is CompositionScene.WithInput scene ? [.. env.Keymap.ControlKeys(scene is CompositionScene.Converting).Distinct().Order()] : [];
+}
+
+/// <summary>候補の一覧のクリックの種類 (<see cref="CompositionController.Click"/>)。</summary>
+internal abstract record CandidateClick
+{
+    private CandidateClick() { }
+
+    /// <summary>選択を動かすだけ (マウスでなぞった)。入力中の一覧では何もしない。</summary>
+    internal sealed record Highlight : CandidateClick;
+
+    /// <summary>選ぶ。入力中の一覧の候補は確定する。</summary>
+    internal sealed record Choose : CandidateClick;
+
+    /// <summary>選んで、その文節までを確定する (Android のタップ)。</summary>
+    internal sealed record ChooseAndCommit : CandidateClick;
 }

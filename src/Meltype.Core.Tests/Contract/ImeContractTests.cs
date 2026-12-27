@@ -1026,6 +1026,64 @@ public static class ImeContractTests
         Assert.Equal(JsonValueKind.Null, View(committed).ValueKind, front.Trace);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void TypingCandidates_WithoutPredictions_ClickCommitsTheClauseCandidate(bool commitThroughClause)
+    {
+        // 予測の候補が無く入力中の文節の候補だけを見せているときも、見せた一覧の候補を選ぶ。なぞっただけでは何もしない
+        var front = TypingCandidatesFront();
+        front.Settings.PredictiveCandidates = false;
+        var typing = front.Type("nihongowokaku")[^1];
+        var candidates = Candidates(typing);
+        Assert.True(!candidates.Contains("日本語を書く練習"), front.Trace);
+        var index = candidates.IndexOf("描く");
+        Assert.True(index >= 0, front.Trace);
+
+        var highlighted = front.Event("CandidateHighlighted", extra: $",\"index\":{index}");
+        Assert.Equal(0, Commits(highlighted).GetArrayLength(), front.Trace);
+        Assert.Equal("日本語を書く", View(highlighted).GetProperty("text").GetString(), front.Trace);
+
+        var committed = front.Event("CandidateClicked", extra: $",\"index\":{index}" + (commitThroughClause ? ",\"commitThroughClause\":true" : ""));
+        Assert.Equal("日本語を描く", front.Document, front.Trace);
+        Assert.Equal(JsonValueKind.Null, View(committed).ValueKind, front.Trace);
+    }
+
+    [Fact]
+    public static void TypingCandidates_ClickOnAPredictionCommitsIt()
+    {
+        var front = TypingCandidatesFront();
+        var typing = front.Type("nihongowokaku")[^1];
+        Assert.Equal("日本語を書く練習", Candidates(typing)[0], front.Trace);
+        front.Event("CandidateClicked", extra: ",\"index\":0");
+        Assert.Equal("日本語を書く練習", front.Document, front.Trace);
+    }
+
+    [Fact]
+    public static void Converting_HighlightAndClickChooseWithoutCommittingAndCommitThroughClauseCommits()
+    {
+        var front = new Front { SendsImeOpen = false };
+        front.Settings.PartialCommit = false;
+        var converting = front.Type("nihongowokaku ")[^1];
+        Assert.True(View(converting).GetProperty("converting").GetBoolean(), front.Trace);
+        var candidates = Candidates(converting);
+        Assert.True(candidates.Count > 2, front.Trace);
+
+        foreach (var (type, index) in new[] { ("CandidateHighlighted", 1), ("CandidateClicked", 2) })
+        {
+            var chosen = front.Event(type, extra: $",\"index\":{index}");
+            Assert.Equal(0, Commits(chosen).GetArrayLength(), type + "\n" + front.Trace);
+            Assert.True(View(chosen).GetProperty("converting").GetBoolean(), type + "\n" + front.Trace);
+            Assert.Equal(candidates[index], View(chosen).GetProperty("clauses")[0].GetString(), type + "\n" + front.Trace);
+            Assert.Equal(index, View(chosen).GetProperty("candidates").GetProperty("selected").GetInt32(), type + "\n" + front.Trace);
+        }
+
+        // 確定の操作は、選んだ文節 (先頭の文節) までを確定し、残りは入力中に戻す
+        var tapped = Tap(front, 1);
+        Assert.Equal(candidates[1], front.Document, front.Trace);
+        Assert.True(!View(tapped).GetProperty("converting").GetBoolean(), front.Trace);
+    }
+
     [Fact]
     public static void TypingCandidates_TapCommitsTheShownLiveConversionEvenWhenMozcAloneAnswersDifferently()
     {

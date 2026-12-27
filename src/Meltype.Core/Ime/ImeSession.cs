@@ -73,7 +73,6 @@ internal static class ImeSession
         {
             new SessionCore(state, env, before: null).CancelPending();
             state.Features = NewStates();
-            state.ListedPredictions = false;
             state.UnreadableCode = false;
             state.Line.Clear();
             // 秘密欄の周辺文字列や選択範囲をセッションに残さない。
