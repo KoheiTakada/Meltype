@@ -12,3 +12,24 @@
 下車前途無効	CLASS NOUN	READING げしゃぜんとむこう
 # Zenzai が あごでは絵を追う にする (#2976。Mozc だけなら 顎で蠅を追う)
 顎で蠅を追う	CLASS VERB_GODAN_W	READING あごではえをおう
+# Zenzai が 書式指定し・閉域もう・順換算商 などにするソフトウェア開発・ネットワークの用語。初期化子 (初期化した)・圏論 (危険論)・返り値 (返り血) は、普段の文と読みが重なるので入れない
+書式指定子	CLASS NOUN	READING しょしきしていし
+アクセス指定子	CLASS NOUN	READING あくせすしていし
+アクセス修飾子	CLASS NOUN	READING あくせすしゅうしょくし
+値渡し	CLASS NOUN	READING あたいわたし
+直和型	CLASS NOUN	READING ちょくわがた
+循環参照	CLASS NOUN	READING じゅんかんさんしょう
+型推論	CLASS NOUN	READING かたすいろん
+型引数	CLASS NOUN	READING かたひきすう
+基底クラス	CLASS NOUN	READING きていくらす
+抽象基底クラス	CLASS NOUN	READING ちゅうしょうきていくらす
+構造化束縛	CLASS NOUN	READING こうぞうかそくばく
+代数的データ型	CLASS NOUN	READING だいすうてきでーたがた
+正引き	CLASS NOUN	READING せいびき
+閉域網	CLASS NOUN	READING へいいきもう
+閉域回線	CLASS NOUN	READING へいいきかいせん
+# 書式指定した・アクセス指定した が 書式指定子た・アクセス指定子た にならないように、する の付く語も入れる
+書式指定	CLASS SURU_NOUN	READING しょしきしてい
+アクセス指定	CLASS SURU_NOUN	READING あくせすしてい
+# Zenzai が 高梨星乃 にする
+小鳥遊ホシノ	CLASS PROPER_NOUN	READING たかなしほしの

@@ -111,6 +111,13 @@ UIKit	CLASS PROPER_NOUN	SPELLING uikit
 Xamarin	CLASS PROPER_NOUN	SPELLING xamarin
 Electron	CLASS PROPER_NOUN	SPELLING electron	READING えれくとろん
 Tauri	CLASS PROPER_NOUN	SPELLING tauri	READING たうり
+# avalonia が あvalonia、winui が ウィ縫い、hono が 穂の、elysiatohono が elyシア徒歩の になっていた
+Avalonia	CLASS PROPER_NOUN	SPELLING avalonia	READING あゔぁろにあ
+WPF	CLASS PROPER_NOUN	SPELLING wpf
+WinUI	CLASS PROPER_NOUN	SPELLING winui
+Hono	CLASS PROPER_NOUN	SPELLING hono
+Elysia	CLASS PROPER_NOUN	SPELLING elysia
+Fastify	CLASS PROPER_NOUN	SPELLING fastify
 # バンドラー・トランスパイラー
 Webpack	CLASS PROPER_NOUN	SPELLING webpack	READING うぇぶぱっく
 Vite	CLASS PROPER_NOUN	SPELLING vite
@@ -150,6 +157,15 @@ k3s	CLASS PROPER_NOUN	SPELLING k3s
 k9s	CLASS PROPER_NOUN	SPELLING k9s
 # proxmox が proxもx になっていた (#3279)
 Proxmox	CLASS PROPER_NOUN	SPELLING proxmox	READING ぷろっくすもっくす
+# esxino が えsぃの、truenasno が trueなsの、unraidno が うんraidの、immichno が いっ身chの になっていた
+ESXi	CLASS PROPER_NOUN	SPELLING esxi
+TrueNAS	CLASS PROPER_NOUN	SPELLING truenas
+Unraid	CLASS PROPER_NOUN	SPELLING unraid
+OPNsense	CLASS PROPER_NOUN	SPELLING opnsense
+Synology	CLASS PROPER_NOUN	SPELLING synology
+Portainer	CLASS PROPER_NOUN	SPELLING portainer
+Jellyfin	CLASS PROPER_NOUN	SPELLING jellyfin
+Immich	CLASS PROPER_NOUN	SPELLING immich
 Vagrant	CLASS PROPER_NOUN	SPELLING vagrant
 # クラウド・ホスティング
 AWS	CLASS PROPER_NOUN	SPELLING aws
