@@ -62,6 +62,7 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 # JMdict に無い語。すぐ後ろの英単語 (てかapiを・まじでpageかな・ばずるmenu) を、辞書に無いカタカナ語 (てかあぴ) の一部に読まないように語にする。
 # てか・まじ は RARE にしないと、ほかの語の途中 (ぜったいrateかな の らてか|な) に当たる
 てか	CLASS INTERJECTION	READING てか RARE
+それか	CLASS INTERJECTION	READING それか RARE
 マジ	CLASS NOUN	READING まじ RARE
 バズる	CLASS VERB_GODAN_R	READING ばずる
 バグる	CLASS VERB_GODAN_R	READING ばぐる
