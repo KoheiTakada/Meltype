@@ -328,10 +328,12 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
 
     private void ProcessBackground((string Context, string Reading) request)
     {
-        // 読みが空の要求は WarmUp。起動だけして知らせる
+        // 読みが空の要求は WarmUp。起動と表の用意だけして知らせる
         if (request.Reading.Length == 0)
         {
-            if (StartNow()) ResultReady?.Invoke();
+            var started = StartNow();
+            EngineFixes.Load();
+            if (started) ResultReady?.Invoke();
             return;
         }
         Request(request.Context, request.Reading);

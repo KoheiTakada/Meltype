@@ -1,38 +1,61 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Collections.Frozen;
-using System.Collections.Immutable;
+using System.Text;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Conversion.Engines;
 
 /// <summary>
-/// 変換エンジンの補正の語句 (dictionaries/special/ の <see cref="WordDictionary.EngineFixNames"/>)。語句は Mozc の辞書に入れてあり
-/// (活用しない語句は mozc.data、活用する語句は Mozc のユーザー辞書)、Mozc がこの語句にした文節は Zenzai の答えで置き換えない
-/// (<see cref="ConversionClause.UserWord"/>)。mozc.data の語には、どの辞書の語かを表す印が Mozc の候補に付かないので、読みと表記で見分ける。
+/// Mozc がこの語にした文節を、Zenzai の答えで置き換えない語 (<see cref="ConversionClause.UserWord"/>)。
+/// <list type="bullet">
+/// <item>変換エンジンの補正の語句 (dictionaries/special/ の <see cref="WordDictionary.EngineFixNames"/>) のすべて</item>
+/// <item>語の辞書 (dictionaries/words/) から mozc.data に入れた語のうち、同じ読みのよく使う語が無いもの (<see cref="AppendWordsWithoutCommonHomophone"/>)</item>
+/// </list>
+/// mozc.data の語には、どの辞書の語かを表す印が Mozc の候補に付かないので、読みと表記で見分ける。
 /// </summary>
 internal static class EngineFixes
 {
-    // 読み → 表記。同じ読みの語句が 2 つあることもある
-    private static readonly Lazy<FrozenDictionary<string, ImmutableArray<string>>> Surfaces = new(() =>
-        WordDictionary.EngineFixNames.SelectMany(name => WordDictionary.ReadEmbedded(name, DictionarySource.Special))
-            .SelectMany(w => w.Readings.Where(r => !r.Rare && !r.Shortened && !r.Misspelled).Select(r => (r.Text, w.Surface)))
-            .GroupBy(p => p.Text, StringComparer.Ordinal)
-            .ToFrozenDictionary(g => g.Key, g => g.Select(p => p.Surface).Distinct().ToImmutableArray(), StringComparer.Ordinal));
+    // 読み → 表記。同じ読みの語が 2 つあることもある
+    private static readonly Lazy<PackedKeyTable> Surfaces = new(() =>
+    {
+        var table = new StringBuilder();
+        foreach (var word in WordDictionary.EngineFixNames.SelectMany(name => WordDictionary.ReadEmbedded(name, DictionarySource.Special)))
+        {
+            foreach (var reading in word.Readings.Where(r => !r.Rare && !r.Shortened && !r.Misspelled)) table.Append(reading.Text).Append('\t').Append(word.Surface).Append('\n');
+        }
+        AppendWordsWithoutCommonHomophone(table);
+        return PackedKeyTable.FromTabText(table.ToString());
+    });
 
     /// <summary>
-    /// 文節 (読み reading・表記 text) が語句で始まり、後ろが表記のままのかな (本垢だね の だね) か。
-    /// Mozc の文節は語句の後ろに助詞・助動詞を付けたものになる。Mozc のユーザー辞書の語の印 (語を含む候補に付く) と同じ範囲にする。
+    /// ワークアラウンド (#3429): Zenzai は語の辞書を知らないので、辞書にしかない語 (人名・専門用語) を別の語に置き換える (河和シズコ → 川和静子、ファロー四徴症 → ファロー市長賞)。
+    /// 一方、Zenzai が文脈から選んだ同音異義語の方が正しいこともある (けいせきをひろった: 蛍石 → 形跡)。
+    /// どちらが正しいかは Mozc と Zenzai の答えからは決められないので、よく使う語 (readings.generated.txt) と読みが同じ語と、
+    /// 読みが 2 文字以下の語 (同音の語が多い) は Zenzai に任せ、残りを守る。
+    /// 語の辞書の語を Zenzai にも渡して選ばせられるようになったら消す。
+    /// </summary>
+    private static void AppendWordsWithoutCommonHomophone(StringBuilder table)
+    {
+        var common = PackedWordSet.FromLines(DictionarySource.ReadEmbedded("readings.generated.txt"), firstField: true);
+        WordDictionary.AppendMozcDataReadings(table, reading => reading.Length >= 3 && !common.Contains(reading));
+    }
+
+    /// <summary>表を先に作る。語の辞書を全部読むので 150 ms ほどかかり、最初の変換で作ると入力スレッドが待つ。</summary>
+    public static void Load() => _ = Surfaces.Value;
+
+    /// <summary>
+    /// 文節 (読み reading・表記 text) が語で始まり、後ろが表記のままのかな (本垢だね の だね) か。
+    /// Mozc の文節は語の後ろに助詞・助動詞を付けたものになる。Mozc のユーザー辞書の語の印 (語を含む候補に付く) と同じ範囲にする。
     /// </summary>
     public static bool Contains(string reading, string text)
     {
         var surfaces = Surfaces.Value;
         for (var length = reading.Length; length > 0; length--)
         {
-            if (!surfaces.TryGetValue(reading[..length], out var candidates)) continue;
-            var rest = reading[length..];
-            if (candidates.Any(s => text.Length == s.Length + rest.Length && text.StartsWith(s, StringComparison.Ordinal) && text.EndsWith(rest, StringComparison.Ordinal))) return true;
+            var rest = reading.AsSpan(length);
+            if (!text.AsSpan().EndsWith(rest, StringComparison.Ordinal)) return false;
+            if (surfaces.Lookup(reading.AsSpan(0, length)).Contains(text[..^rest.Length])) return true;
         }
         return false;
     }
