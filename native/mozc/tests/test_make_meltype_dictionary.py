@@ -84,7 +84,6 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
         self.write_words(
             "general.txt",
             "氣\tCLASS NOUN\tVARIANT\tREADING き",
-            "競技プログラミング\tCLASS NOUN\tREADING きょうぷろ SHORTENED",
             "誤解生む\tCLASS VERB_GODAN_M\tREADING ごかいうむ",
             "ー＞\tCLASS NOUN\tREADING ー＞",
         )
@@ -101,6 +100,14 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
     def test_writes_rare_readings_after_mozc_words(self):
         self.write_words("names.generated.txt", "愛旭\tCLASS PROPER_NOUN\tREADING あいあき RARE")
         self.assertEqual(self.run_script(), ["あいあき\t1920\t1920\t7000\t愛旭"])
+
+    def test_writes_shortened_readings_after_the_short_word(self):
+        self.write_words(
+            "laws.txt",
+            "民泊法\tCLASS PROPER_NOUN\tREADING みんぱくほう RARE",
+            "住宅宿泊事業法\tCLASS PROPER_NOUN\tREADING みんぱくほう RARE SHORTENED",
+        )
+        self.assertEqual(self.run_script(), ["みんぱくほう\t1920\t1920\t7000\t民泊法", "みんぱくほう\t1920\t1920\t9000\t住宅宿泊事業法"])
 
     def test_writes_the_same_word_once_with_the_lower_cost(self):
         self.write_words("it.txt", "競プロ\tCLASS NOUN\tREADING きょうぷろ RARE")
