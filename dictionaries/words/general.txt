@@ -99,5 +99,5 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 焦らす	CLASS VERB_GODAN_S	READING じらす
 # sikaiseki が 死解析 (Zenzai は 視界席) になっていた
 司会席	CLASS NOUN	READING しかいせき
-# クリスマスのネットスラング。seinorokujikan が 正の六時間 (Zenzai は 生の6時間) になっていた
-性の6時間	CLASS NOUN	READING せいのろくじかん
+# クリスマスのネットスラング。RARE でないと、先生の六時間 が 線性の6時間 になる
+性の6時間	CLASS NOUN	READING せいのろくじかん RARE
