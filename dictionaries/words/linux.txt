@@ -15,6 +15,8 @@ Fedora	CLASS PROPER_NOUN	SPELLING fedora	READING ふぇどら
 AsahiLinux	CLASS PROPER_NOUN	SPELLING asahilinux
 Zorin	CLASS PROPER_NOUN	SPELLING zorin
 Kali	CLASS PROPER_NOUN	SPELLING kali
+# AlmaLinux。alma が あおま になっていた (#1487)
+Alma	CLASS PROPER_NOUN	SPELLING alma
 # https://github.com/meltype/Meltype/issues/2830
 brainux	CLASS PROPER_NOUN	SPELLING brainux	READING ぶれいなっくす
 # デスクトップ
