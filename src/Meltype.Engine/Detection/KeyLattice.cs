@@ -630,7 +630,7 @@ internal sealed class KeyLattice
             for (int i = range.First; i < range.End; i++)
                 if (dict.Readings.Length(i) >= shortest && dict.EntryRange(i).Start is var e && (best < 0 || dict.Cost(e) < dict.Cost(best))) best = e;
             if (best < 0) return;
-            int loose = start == 0 && _isStart ? _words.Connections.LooseAtStart(dict.Lid(best)) : 0;
+            int loose = start == 0 && _isStart ? _words.Connections.AtStart(dict.Lid(best), opens: false) : 0;
             Add(new KeyNode { Begin = start, End = _raw.Length, Kind = SpanKind.Japanese, Lid = dict.Lid(best), Rid = _words.Connections.IdOf(KeyPos.Unfinished), Cost = dict.Cost(best) + cost + UnfinishedReading + loose, Word = NoWord });
         }
     }
@@ -667,7 +667,7 @@ internal sealed class KeyLattice
             {
                 var flags = dict.Flags(e);
                 if ((flags & (WordFlags.Symbol | WordFlags.Misspelled)) != 0 || isNoCounter && dict.Pos.IsCounter(dict.Lid(e))) continue;
-                int loose = start == 0 && _isStart && kana[0] == 'ー' ? LongVowelAtStart : start == 0 && _isStart && stop < _raw.Length ? _words.Connections.LooseAtStart(dict.Lid(e))
+                int loose = start == 0 && _isStart && kana[0] == 'ー' ? LongVowelAtStart : start == 0 && _isStart && stop < _raw.Length ? _words.Connections.AtStart(dict.Lid(e), opens: cost == 0)
                     : stop == _raw.Length && start > 0 && dict.Pos.Kind(dict.Rid(e)) == PosKind.Prefix ? KeyConnections.LooseAffix : 0;
                 if (stop == _raw.Length && dict.Pos.IsStem(dict.Rid(e))) loose += UnfinishedWord;
                 var node = new KeyNode { Begin = start, End = stop, Kind = SpanKind.Japanese, Lid = dict.Lid(e), Rid = dict.Rid(e) + half, Cost = dict.Cost(e) + cost + loose, Dictionary = dict, Entry = e, Reading = kana, OtherReading = (flags & WordFlags.OtherReading) != 0 ? kana : null, LoneNs = loneNs };

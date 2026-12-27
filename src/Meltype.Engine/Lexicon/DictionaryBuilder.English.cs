@@ -80,6 +80,9 @@ public sealed partial class DictionaryBuilder
 
         foreach (var line in File.ReadLines(T("aliases.txt")))
             if (!line.StartsWith('#') && line.Split('\t') is [var word, .. var japanese]) _nouns[word] = [.. japanese];
+        // the long list leaves out short words that are rare, of which the translations have many (aster, turbo, reboot)
+        foreach (var word in ListedWords(T("translations.txt"), File.ReadLines).SelectMany(part => part.Split(s_marks)))
+            if (word.Length > 3 && word.All(char.IsAsciiLetter) && !romaji.IsRomaji(word)) AddEnglish(word.ToLowerInvariant(), EnglishList.Rare);
         foreach (var line in File.ReadLines(T("translations.txt")))
             if (!line.StartsWith('#') && line.Split('\t') is [var noun, "n", var words] && !noun.All(Kana.IsHiragana))
                 foreach (var word in words.ToLowerInvariant().Split(',', StringSplitOptions.TrimEntries))
@@ -96,6 +99,9 @@ public sealed partial class DictionaryBuilder
         bool capitalInside = word.Skip(1).Any(char.IsAsciiLetterUpper) && word.Any(char.IsAsciiLetterLower);
         if (word.Any(char.IsAsciiLetterUpper) && (capitalInside || !row.IsOrdinary)) row.Marks |= EnglishMarks.Name;
     }
+
+    /// <summary>What is between or around the words of a translation.</summary>
+    private static readonly char[] s_marks = [',', '-', '(', ')', '\'', '"', '/', '.', '!', '?', ';', ':'];
 
     private readonly List<(string Word, string Japanese)> _loanwords = [];
 

@@ -64,6 +64,10 @@ internal sealed class KeyConnections
     /// prefix at the end (4お), and the ending of a verb at the beginning.</summary>
     public const int LooseAffix = 4000, LooseEnding = 1100;
 
+    /// <summary>How much less a word costs that people begin a sentence with (まあ, あと, それ, あの, 今) than Mozc's data say, which are of
+    /// written text: they begin 400 to 1900 too dear, counted in 80000 sentences of Tatoeba by part of speech. Nouns and verbs do not.</summary>
+    private const int Opening = 1400;
+
     private readonly SystemDictionary _dict;
     private readonly EnglishConnections _english;
     private readonly int _noun, _longVowel, _glued;
@@ -142,14 +146,16 @@ internal sealed class KeyConnections
     };
 
     /// <summary>A sentence begins with the word.</summary>
-    private int Begins(int left) => _dict.Connection(0, left) + LooseAtStart(left);
+    private int Begins(int left) => _dict.Connection(0, left) + AtStart(left, opens: true);
 
-    /// <summary>What it costs more to begin a sentence with a word that follows others.</summary>
-    public int LooseAtStart(int pos)
+    /// <summary>What it costs more to begin a sentence with a word that follows others, and less with one that begins them.</summary>
+    /// <param name="opens">It is a whole word, typed as most do (core is not これ), that others follow.</param>
+    public int AtStart(int pos, bool opens)
     {
         var table = _dict.Pos;
         if (table.Kind(pos) == PosKind.AuxVerb || table.Kind(pos) == PosKind.Suffix && table.Fields(pos)[0] != "名詞") return LooseEnding;
-        return table.NeedsWordBefore(pos) ? LooseAffix : 0;
+        if (table.NeedsWordBefore(pos)) return LooseAffix;
+        return opens && table.Fields(pos) is ["感動詞" or "フィラー" or "副詞" or "連体詞", ..] or ["名詞", "代名詞" or "副詞可能", ..] or ["名詞", "一般", "あと", ..] ? -Opening : 0;
     }
 
     /// <summary><paramref name="cost"/> if this is Japanese: numbers and signs are in English text too.</summary>
