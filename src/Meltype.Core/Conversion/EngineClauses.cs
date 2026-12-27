@@ -44,7 +44,8 @@ internal static class EngineClauses
                 // 記号だけの英語区間にも、同梱の記号候補 (... → …) を出す。
                 if (segment.Raw.All(c => !char.IsLetterOrDigit(c)))
                     english = ClauseCandidates.Distinct([.. english, .. env.Sources.Candidates?.Lookup(segment.Raw) ?? []]);
-                var reading = ClauseCandidates.RomajiReading(env, segment.Raw);
+                var kana = TypedText.Of(text, env).KanaForSegment(segments, s);
+                var reading = ClauseCandidates.EnglishReading(env, segment.Raw, kana);
                 List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, Before(), use);
                 // カタカナ表記 (export → エクスポート) は候補の最後。英字・ローマ字として読んだ候補の順は変えず、選んだときだけカタカナにする
                 var katakana = (env.Sources.Candidates?.KatakanaSpellings(segment.Raw.ToLowerInvariant()) ?? []).Where(k => !romaji.Contains(k)).ToList();
@@ -52,7 +53,7 @@ internal static class EngineClauses
                 clauses.Add(new Clause.English(segment.Raw, preferJapanese && romaji.Count > 0
                     ? ClauseCandidates.Distinct([.. romaji, .. english, .. katakana])
                     : ClauseCandidates.Distinct([.. english, .. romaji, .. katakana]))
-                { RomajiKana = TypedText.Of(text, env).KanaForSegment(segments, s), NotLearned = [.. katakana] });
+                { RomajiKana = kana, NotLearned = [.. katakana] });
                 continue;
             }
             if (segment.Kana.Length == 0) continue;
@@ -163,7 +164,7 @@ internal static class EngineClauses
     {
         Clause kept = new Clause.Japanese(run, ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(run) ?? [], run, .. env.Sources.Candidates?.Lookup(run) ?? [], ToFullWidth(run)]));
         // 記号だけを打って変換したときは、覚えた候補 (? → ⁉)。英数字と一緒に打った記号は打ったまま (#519)
-        return !TypedLetterOrDigit(text) && env.LearnedConversion(run) is { } learned ? ClauseCandidates.Prefer(kept, learned) : kept;
+        return !TypedLetterOrDigit(text) && env.LearnedConversion(run, text) is { } learned ? ClauseCandidates.Prefer(kept, learned) : kept;
     }
 
     /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix"/>)。</summary>
@@ -173,7 +174,7 @@ internal static class EngineClauses
         IReadOnlyList<ConversionClause> parts = result ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
         var context = new AnswerContext(EngineClauses.CueBefore(env) + EnglishInComposition(text, env), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", TypedLetterOrDigit(text),
             ContextRule: (reading, surrounding, text) => env.Sources.ContextRules?.Choose(reading, surrounding, text),
-            Learned: env.LearnedConversion,
+            Learned: reading => env.LearnedConversion(reading, text),
             IsListedReading: reading => env.Sources.Candidates?.Contains(reading) == true);
         return [.. AnswerFixes.Fix(parts, kana, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
         {

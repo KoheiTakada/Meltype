@@ -113,10 +113,10 @@ public static class ConversionTests
         Assert.Equal("鯖", ChooseKana(rules, "さば", "Discordコミュ")!);
         Assert.Equal("めるちゃん", ChooseKana(rules, "めるちゃん", "先輩")!);
         Assert.Equal("ガチで", ChooseKana(rules, "がちで", "オンゲーしかしてないから知らん")!);
-        Assert.Equal("音ゲーしか", ChooseKana(rules, "おんげーしか", "ACの曲を漁ろう")!);
-        Assert.Equal("淫夢", ChooseKana(rules, "いんゆめ", "R18画像")!);
+        Assert.Equal("音ゲーしか", ChooseKana(rules, "おとげーしか", "ACの曲を漁ろう")!);
+        Assert.Equal("淫夢", ChooseKana(rules, "いんむ", "R18画像")!);
         Assert.Equal("すこん部", ChooseKana(rules, "すこんぶ", "鯖のオーナー")!);
-        Assert.Equal("音ゲーしか", ChooseKana(rules, "おんげーしか", "してないから")!);
+        Assert.Equal("音ゲーしか", ChooseKana(rules, "おとげーしか", "してないから")!);
         Assert.Equal("淫", ChooseKana(rules, "いん", "夢のr－18画像")!);
         Assert.Equal("鯖", ChooseKana(rules, "さば", "すこん部のオーナ人")!);
         Assert.Equal("え", ChooseKana(rules, "え", "ほんと")!);
@@ -257,7 +257,7 @@ public static class ConversionTests
         foreach (var (reading, surrounding, engine, expected) in new[]
         {
             ("かく", "メール", "核", "書く"), ("かく", "イラスト", "書く", "描く"), ("かくよ", "メール", "描くよ", "書くよ"),
-            ("はしを", "ご飯", "橋を", "箸を"), ("かわから", "泳ぐ", "皮から", "川から"), ("おんげーしか", "ACの曲", "おんげーしか", "音ゲーしか"),
+            ("はしを", "ご飯", "橋を", "箸を"), ("かわから", "泳ぐ", "皮から", "川から"), ("おとげーしか", "ACの曲", "おとげーしか", "音ゲーしか"),
             ("かいとうして", "質問", "解答して", "回答して"), ("しようです", "API", "使用です", "仕様です"),
         })
             Assert.Equal(expected, rules.Choose(reading, surrounding, engine), $"{surrounding}: {reading} ({engine}) の補正は残す");
@@ -679,5 +679,77 @@ public static class ConversionTests
                 k.Press(VirtualKeys.Return);
                 Assert.Equal(word, k.Host.Document, reading + "の確定");
             }
+    }
+    [Fact]
+    public static void LearnedDigitIsOnlyForDigitsTypedAlone()
+    {
+        // 数字だけを変換して選んだ候補 (1 → ①) は、数字だけを打ったときだけ使う。かなと一緒に打った数字 (第1位・中1) は語の一部
+        var history = new ConversionHistory(null);
+        history.Remember("1", "①");
+        history.Remember("12", "十二");
+        var converter = new SplitConverter(new()
+        {
+            ["だい1い"] = [new("だい", "第"), new("1", "1"), new("い", "位")],
+            ["ちゅう1"] = [new("ちゅう", "中"), new("1", "1")],
+            ["だい12い"] = [new("だい", "第"), new("12", "12"), new("い", "位")],
+        });
+        foreach (var (typed, expected) in new[] { ("dai1i", "第1位"), ("tyuu1", "中1"), ("dai12i", "第12位") })
+        {
+            var space = new Keyboard(history: history, converter: converter);
+            space.Type(typed + " ");
+            Assert.Equal(expected, space.Showing, typed + ": Space で変換");
+            var live = new Keyboard(live: true, history: history, converter: converter);
+            live.Type(typed);
+            Assert.Equal(expected, live.Showing, typed + ": ライブ変換");
+        }
+        foreach (var (typed, expected) in new[] { ("1", "①"), ("12", "十二") })
+        {
+            var alone = new Keyboard(history: history);
+            alone.Type(typed + " ");
+            Assert.Equal(expected, alone.Showing, typed + ": 数字だけを変換すると覚えた候補");
+        }
+    }
+
+    [Fact]
+    public static void DigitChosenInsideAWordIsNotLearned()
+    {
+        // かなと一緒に打った数字 (第|1|位 の 1) で選んだ候補は、数字だけの読みに覚えない。覚えた 1 → ① を上書きしない
+        var history = new ConversionHistory(null);
+        history.Remember("1", "①");
+        var converter = new SplitConverter(new() { ["だい1い"] = [new("だい", "第"), new("1", "1"), new("い", "位")] });
+        var k = new Keyboard(history: history, converter: converter);
+        k.Type("dai1i ");
+        Assert.Equal("第|1|位", string.Join("|", k.Host.View!.Clauses!));
+        k.Press(VirtualKeys.Right); // 1
+        var candidates = k.Host.View!.Candidates.ToList();
+        var index = candidates.FindIndex(c => c != "1");
+        Assert.True(index >= 0, "1 の文節にほかの候補: " + string.Join(",", candidates));
+        k.SelectCandidate(index);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("①", history.Get("1"), "語の中で選んだ数字は覚えない: " + candidates[index]);
+        var alone = new Keyboard(history: history);
+        alone.Type("1 ");
+        Assert.Equal("①", alone.Showing, "数字だけを変換すると、前に覚えた候補のまま");
+    }
+
+    [Fact]
+    public static void ChoosingTypedDigitIsLearned()
+    {
+        // 覚えた 1 → ① から、打ったままの 1 に選び直したら、次から 1 にする
+        var history = new ConversionHistory(null);
+        history.Remember("1", "①");
+        var k = new Keyboard(history: history);
+        k.Type("1 ");
+        Assert.Equal("①", k.Showing);
+        k.Press(VirtualKeys.Space);
+        var index = k.Host.View!.Candidates.ToList().IndexOf("1");
+        Assert.True(index >= 0, "候補に 1: " + string.Join(",", k.Host.View.Candidates));
+        k.SelectCandidate(index);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("1", k.Host.Document);
+        Assert.Equal("1", history.Get("1"), "打ったままの数字を選んだら覚える");
+        var again = new Keyboard(history: history);
+        again.Type("1 ");
+        Assert.Equal("1", again.Showing, "次に 1 を変換すると 1");
     }
 }
