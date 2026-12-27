@@ -29,6 +29,8 @@ Minecraft	CLASS PROPER_NOUN	SPELLING minecraft	READING まいんくらふと	REA
 Fortnite	CLASS PROPER_NOUN	SPELLING fortnite	READING ふぉーとないと
 Roblox	CLASS PROPER_NOUN	SPELLING roblox	READING ろぶろっくす
 Valorant	CLASS PROPER_NOUN	SPELLING valorant	READING ばろらんと
+# VALORANT の略称。baroiina が barおいいな になっていた
+バロ	CLASS PROPER_NOUN	READING ばろ
 Overwatch	CLASS PROPER_NOUN	SPELLING overwatch	READING おーばーうぉっち
 Apex	CLASS PROPER_NOUN	SPELLING apex
 Tetris	CLASS PROPER_NOUN	SPELLING tetris
