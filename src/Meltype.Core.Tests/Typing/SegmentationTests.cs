@@ -172,7 +172,7 @@ public static class SegmentationTests
         k.Type("dena ");
         Assert.Equal("でな", string.Concat(k.Host.View!.Clauses!));
         Assert.True(k.Host.View.Candidates.Contains("DeNA"), string.Join(" ", k.Host.View.Candidates));
-        // 読みがどれも RARE の語 (domain-medical.generated.txt の NOUN の sepsis・vancomycin) は固有名詞でないので、知っている英単語のまま
+        // 読みがどれも RARE の語 (medical.generated.txt の NOUN の sepsis・vancomycin) は固有名詞でないので、知っている英単語のまま
         foreach (var word in new[] { "sepsis", "vancomycin" })
         {
             var m = new Keyboard();
@@ -576,6 +576,26 @@ public static class SegmentationTests
             ("tetsudou", "てつどう"),
             // #422: declutter が辞書に無いと、助詞 de + clutter に割れて「むだをでclutterする」になる
             ("mudawodecluttersuru", "むだをdeclutterする"));
+    }
+    [Fact]
+    public static void InflectionAuxiliaryOnly_IsKanaOnlyAfterJapaneseBeforeCaret()
+    {
+        // #3202: 付属語 (てえ・れ) だけを打った入力は、キャレットの前の日本語の続きのときだけ付属語として読む。
+        // 前が分からない・英語なら英字のまま (Unix の tee)。前が日本語でも、後ろに続きがあれば付属語にしない (teenage)
+        foreach (var (before, typed, expected) in new (string?, string, string)[]
+        {
+            ("歌い", "tee", "てえ"),
+            ("歌っ", "teruyo", "てるよ"),
+            ("歌い", "teenage", "teenage"),
+            (null, "tee", "tee"),
+            ("echo hi | ", "tee", "tee"),
+        })
+        {
+            var k = new Keyboard();
+            k.Host.PrecedingText = before;
+            k.Type(typed);
+            Assert.Equal(expected, k.Showing, $"前=「{before}」 {typed}");
+        }
     }
     [Fact]
     public static void DLsite_IsVerbOnlyAfterJapanese()
@@ -990,12 +1010,12 @@ public static class SegmentationTests
     [Fact]
     public static void Dictionary_JapaneseWords()
     {
-        // 語の辞書の語 (general.txt の パッチ・一目惚れ)。pat + ち・ひとめ + bore にしない
+        // 語の辞書の語 (software.txt の パッチ・general.txt の 一目惚れ)。pat + ち・ひとめ + bore にしない
         CheckEnterCommits(("patti", "ぱっち"), ("hitomebore", "ひとめぼれ"));
-        // 語の辞書の語 (general.txt の トグる・ビルド・マージ・ありゃ・磐越・ラプラタ・犬神家)。と + guru・びる + doha・ar + や にしない
+        // 語の辞書の語 (software.txt の トグる・ビルド・マージ、spoken.txt の ありゃ、general.txt の 磐越・ラプラタ、works.txt の 犬神家)。と + guru・びる + doha・ar + や にしない
         CheckEnterCommits(("toguru", "とぐる"), ("birudoha", "びるどは"), ("datte.ma-ji", "だって。まーじ"), ("arya", "ありゃ"), ("bannetu", "ばんえつ"),
             ("rapuratagawa", "らぷらたがわ"), ("inugamikenoitizoku", "いぬがみけのいちぞく"));
-        // 語の辞書の語 (general.txt の 地学)。chi + がく にしない。英単語の chi は今までどおり
+        // 語の辞書の語 (school-subjects.txt の 地学)。chi + がく にしない。英単語の chi は今までどおり
         CheckEnterCommits(("chigaku", "ちがく"), ("chigakunobenkyou", "ちがくのべんきょう"), ("chi", "chi"), ("chi squared", "chi squared"), ("chiwotukau", "chiをつかう"));
         // どっとえ (ドット絵) を 1 語にする: dot + とえ にしない (issue #2390)。辞書の語でない同じ形 (cut + として・bot + とえ) は今までどおり
         CheckEnterCommits(("dottoe", "どっとえ"), ("dottoha", "どっとは"), ("cuttosite", "cutとして"), ("cuttosuru", "cutとする"), ("bottoe", "botとえ"),
@@ -1013,7 +1033,7 @@ public static class SegmentationTests
     [Fact]
     public static void Dictionary_WordDictionaryReadings()
     {
-        // 分野の辞書の読み (domain-names.generated.txt の いたくらひでのり・えがみあやの)。hide・mia を英語にしない
+        // 分野の辞書の読み (person-names.generated.txt の いたくらひでのり・えがみあやの)。hide・mia を英語にしない
         CheckEnterCommits(("itakurahidenori", "いたくらひでのり"), ("egamiayano", "えがみあやの"), ("kinouhagazounoharidukewositta", "きのうはがぞうのはりづけをしった"),
             // 分野の辞書の読みは重い日本語の語なので、英単語は今までどおり (she を しぇ・babe を ばべ にしない)
             ("she", "she"), ("babe", "babe"), ("awaken", "awaken"),
