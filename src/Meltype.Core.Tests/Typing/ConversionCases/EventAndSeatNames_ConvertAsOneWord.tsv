@@ -1,3 +1,6 @@
 # 1 語として辞書に無く、文節ごとに変換されていた (死解析・正の六時間)
 sikaiseki	司会席
 seinorokujikan	性の6時間
+# 境界: せい で終わる語の後ろ (学|性の6時間 にしない)
+gakuseinorokujikan	学生の六時間
+senseinorokujikan	先生の六時間

@@ -1252,14 +1252,14 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
 
     /// <summary>
     /// 名前の最後の . - の後ろが、英単語 + 最後まで読める日本語 (Meltype.Windows|ppoi・foo.settings|ga) なら、その日本語の前までの長さ。無ければ -1。
-    /// 一番長い英単語の後ろで分ける (Foo.Apple|no を App|leno にしない)。途中にまた大文字がある名前 (App.WindowState)、
-    /// 全体が英単語かその打ちかけ (Foo.Textarea・Foo.Forma)、英単語をつないだ語 (Foo.Filename・app.windowstate) は、1 つの名前なので分けない。
+    /// 一番長い英単語の後ろで分ける (Foo.Apple|no を App|leno にしない)。
+    /// 全体が英単語かその打ちかけ (Foo.Textarea・Foo.Forma)、英単語をつないだ語 (Foo.Filename・App.WindowState・app.windowstate) は、1 つの名前なので分けない。
     /// </summary>
     private int WordBeforeJapanese(LanguageMemory? learning, string name)
     {
         var start = name.LastIndexOfAny(['.', '-']) + 1;
         var label = name[start..];
-        if (label.Length == 0 || !char.IsAsciiLetter(label[0]) || !label.Skip(1).All(char.IsAsciiLetterLower)) return -1;
+        if (label.Length == 0 || !label.All(char.IsAsciiLetter)) return -1;
         if (Words.IsKnownEnglishWord(learning, label) || Words.IsEnglishPrefix(label.ToLowerInvariant())) return -1;
         for (var length = label.Length - 1; length >= 3; length--)
         {
