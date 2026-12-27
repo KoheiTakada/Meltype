@@ -1,20 +1,17 @@
 # Meltype 分野の辞書: 音楽理論の用語 (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
-# 和声・終止・旋法・調・対位法・拍子・記譜の用語のうち、普段の文と読みが同じになる語を手で書いた (強進行 と キリスト教信仰、短二度 と 簡単にどうぞ)。
+# 和声・終止・旋法・調・対位法・拍子・記譜の用語のうち、普段の文と読みが同じになる語を手で書いた (短二度 と 簡単にどうぞ)。
 # 普段の語の変換を変えないように RARE を付け、前後の語から選ぶときは dictionaries/special/contexts.txt に書く。
 # Mozc の辞書に無い用語のうち、普段の文と読みが重ならないものは、Zenzai の答えで置き換わらないように dictionaries/special/zenzai-guesses-wrong.txt にも入れる (最後の節)。
-# 重なる語 (強進行・短二度 など) は、zenzai-guesses-wrong.txt に入れると普段の文を壊すので、ここだけに入れる。
-# 次の語は、普段の文を壊すので入れない: 変終止 (編集した)、3拍子 (3秒したら。助詞の付いた 3拍子の などは入れる)、反行 (犯行に使われた)、ワルツ (変わるつもり)。
+# 重なる語 (短二度・大楽節・アルト記号 など) は、zenzai-guesses-wrong.txt に入れると普段の文 (大学設備・ある時合格した) を壊すので、ここだけに RARE で入れる。
+# 次の語は、普段の文を壊すので入れない: 変終止 (編集した)、3拍子 (3秒したら・3秒しがみつく。3拍子の曲 は入れる)、反行 (犯行に使われた)、ワルツ (変わるつもり)、声部進行 (西部侵攻)、男性終止・女性終止 (男性修士)、強進行 (今日進行中)、反行形 (犯行計画)、中強拍 (途中脅迫)、第一転回形 (第一展開計画。に・の の付いた形は zenzai-guesses-wrong.txt に入れる)。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)
 # 進行
 丸サ	CLASS NOUN	READING まるさ RARE
-強進行	CLASS NOUN	READING きょうしんこう RARE
 # 終止
 全終止	CLASS NOUN	READING ぜんしゅうし RARE
 半終止	CLASS NOUN	READING はんしゅうし RARE
-終止音	CLASS NOUN	READING しゅうしおん RARE
 # 和音・和声
-属九	CLASS NOUN	READING ぞくく RARE	READING ぞくきゅう RARE
 減七	CLASS NOUN	READING げんしち RARE
 短七	CLASS NOUN	READING たんしち RARE
 長七	CLASS NOUN	READING ちょうしち RARE
@@ -24,24 +21,19 @@
 転回形	CLASS NOUN	READING てんかいけい RARE
 サスツー	CLASS NOUN	READING さすつー RARE
 # 非和声音・音階の中の音
-繋留音	CLASS NOUN	READING けいりゅうおん RARE
 逸音	CLASS NOUN	READING いつおん RARE
 下属音	CLASS NOUN	READING かぞくおん RARE
 上主音	CLASS NOUN	READING じょうしゅおん RARE
-上中音	CLASS NOUN	READING じょうちゅうおん RARE
 下主音	CLASS NOUN	READING かしゅおん RARE
 # 音階・旋法
 ニロ抜き	CLASS NOUN	READING にろぬき RARE
 固定ド	CLASS NOUN	READING こていど RARE
-階名唱	CLASS NOUN	READING かいめいしょう RARE
 音組織	CLASS NOUN	READING おんそしき RARE
 # 調・転調
 # 下属調 は Mozc の辞書にあるので mozc.data に入らない。RARE を外して読み全体の候補に出す (最初の候補は 家族長 のまま)。文の中の 下属調に などは zenzai-guesses-wrong.txt
 下属調	CLASS NOUN	READING かぞくちょう
-同名調	CLASS NOUN	READING どうめいちょう RARE
 関係調	CLASS NOUN	READING かんけいちょう RARE
 移旋	CLASS NOUN	READING いせん RARE
-移調奏	CLASS NOUN	READING いちょうそう RARE
 # 音程・音律
 増一度	CLASS NOUN	READING ぞういちど RARE
 長二度	CLASS NOUN	READING ちょうにど RARE
@@ -54,8 +46,6 @@
 # 対位法・楽式
 対旋律	CLASS NOUN	READING たいせんりつ RARE
 答唱	CLASS NOUN	READING とうしょう RARE
-反行形	CLASS NOUN	READING はんこうけい RARE
-逆行形	CLASS NOUN	READING ぎゃっこうけい RARE
 並行五度	CLASS NOUN	READING へいこうごど RARE
 並行八度	CLASS NOUN	READING へいこうはちど RARE
 # 拍子・リズム・音符
@@ -66,10 +56,9 @@
 主旋	CLASS NOUN	READING しゅせん RARE
 字ハモ	CLASS NOUN	READING じはも RARE
 上ハモ	CLASS NOUN	READING うえはも RARE
-下ハモ	CLASS NOUN	READING したはも RARE
 # 数字の後の わおん・わるつ は日英の判定で WAON・war になる。zenzai-guesses-wrong.txt に書くだけでは直らなかったので、ここにも書く
-3和音	CLASS NOUN	READING 3わおん
-4和音	CLASS NOUN	READING 4わおん
+3和音	CLASS NOUN	READING 3わおん RARE
+4和音	CLASS NOUN	READING 4わおん RARE
 7の和音	CLASS NOUN	READING 7のわおん
 9の和音	CLASS NOUN	READING 9のわおん
 3拍子のワルツ	CLASS NOUN	READING 3びょうしのわるつ
@@ -120,7 +109,6 @@
 下方倍音列	CLASS NOUN	READING かほうばいおんれつ RARE
 中全音律	CLASS NOUN	READING ちゅうぜんおんりつ RARE
 二重対位法	CLASS NOUN	READING にじゅうたいいほう RARE
-対主題	CLASS NOUN	READING たいしゅだい RARE
 逆行カノン	CLASS NOUN	READING ぎゃっこうかのん RARE
 隠伏五度	CLASS NOUN	READING いんぷくごど RARE
 隠伏八度	CLASS NOUN	READING いんぷくはちど RARE
@@ -133,7 +121,6 @@
 二分休符	CLASS NOUN	READING にぶきゅうふ RARE
 音部記号	CLASS NOUN	READING おんぶきごう RARE
 発想記号	CLASS NOUN	READING はっそうきごう RARE
-発想標語	CLASS NOUN	READING はっそうひょうご RARE
 奏法記号	CLASS NOUN	READING そうほうきごう RARE
 後打音	CLASS NOUN	READING こうだおん RARE
 副旋律	CLASS NOUN	READING ふくせんりつ RARE
@@ -158,15 +145,12 @@
 正格終止	CLASS NOUN	READING せいかくしゅうし RARE
 変格終止	CLASS NOUN	READING へんかくしゅうし RARE
 阻害終止	CLASS NOUN	READING そがいしゅうし RARE
-女性終止	CLASS NOUN	READING じょせいしゅうし RARE
-男性終止	CLASS NOUN	READING だんせいしゅうし RARE
 フリギア終止	CLASS NOUN	READING ふりぎあしゅうし RARE
 フリギア半終止	CLASS NOUN	READING ふりぎあはんしゅうし RARE
 ランディーニ終止	CLASS NOUN	READING らんでぃーにしゅうし RARE
 ドミナント終止	CLASS NOUN	READING どみなんとしゅうし RARE
 サブドミナント終止	CLASS NOUN	READING さぶどみなんとしゅうし RARE
 サブドミナントマイナー終止	CLASS NOUN	READING さぶどみなんとまいなーしゅうし RARE
-終止定型	CLASS NOUN	READING しゅうしていけい RARE
 偶成和音	CLASS NOUN	READING ぐうせいわおん RARE
 五和音	CLASS NOUN	READING ごわおん RARE
 九の和音	CLASS NOUN	READING くのわおん RARE	READING きゅうのわおん RARE
@@ -183,17 +167,9 @@
 増六和音	CLASS NOUN	READING ぞうろくわおん RARE
 ナポリの和音	CLASS NOUN	READING なぽりのわおん RARE
 三度堆積	CLASS NOUN	READING さんどたいせき RARE
-付加六	CLASS NOUN	READING ふかろく RARE
 付加六の和音	CLASS NOUN	READING ふかろくのわおん RARE
 開離配置	CLASS NOUN	READING かいりはいち RARE
 開離和音	CLASS NOUN	READING かいりわおん RARE
-第一転回形	CLASS NOUN	READING だいいちてんかいけい RARE
-第二転回形	CLASS NOUN	READING だいにてんかいけい RARE
-第三転回形	CLASS NOUN	READING だいさんてんかいけい RARE
-第四転回形	CLASS NOUN	READING だいよんてんかいけい RARE
-第1転回形	CLASS NOUN	READING だい1てんかいけい RARE
-第2転回形	CLASS NOUN	READING だい2てんかいけい RARE
-第3転回形	CLASS NOUN	READING だい3てんかいけい RARE
 第七音	CLASS NOUN	READING だいななおん RARE	READING だいしちおん RARE
 限定進行音	CLASS NOUN	READING げんていしんこうおん RARE
 和声記号	CLASS NOUN	READING わせいきごう RARE
@@ -212,7 +188,6 @@
 島岡和声	CLASS NOUN	READING しまおかわせい RARE
 古典和声	CLASS NOUN	READING こてんわせい RARE
 近代和声	CLASS NOUN	READING きんだいわせい RARE
-掛留音	CLASS NOUN	READING けいりゅうおん RARE
 先取音	CLASS NOUN	READING せんしゅおん RARE
 導音重複	CLASS NOUN	READING どうおんちょうふく RARE
 和声短音階	CLASS NOUN	READING わせいたんおんかい RARE
@@ -222,12 +197,10 @@
 変格旋法	CLASS NOUN	READING へんかくせんぽう RARE
 ロクリア旋法	CLASS NOUN	READING ろくりあせんぽう RARE
 ハーモニックマイナーパーフェクトフィフスビロウ	CLASS NOUN	READING はーもにっくまいなーぱーふぇくとふぃふすびろう RARE
-モード奏法	CLASS NOUN	READING もーどそうほう RARE
 固定ド唱法	CLASS NOUN	READING こていどしょうほう RARE
 移動ド唱法	CLASS NOUN	READING いどうどしょうほう RARE
 5度圏	CLASS NOUN	READING 5どけん RARE
 調性音楽	CLASS NOUN	READING ちょうせいおんがく RARE
-複調性	CLASS NOUN	READING ふくちょうせい RARE
 部分転調	CLASS NOUN	READING ぶぶんてんちょう RARE
 一時転調	CLASS NOUN	READING いちじてんちょう RARE
 半音転調	CLASS NOUN	READING はんおんてんちょう RARE
@@ -240,7 +213,6 @@
 ラスサビ転調	CLASS NOUN	READING らすさびてんちょう RARE
 重嬰	CLASS NOUN	READING じゅうえい RARE
 五度圏表	CLASS NOUN	READING ごどけんひょう RARE
-調性格論	CLASS NOUN	READING ちょうせいかくろん RARE
 減四度	CLASS NOUN	READING げんよんど RARE
 増四度	CLASS NOUN	READING ぞうよんど RARE
 長六度	CLASS NOUN	READING ちょうろくど RARE
@@ -285,18 +257,15 @@
 平行5度	CLASS NOUN	READING へいこう5ど RARE
 平行8度	CLASS NOUN	READING へいこう8ど RARE
 声部交差	CLASS NOUN	READING せいぶこうさ RARE
-声部進行	CLASS NOUN	READING せいぶしんこう RARE
 バッソオスティナート	CLASS NOUN	READING ばっそおすてぃなーと RARE
 小楽節	CLASS NOUN	READING しょうがくせつ RARE
 大楽節	CLASS NOUN	READING だいがくせつ RARE
-楽式論	CLASS NOUN	READING がくしきろん RARE
 有節形式	CLASS NOUN	READING ゆうせつけいしき RARE
 第二主題	CLASS NOUN	READING だいにしゅだい RARE
 総音列主義	CLASS NOUN	READING そうおんれつしゅぎ RARE
 単純拍子	CLASS NOUN	READING たんじゅんびょうし RARE
 混合拍子	CLASS NOUN	READING こんごうびょうし RARE
 拍節法	CLASS NOUN	READING はくせつほう RARE
-中強拍	CLASS NOUN	READING ちゅうきょうはく RARE
 付加リズム	CLASS NOUN	READING ふかりずむ RARE
 二連符	CLASS NOUN	READING にれんぷ RARE
 四連符	CLASS NOUN	READING よんれんぷ RARE
@@ -355,3 +324,9 @@
 8分の7拍子	CLASS NOUN	READING 8ぶんの7びょうし RARE
 8分の9拍子	CLASS NOUN	READING 8ぶんの9びょうし RARE
 8分の12拍子	CLASS NOUN	READING 8ぶんの12びょうし RARE
+2連符	CLASS NOUN	READING 2れんぷ RARE
+3連符	CLASS NOUN	READING 3れんぷ RARE
+4連符	CLASS NOUN	READING 4れんぷ RARE
+5連符	CLASS NOUN	READING 5れんぷ RARE
+6連符	CLASS NOUN	READING 6れんぷ RARE
+7連符	CLASS NOUN	READING 7れんぷ RARE
