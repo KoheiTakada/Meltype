@@ -57,8 +57,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     // 同じ失敗 (温度 0 なので、捨てる答え (Clean) は毎回同じ) が続いて諦めてしまう。一時的な失敗でも、その読みは Mozc の答えを使う
     private readonly Dictionary<string, Reply?> _cache = new(StringComparer.Ordinal);
 
-    /// <summary>答え。Mozc があれば Mozc の候補で作った文節の並び (Clauses)、無ければ書いた文字と確からしさ (Written)。</summary>
-    private sealed record Reply(IReadOnlyList<ConversionClause>? Clauses = null, ModelAnswer? Written = null);
+    /// <summary>答え。Mozc があれば Mozc の候補で作った文節の並び (Clauses)、無ければ書いた文字 (Written)。</summary>
+    private sealed record Reply(IReadOnlyList<ConversionClause>? Clauses = null, string? Written = null);
 
     // 読み (文脈つき) → Mozc が答えなかったので文節に分けられなかった llama-server の答え。次に頼まれたら推論せずに文節に分け直す
     // (控えないと、Mozc が答えない間 (起動の途中・失敗が続いて休む 1 分間)、知らせるたびの再描画が同じ読みを推論させ続ける)
@@ -163,8 +163,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <summary>文脈は、文をまたぐ文章 (<see cref="EngineContext.Passage"/>)。無ければ「。」(文の始まり)。</summary>
     public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => Ask(request)?.Clauses;
 
-    /// <summary>Zenzai が書いた文字と、その語ごとの確からしさ。辞書の変換と比べる <see cref="EngineConverter"/> が使う。答えが無ければ null。</summary>
-    public ModelAnswer? Answer(ConversionRequest request) => Ask(request)?.Written;
+    /// <summary>Zenzai が書いた文字。読みと合うかは <see cref="EngineConverter"/> が辞書で確かめる。答えが無ければ null。</summary>
+    public string? Answer(ConversionRequest request) => Ask(request)?.Written;
 
     private Reply? Ask(ConversionRequest request)
     {
@@ -192,7 +192,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Known(request)?.Clauses;
 
     /// <summary><see cref="Answer"/> のうち、控えにあるもの。</summary>
-    public ModelAnswer? CachedAnswer(ConversionRequest request) => Known(request)?.Written;
+    public string? CachedAnswer(ConversionRequest request) => Known(request)?.Written;
 
     private Reply? Known(ConversionRequest request)
     {
@@ -244,7 +244,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     private bool AnswerNow(LiveRequest request)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(_timeoutMs), _time);
-        var written = Write(request, timeout.Token);
+        var written = Complete(request.Hiragana, request.Context, timeout.Token);
         var slow = timeout.IsCancellationRequested;
         lock (_gate)
         {
@@ -278,7 +278,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         if (completed is null)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(_timeoutMs), _time);
-            completed = Complete(Prompt(hiragana, context), timeout.Token);
+            completed = Complete(hiragana, context, timeout.Token);
             // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも _timeoutMs より短く測れて、失敗に数えてしまう
             slow = timeout.IsCancellationRequested;
         }
@@ -355,43 +355,31 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
                 span[i] = source[i] is >= 'ぁ' and <= 'ゖ' ? (char)(source[i] + 0x60) : source[i];
         });
 
-    private string? Complete(string prompt, CancellationToken timeout) => Clean(Post(new JsonObject
-    {
-        ["prompt"] = prompt,
-        ["n_predict"] = 96,
-        ["temperature"] = 0,
-        ["top_k"] = 1,
-        ["cache_prompt"] = true,
-        ["parse_special"] = true,
-    }, reply => reply.Content, timeout));
-
-    private ModelAnswer? Write(LiveRequest request, CancellationToken timeout) => Post(new JsonObject
-    {
-        ["prompt"] = Prompt(request.Hiragana, request.Context),
-        // かな 1 文字が 1 トークンを超えるのは、語彙に無い字 (3 トークン) だけ
-        ["n_predict"] = Math.Min(128, request.Hiragana.Length * 2 + 8),
-        ["temperature"] = 0,
-        ["cache_prompt"] = true,
-        ["stop"] = new JsonArray(ContextMark.ToString(), InputMark.ToString(), OutputMark.ToString(), "\n"),
-        // それぞれの位置で、確からしかった 20 語の確率も受け取る (辞書の答えが書かれる確からしさを知るため)
-        ["n_probs"] = 20,
-    }, reply => reply.Read(), timeout);
-
     /// <summary>llama-server に 1 回頼む。答えなければ null。</summary>
-    private T? Post<T>(JsonObject completion, Func<ZenzaiReply, T?> read, CancellationToken timeout) where T : class
+    private string? Complete(string hiragana, string context, CancellationToken timeout)
     {
+        var completion = new JsonObject
+        {
+            ["prompt"] = Prompt(hiragana, context),
+            // かな 1 文字が 1 トークンを超えるのは、語彙に無い字 (3 トークン) だけ
+            ["n_predict"] = Math.Min(96, hiragana.Length * 2 + 8),
+            ["temperature"] = 0,
+            ["top_k"] = 1,
+            ["cache_prompt"] = true,
+            ["parse_special"] = true,
+            ["stop"] = new JsonArray(ContextMark.ToString(), InputMark.ToString(), OutputMark.ToString(), "\n"),
+        };
         try
         {
-            var body = completion.ToJsonString();
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_endpoint!, "completion"))
             {
-                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                Content = new StringContent(completion.ToJsonString(), Encoding.UTF8, "application/json"),
                 Headers = { Authorization = _authorization },
             };
             using var response = _http.Send(request, timeout);
             if (!response.IsSuccessStatusCode) return null;
             // 形の違う答え (content が無い・文字列でない) は、答えなかったのと同じ (失敗として数え、続けば諦める)
-            return JsonSerializer.Deserialize(response.Content.ReadAsStream(timeout), ZenzaiJsonContext.Default.ZenzaiReply) is { } reply ? read(reply) : null;
+            return Clean(JsonSerializer.Deserialize(response.Content.ReadAsStream(timeout), ZenzaiJsonContext.Default.ZenzaiReply)?.Content);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or IOException or ObjectDisposedException)
         {

@@ -77,13 +77,13 @@ internal sealed record ConversionRequest(string Hiragana, string? Before)
 internal sealed record SentenceReading(string Before, string Text, int Start)
 {
     /// <summary>Text への答えのうち、変換する読み (length 文字) に当たる部分。前後の読みでない文字 (英字・訳した語) を目印に切り出し、答えにそのまま残っていなければ null。</summary>
-    public ModelAnswer? PartOf(ModelAnswer answer, int length)
+    public string? PartOf(string answer, int length)
     {
         var (head, rest) = (Text[..Start].TrimEnd(), Text[(Start + length)..].TrimStart());
-        var (from, to, end) = (0, answer.Text.Length, 0);
+        var (from, to, end) = (0, answer.Length, 0);
         foreach (var (typed, at) in Typed(head))
         {
-            var found = answer.Text.IndexOf(typed, from, StringComparison.OrdinalIgnoreCase);
+            var found = answer.IndexOf(typed, from, StringComparison.OrdinalIgnoreCase);
             if (found < 0) return null;
             (from, end) = (found + typed.Length, at + typed.Length);
         }
@@ -91,11 +91,11 @@ internal sealed record SentenceReading(string Before, string Text, int Start)
         if (rest.Length > 0)
         {
             if (Typed(rest).FirstOrDefault() is not ({ } next, 0)) return null;
-            to = answer.Text.IndexOf(next, from, StringComparison.OrdinalIgnoreCase);
+            to = answer.IndexOf(next, from, StringComparison.OrdinalIgnoreCase);
         }
-        while (from < to && answer.Text[from] == ' ') from++;
-        while (from < to && answer.Text[to - 1] == ' ') to--;
-        return from < to ? answer.Part(from, to) : null;
+        while (from < to && answer[from] == ' ') from++;
+        while (from < to && answer[to - 1] == ' ') to--;
+        return from < to ? answer[from..to] : null;
     }
 
     // 数字だけの並びは、漢数字にもなるので目印にしない

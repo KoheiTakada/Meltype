@@ -521,20 +521,13 @@ public static class ZenzaiConverterTests
         Assert.True(zenzai.ConvertClauses("たんい", "朝", Deadline.After(new FakeTimeProvider(), TimeSpan.FromSeconds(3))) is [{ Text: "単位" }], "Deadline までは待って答える");
     }
 
-    /// <summary>前の文字も無いひと言だけの読みでも、Zenzai のほうが確かなら、その書き方にする (こんばんは → 今晩は になっていた)。</summary>
+    /// <summary>変換は Zenzai に任せる: 読みに合う答えは、辞書の書き方 (今晩は) と違ってもそのまま使う。読みに合わない答えは使わない。</summary>
     [Theory]
-    [InlineData(-0.01, -8, "こんばんは")]
-    [InlineData(-0.6, -0.8, "今晩は")] // どちらとも言えなければ、辞書のまま
-    public static void WordAlone_IsWrittenTheWayZenzaiIsSureOf(double kana, double kanji, string expected)
+    [InlineData("こんばんは", "こんばんは")]
+    [InlineData("おはよう", "今晩は")]
+    public static void EngineConverter_WritesWhatZenzaiWrote(string answer, string expected)
     {
-        using var server = new FakeServer();
-        object Token(string text, double probability, object[]? likeliest = null) =>
-            new { bytes = Encoding.UTF8.GetBytes(text).Select(b => (int)b), logprob = probability, top_logprobs = likeliest };
-        server.RawBody = JsonSerializer.Serialize(new
-        {
-            content = "こんばんは",
-            completion_probabilities = "こんばんは".Select((c, i) => Token(c.ToString(), i == 0 ? kana : 0, i == 0 ? [Token("こ", kana), Token("今", kanji)] : null)),
-        });
+        using var server = new FakeServer { Answer = _ => answer };
         using var zenzai = new ZenzaiConverter(server.Endpoint, mozc: null, DefaultTimeoutMs, new FakeTimeProvider());
         var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai);
         Assert.Equal(expected, Text(converter.Convert(new ConversionRequest("こんばんは", "") { Deadline = Deadline.Unbounded })));

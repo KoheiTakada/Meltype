@@ -8,7 +8,7 @@ using Meltype.Libraries.Chars;
 namespace Meltype.Conversion.Engines;
 
 /// <summary>
-/// 同梱の辞書 (<see cref="LanguageEngine"/>) で変換し、Zenzai が使えれば、Zenzai のほうが確かな語だけ Zenzai の書いた文字にする変換エンジン。
+/// 同梱の辞書 (<see cref="LanguageEngine"/>) で変換し、Zenzai が使えれば、読みに合う Zenzai の答えにする変換エンジン (ユーザー辞書と Meltype の辞書の語はそのまま)。
 /// 辞書の変換はその場で終わる。Zenzai は裏で動くので、答えは <see cref="ConversionRequest.Deadline"/> まで待ち、遅れた答えは <see cref="ResultReady"/> で知らせる。
 /// </summary>
 internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverter?>? zenzai = null) : IKanjiConverter
@@ -27,14 +27,14 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
     /// <summary>漢字かな交じりの文の読み。再変換で使う。</summary>
     public string? Reading(string text) => string.IsNullOrWhiteSpace(text) ? null : engine.Converter.ReadingOf(text);
 
-    private List<ConversionClause>? Convert(ConversionRequest request, Func<ZenzaiConverter, ConversionRequest, ModelAnswer?> ask)
+    private List<ConversionClause>? Convert(ConversionRequest request, Func<ZenzaiConverter, ConversionRequest, string?> ask)
     {
         var before = request.Before ?? "";
         // 聞かない読みでも、Zenzai は起動しておく (次の文の答えに間に合うように)
         if (request.Zenzai == ZenzaiUse.MozcOnly || zenzai?.Invoke() is not { IsAvailable: true } z || !request.Hiragana.Any(KanaChars.IsKana))
             return Convert(request.Hiragana, before, null);
         Subscribe(z);
-        ModelAnswer? answer = null;
+        string? answer = null;
         foreach (var question in Questions(request, before))
         {
             if (!z.CanAnswer(question)) continue;
@@ -46,8 +46,12 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
             answer = question.Sentence is { } sentence ? sentence.PartOf(whole, request.Hiragana.Length) : whole;
             if (answer is not null) break;
         }
-        return Convert(request.Hiragana, before, answer?.InWidthsOf(request.Hiragana));
+        return Convert(request.Hiragana, before, answer is null ? null : InWidthsOf(request.Hiragana, answer));
     }
+
+    /// <summary>答えの記号のうち、読みに全角だけであるもの (？ はあり ? は無い) を全角にする。Zenzai には半角で頼み、答えも半角で返る。</summary>
+    internal static string InWidthsOf(string reading, string answer) =>
+        string.Concat(answer.Select(c => c is >= '!' and <= '~' && !reading.Contains(c) && (char)(c + 0xFEE0) is var wide && reading.Contains(wide) ? wide : c));
 
     /// <summary>
     /// Zenzai に聞くこと。まず変換ボックス全体を聞く (せいどはまだmozcのほうがつよい → 精度は…)。長すぎて聞けない・答えから切り出せないときは、この読みだけを聞く。
@@ -65,12 +69,12 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
         yield return request with { Before = converter.InJapanese(before), Sentence = null };
     }
 
-    private List<ConversionClause> Convert(string reading, string before, ModelAnswer? answer)
+    private List<ConversionClause> Convert(string reading, string before, string? answer)
     {
         var (converter, words) = (engine.Converter, engine.UserWords.For(reading));
         var written = answer is null ? null : converter.Read(answer, reading, before, words);
         var segments = converter.Convert(reading, words, Candidates, converter.After(before), written: written);
-        var agrees = answer is not null && string.Concat(segments.Select(s => s.Current.Surface)) == answer.Text;
+        var agrees = answer is not null && string.Concat(segments.Select(s => s.Current.Surface)) == answer;
         return segments.ConvertAll(s => new ConversionClause(s.Reading, s.Current.Surface, Zenzai: agrees || s.Current.Source == WordSource.Zenzai)
         {
             UserWord = s.Current.Source == WordSource.UserDictionary,

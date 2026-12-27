@@ -6,53 +6,40 @@ using Meltype.Engine.Text;
 namespace Meltype.Engine.Conversion;
 
 /// <summary>What a sentence model wrote for a reading, in words of the dictionary.</summary>
-internal sealed record WrittenSentence(string Reading, ModelAnswer Answer, List<KanaKanjiConverter.Node> Words);
+internal sealed record WrittenSentence(string Reading, List<KanaKanjiConverter.Node> Words);
 
 public sealed partial class KanaKanjiConverter
 {
-    /// <summary>The costs of the dictionary are 500 for a factor of e. Less and more were worse on held-out sentences.</summary>
-    private const int CostOfE = 500;
-
-    /// <summary>How many times the odds of the model count. It reads all of the text before a word, and the costs only words next to and near
-    /// each other: with 1 it was turned down in many places where it was right. With 3 and more technical sentences got worse.</summary>
-    private const int ModelWeight = 2;
-
     /// <summary>Finds the words of what a model wrote for the reading after the text, or null when it is not a text of this
     /// reading.</summary>
-    internal WrittenSentence? Read(ModelAnswer answer, string reading, string before, IUserWords? user)
+    internal WrittenSentence? Read(string answer, string reading, string before, IUserWords? user)
     {
         var follows = After(before);
-        if (Spell(Build(reading, user, follows), answer.Text, follows) is not { } words) return null;
+        if (Spell(Build(reading, user, follows), answer, follows) is not { } words) return null;
         words.ForEach(Identify);
-        return new WrittenSentence(reading, answer, words);
+        return new WrittenSentence(reading, words);
     }
 
-    /// <summary>Takes over what a model wrote for the reading, or for one that begins like it, where it is surer of it than the lattice
-    /// is of its own path. The costs of the lattice are logarithms of probabilities too, so the two are added up: that way the model
-    /// tells apart what the dictionary cannot (発酵 and 発行 before 腐敗), and what it makes up is too dear. What the user chose for a
-    /// reading stays, and so do the words that Meltype lists: a model hardly knows them.</summary>
-    private List<Node> TakeOver(WrittenSentence written, List<Node> path, Lattice lat, TextBefore before)
+    /// <summary>Takes over what a model wrote for the reading, or for one that begins like it. The model reads the whole sentence and
+    /// learns how the user writes, so the lattice has no say in it: weighing its costs against the model lost as much as it won on
+    /// held-out sentences, and turned down half of what the model had learned. What the user chose for a reading stays, and so do
+    /// the words that Meltype lists: a model hardly knows them.</summary>
+    private List<Node> TakeOver(WrittenSentence written, List<Node> path, Lattice lat)
     {
         int common = lat.Reading.AsSpan().CommonPrefixLength(written.Reading);
-        var ours = path;
         var theirs = written.Words.TakeWhile(w => w.End <= common).ToList();
-        ours.ForEach(Identify);
+        path.ForEach(Identify);
         var taken = new List<Node>();
-        int i = 0, j = 0, at = 0;
-        while (NextPlace(ours, i, theirs, j) is var (a, b))
+        int i = 0, j = 0;
+        while (NextPlace(path, i, theirs, j) is var (a, b))
         {
-            var (mine, other) = (ours[i..a], theirs[j..b]);
-            var instead = TextOf(other, lat.InDigits);
-            bool take = instead != TextOf(mine, lat.InDigits) && !mine.Exists(IsGiven)
-                && CostOfE * ModelWeight * written.Answer.OddsAgainst(TextOf(ours[i..], lat.InDigits), at)
-                    > Whole([.. taken, .. other, .. ours[a..]]) - Whole([.. taken, .. ours[i..]]);
+            var (mine, other) = (path[i..a], theirs[j..b]);
+            bool take = !mine.Exists(IsGiven) && TextOf(other, lat.InDigits) != TextOf(mine, lat.InDigits);
             taken.AddRange(take ? other.ConvertAll(w => w.From(WordSource.Zenzai)) : mine);
-            foreach (var word in other) at += WrittenAt(written.Answer.Text.AsSpan(at), word)!.Length;
             (i, j) = (a, b);
         }
-        return [.. taken, .. ours[i..]];
+        return [.. taken, .. path[i..]];
 
-        int Whole(List<Node> words) => CostOf(lat, words, before) + Weigh(words, before);
         static bool IsGiven(Node word) => word.Source == WordSource.UserDictionary || (word.Flags & WordFlags.Meltype) != 0;
     }
 
@@ -67,18 +54,6 @@ public sealed partial class KanaKanjiConverter
             else j++;
         }
         return null;
-    }
-
-    /// <summary>What the dictionary alone gives the words.</summary>
-    internal int CostOf(Lattice lat, List<Node> path, TextBefore before)
-    {
-        int cost = 0, rid = before.Last.Rid;
-        foreach (var word in path)
-        {
-            cost += Connect(lat, rid, word.Lid) + word.Cost;
-            rid = word.Rid;
-        }
-        return cost + Connect(lat, rid, 0);
     }
 
     /// <summary>How the text begins with the word, or null if it does not: a model may write a number in digits.</summary>

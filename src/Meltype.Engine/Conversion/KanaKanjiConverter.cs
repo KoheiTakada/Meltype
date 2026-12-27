@@ -320,7 +320,7 @@ public sealed partial class KanaKanjiConverter
         if (reading.Length == 0) return [];
         var lat = Build(reading, user, before);
         var path = Search(lat, before, 1)[0].Words;
-        if (written is not null) path = TakeOver(written, path, lat, before);
+        if (written is not null) path = TakeOver(written, path, lat);
         var segments = new List<Segment>();
         path.ForEach(Identify);
         // words that together are one of the dictionary (地位 and 側 for ちいかわ) stay in one bunsetsu, which then has that word among

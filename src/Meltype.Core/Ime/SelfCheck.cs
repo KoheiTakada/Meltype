@@ -94,9 +94,9 @@ public static class SelfCheck
             using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
             var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-            var server = Task.Run(() => AnswerOnce(listener, """{"completion_probabilities":[{"bytes":[228,187,138],"logprob":-0.1,"top_logprobs":[]}]}"""));
+            var server = Task.Run(() => AnswerOnce(listener, """{"content":"今"}"""));
             using var zenzai = new ZenzaiConverter(new Uri($"http://127.0.0.1:{port}/"), mozc: null, timeoutMs: 10000);
-            var text = zenzai.Answer(new ConversionRequest("いま", null))?.Text;
+            var text = zenzai.Answer(new ConversionRequest("いま", null));
             // 偽のサーバーの側で例外になったときは、その例外を出す (Wait が投げる)
             server.Wait(TimeSpan.FromSeconds(10));
             return text ?? throw new InvalidOperationException("偽の llama-server から答えを受け取れない");

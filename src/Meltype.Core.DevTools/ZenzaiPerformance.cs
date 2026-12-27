@@ -31,7 +31,7 @@ internal static class ZenzaiPerformance
         {
             zenzai.ClearCache();
             // 答えなかった (時間切れ・失敗) なら、速く見えないよう止める
-            return zenzai.Answer(new ConversionRequest(reading, null))?.Text ?? throw new InvalidOperationException($"Zenzai が答えませんでした ({henkan.ZenzaiFailure}): {reading}");
+            return zenzai.Answer(new ConversionRequest(reading, null)) ?? throw new InvalidOperationException($"Zenzai が答えませんでした ({henkan.ZenzaiFailure}): {reading}");
         }
 
         // 1 周目は JIT と llama-server のモデルの読み込みを済ませるためだけに頼み、数えない
