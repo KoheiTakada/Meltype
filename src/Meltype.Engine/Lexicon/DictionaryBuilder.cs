@@ -302,6 +302,10 @@ public sealed partial class DictionaryBuilder
     /// to join (堅牢 is an adjective, 賢狼 a noun).</summary>
     private const int After = 1000;
 
+    /// <summary>What a word costs that is listed because it ought to come first and does not (所詮, not 初戦): less than the other listed
+    /// words, and enough that the others still win where they belong (矢部さん, 日進市に, not やべさん, 日清氏に).</summary>
+    private const int First = 3000;
+
     /// <summary>What 3月3日 as one word costs more, so that it comes after 三月 and 三日. Names (東京23FC) have nothing to come after.</summary>
     private const int InOneWord = 3000;
 
@@ -317,7 +321,7 @@ public sealed partial class DictionaryBuilder
         {
             var w = all[i];
             // Meltype's words all cost the same, how rare they may be: 芽花椰菜 comes after ブロッコリー
-            if (common.Surface is not null && (w.Flags & WordFlags.Meltype) != 0 && Kana.ToHiragana(w.Surface) != Kana.ToHiragana(common.Surface))
+            if (common.Surface is not null && (w.Flags & WordFlags.Meltype) != 0 && w.Cost != First && Kana.ToHiragana(w.Surface) != Kana.ToHiragana(common.Surface))
                 all[i] = w = w with { Cost = Math.Max(w.Cost, (short)(common.Cost + After)) };
             // what a name is short for comes after the name (ブルアカ, then ブルーアーカイブ)
             if (asRead.Surface is not null && IsListedKana(w) && !IsAsRead(w)) all[i] = w = w with { Cost = Math.Max(w.Cost, (short)(asRead.Cost + After)) };
@@ -623,7 +627,7 @@ public sealed partial class DictionaryBuilder
         foreach (var f in Directory.GetFiles(Path.Combine(dictionariesDir, "words"), "*.txt").Order(StringComparer.Ordinal))
             b.AddWordDictionary(f);
         var special = Path.Combine(dictionariesDir, "special");
-        b.AddWordDictionary(Path.Combine(special, "cheap-zenzai-clone.txt"), cost: 1200); // words that ought to come first and do not
+        b.AddWordDictionary(Path.Combine(special, "cheap-zenzai-clone.txt"), cost: First);
         b.AddWordDictionary(Path.Combine(special, "zenzai-guesses-wrong.txt"));
         b.AddWordDictionary(Path.Combine(special, "emoji.txt"), WordFlags.Emoji);
         b.AddWordDictionary(Path.Combine(special, "emoji-cldr.txt"), WordFlags.Rare | WordFlags.Emoji);
