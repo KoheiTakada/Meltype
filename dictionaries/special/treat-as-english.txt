@@ -201,3 +201,5 @@ baguette
 typo typos
 # 音楽制作 (DTM) の略語 (daw が だw、sidechain が 市でchain になっていた)
 daw lfo adsr ott sidechain
+# reprosita が れproした になっていた
+repro repros
