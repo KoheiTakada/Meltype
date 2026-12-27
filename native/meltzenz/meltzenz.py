@@ -3,7 +3,7 @@
 """確定した文の記録で、Zenzai (zenz) に利用者の書き方を学ばせる (試用版)。Meltype が MeltzenzLearner から動かす。
 
 meltzenz <記録のフォルダー>: sentences.txt (読み<Tab>文<Tab>日時) のまだ学んでいない文を順に学び、
-llama-server の --lora に渡す差分を「学んだ文の数-記録の要約.lora」に書いて終わる。続きから学ぶための状態は state.pt に置く。
+llama-server の --lora に渡す差分を「学んだ文の数-記録の要約.lora」に書いて終わる。途中で止められたら、次に state.pt の続きから学ぶ。
 
 学び方は Meltzenz (nemucl) の軽い形: 1 文につき 1 回の更新で、よくある文 1 つを一緒に学んで、ふつうの変換を崩さないようにする。
 学ぶのは上の 6 層だけ (全 12 層と 3 文ずつの形と効果が変わらず、1 文 0.4 秒で済む)。
@@ -32,6 +32,20 @@ def lines():
 
 def digest(read):
     return hashlib.sha256(b"".join(read)).hexdigest()
+
+
+def drop_old_results(read):
+    """今の記録から学んだ、いちばん新しい結果だけを残す。
+    新しい結果を書いたときには消さない (Meltype が新しい結果に気づく前に llama-server を起動すると、消えたファイルを渡してしまう)。"""
+    def learned(path):
+        count, mark = path.stem.split("-")
+        return int(count) if digest(read[:int(count)])[:8] == mark else 0
+
+    results = list(FOLDER.glob("*.lora"))
+    newest = max(results, key=learned, default=None)
+    for path in results:
+        if path != newest or learned(path) == 0:
+            path.unlink()
 
 
 def half_width(text):
@@ -99,6 +113,7 @@ def main():
             p.requires_grad_(False)
 
     read = lines()
+    drop_old_results(read)
     done = 0
     if STATE.exists():
         state = torch.load(STATE, weights_only=True)
@@ -133,23 +148,20 @@ def main():
             raise RuntimeError("学習が発散した")
         loss.backward()
 
-    def save(count):
-        """学んだ記録が今も残っていれば書く。False なら、学ぶ間に消された。"""
-        prefix = digest(read[:count])
-        if digest(lines()[:count]) != prefix:
-            return False
-        new = FOLDER / f"{count}-{prefix[:8]}.lora"
-        torch.save({"count": count, "digest": prefix, "learner": learner.state_dict()}, FOLDER / "state.tmp")
+    def forgotten():
+        """学ぶ間に、読んだ記録が消されたか (消した文を学んだ重みは残さない)。"""
+        return lines()[:len(read)] != read
+
+    def save_state(count):
+        torch.save({"count": count, "digest": digest(read[:count]), "learner": learner.state_dict()}, FOLDER / "state.tmp")
         os.replace(FOLDER / "state.tmp", STATE)
+
+    def write_result():
         # 平均 (EMA) に残っている、学ぶ前の値の分を除く。除かないと、300 文ほど学ぶまでほとんど効かない
         # (150 文の時点で、初めて見る文が好みどおりになったのは、除くと 40 文中 31、除かないと 4)
-        kept = (1 - 1 / spec.ema_window) ** count
+        kept = (1 - 1 / spec.ema_window) ** len(read)
         write_adapter(FOLDER / "lora.tmp", names, [(x - kept * x0) / (1 - kept) for x, x0 in zip(learner.ema, start)])
-        os.replace(FOLDER / "lora.tmp", new)
-        for old in FOLDER.glob("*.lora"):
-            if old != new:
-                old.unlink()
-        return True
+        os.replace(FOLDER / "lora.tmp", FOLDER / f"{len(read)}-{digest(read)[:8]}.lora")
 
     for i in range(done, len(read)):
         learner.opt.zero_grad(set_to_none=True)
@@ -160,8 +172,11 @@ def main():
         with torch.no_grad():
             for average, p in zip(learner.ema, learner.params):
                 average.lerp_(p.detach(), 1 / spec.ema_window)
-        if (i + 1 == len(read) or (i + 1) % SAVE_EVERY == 0) and not save(i + 1):
-            return
+        if i + 1 == len(read) or (i + 1) % SAVE_EVERY == 0:
+            if forgotten():
+                return
+            save_state(i + 1)
+    write_result()
 
 
 if __name__ == "__main__":

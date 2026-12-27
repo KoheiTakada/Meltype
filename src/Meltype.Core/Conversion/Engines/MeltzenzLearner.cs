@@ -34,7 +34,12 @@ internal sealed class MeltzenzLearner(Func<Process?> start, SentenceRecords reco
             {
                 _running.Dispose();
                 _running = null;
-                if (code != 0)
+                if (code == 0)
+                {
+                    // 新しい結果をすぐ使う (見直さないと、学び終えた文をまだ学んでいないと数えて、もう一度動かす)
+                    records.Refresh();
+                }
+                else
                 {
                     // 同じ記録でまた失敗するので、繰り返さない
                     _stopped = true;

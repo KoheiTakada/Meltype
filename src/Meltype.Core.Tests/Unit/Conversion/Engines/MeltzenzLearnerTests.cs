@@ -54,6 +54,21 @@ public static class MeltzenzLearnerTests
     }
 
     [Fact]
+    public static void Finished_ItsResultIsUsedAtOnce()
+    {
+        using var directory = new TempDirectory();
+        var records = Records(directory, MeltzenzLearner.Batch);
+        var started = new List<Process>();
+        using var learner = new MeltzenzLearner(() => { started.Add(Run("exit 0", "exit 0")); return started[^1]; }, records, () => true);
+        learner.Tick();
+        Assert.True(started.Single().WaitForExit(10000));
+        directory.Write($"{MeltzenzLearner.Batch}-aaaa.lora", "");
+        learner.Tick();
+        Assert.Equal(MeltzenzLearner.Batch, records.Learned?.Count);
+        Assert.Single(started);
+    }
+
+    [Fact]
     public static void Failure_IsNotRepeated()
     {
         using var directory = new TempDirectory();
