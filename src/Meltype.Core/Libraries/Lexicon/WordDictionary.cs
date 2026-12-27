@@ -49,7 +49,8 @@ internal sealed record Word(string Surface, WordClass Class, string? Spelling, b
 /// 読めない行は飛ばさずに例外にする。組み込みの辞書の形式の検査は、テストで全行を読むことで行う。
 /// RARE はよく使う語でない読み (分野の辞書の語)。Mozc に渡す語は同じ読みの Mozc の語の後ろに出し (make-meltype-dictionary.py)、
 /// 読みで文節をまとめず (<see cref="AppendReadingTable"/>)、日英の判定では重い語にする (<see cref="JudgingTexts"/>)。
-/// SPELLING の RARE はよく打つ英語でない綴り (日本語のローマ字と同じ綴りの DeNA・Oman)。日英の判定では重い英語の語にする (<see cref="SpelledWords"/>)。
+/// SPELLING の RARE は、小文字で打ったら日本語と読む綴り (zenzai = ぜんざい、wakatte = わかって)。日英の判定では、小文字で打ったときだけ重い英語の語にする。
+/// 大文字で打った Zenzai は、ほかの英単語と同じ重さにする (<see cref="SpelledWords"/>)。
 /// 語は表記と CLASS の組で決まる (足: 名詞と人名)。辞書のファイルは出典ごとに分かれているので、同じ語が複数のファイルにあってよく、
 /// その読みは合わせて使う。1 つのファイルの中では、同じ語は 1 行にまとめる。
 /// RARE でない読みの語は、読み全体の候補で Mozc の候補より前に、辞書の名前の順・行の順で出る (候補辞書)。
