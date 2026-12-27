@@ -59,7 +59,10 @@ internal sealed class KeyLattice
     /// <summary>A known word that begins with a capital, and one with capitals inside where the lists have none.</summary>
     private const int Capitalized = 600, MixedCase = 3300;
     /// <summary>A Japanese name in Latin letters (Takahashi), more than the name in Japanese.</summary>
-    private const int LatinName = 3500;
+    private const int LatinName = 2000;
+    /// <summary>What a word of no list costs more when its last letters can be the first of a kana (midium): that is how most keys look on
+    /// the way to the next kana (arigat).</summary>
+    private const int MaybeUnfinished = 2000;
     /// <summary>One small letter as a word, and w for laughing.</summary>
     private const int OneLetter = 6100, Laugh = 500;
     /// <summary>How much less a listed English word costs that is all there is: Japanese goes on more often, and few of the words that people
@@ -407,7 +410,8 @@ internal sealed class KeyLattice
 
             var word = _lower.AsSpan(i, j - i);
             // what is typed already is English
-            bool isKana = !typed && IsKana(kana, j);
+            var asKana = typed ? Kanas.None : KanasOf(kana, j);
+            bool isKana = asKana != Kanas.None;
             var chosen = _memory?.Lookup(word) ?? (lexicon.IsOwn(word) || _words.Extra?.IsRegistered(word) == true ? SpanKind.English : null);
             if (chosen == SpanKind.Japanese)
             {
@@ -426,7 +430,7 @@ internal sealed class KeyLattice
             if (unfinished && !(isKana && beginsJapanese)) known = known.OrCheaper(lexicon.Cheapest(listed).Plus(UnfinishedWord));
             int unknown = spelling + (unfinished ? 0 : letters.End(state));
             var (id, content) = _words.Dictionary.English.Ids(index, word);
-            int cost = EnglishCost(i, j, known.Cost, unknown, isKana, unusual > 0, capitals) ?? int.MaxValue;
+            int cost = EnglishCost(i, j, known.Cost, unknown, asKana, unusual > 0, capitals) ?? int.MaxValue;
             if (chosen == SpanKind.English)
             {
                 // when nothing else is typed, the choice decides, also over particles (node, site)
@@ -445,25 +449,28 @@ internal sealed class KeyLattice
         }
     }
 
-    /// <summary>The letters from the last whole kana to <paramref name="end"/> are kana too: none are left, a last n, or at the end
-    /// of the keys the first of more.</summary>
-    private bool IsKana(int start, int end)
+    private enum Kanas { None, Whole, Unfinished }
+
+    /// <summary>Whether the letters are kana when those from <paramref name="start"/> to <paramref name="end"/> are left after the last whole
+    /// one: none are, or a last n, or at the end of the keys the first of a kana that is still to come.</summary>
+    private Kanas KanasOf(int start, int end)
     {
-        if (start == end) return true;
         var rest = _lower.AsSpan(start, end - start);
-        return rest is "n" || (end == _raw.Length ? _words.Romaji.Table.IsPrefix(rest) : _words.Romaji.Table.TryGet(rest, out var rule) && rule.Remain.Length == 0);
+        if (rest is "" or "n") return Kanas.Whole;
+        if (end == _raw.Length) return _words.Romaji.Table.IsPrefix(rest) ? Kanas.Unfinished : Kanas.None;
+        return _words.Romaji.Table.TryGet(rest, out var rule) && rule.Remain.Length == 0 ? Kanas.Whole : Kanas.None;
     }
 
     /// <summary>What it costs that the letters are an English word, or null when nothing says so: small letters of no list that
     /// people type for Japanese.</summary>
     /// <param name="spelling">What the letters cost as those of a word that is in no list.</param>
-    /// <param name="japanese">The letters are whole kana.</param>
+    /// <param name="japanese">Whether the letters are kana.</param>
     /// <param name="unusual">Few type them for Japanese.</param>
-    private int? EnglishCost(int i, int j, int? known, int spelling, bool japanese, bool unusual, int capitals)
+    private int? EnglishCost(int i, int j, int? known, int spelling, Kanas japanese, bool unusual, int capitals)
     {
         int length = j - i, unknown = Unknown + spelling;
         if (length == 1 && capitals == 0) return OneLetter;
-        if (capitals == 0) return japanese && !unusual ? known : Math.Min(known ?? unknown, unknown);
+        if (capitals == 0) return japanese == Kanas.Whole && !unusual ? known : Math.Min(known ?? int.MaxValue, japanese == Kanas.Unfinished && !unusual ? unknown + MaybeUnfinished : unknown);
         var typed = _raw.AsSpan(i, length);
         if (capitals == length)
         {
@@ -476,8 +483,42 @@ internal sealed class KeyLattice
             return Math.Min(known ?? int.MaxValue, Acronym);
         if (capitals > 1 || !char.IsAsciiLetterUpper(typed[0])) return known + MixedCase ?? unknown;
         int word = known + Capitalized ?? UnknownName + spelling;
-        return japanese && Cheapest(i, j, k => k == PosKind.ProperNoun) is { } name ? Math.Min(word, name.Cost + LatinName) : word;
+        return japanese == Kanas.Whole && JapaneseName(i, j) is { } name ? Math.Min(word, name + LatinName) : word;
     }
+
+    /// <summary>What the cheapest Japanese name of a person or a place costs that the letters spell, or null. In names long vowels are left
+    /// out (Ryota is りょうた), and one n can be ん before any letter (Junichi).</summary>
+    private int? JapaneseName(int start, int end)
+    {
+        var dict = _words.Dictionary;
+        int? best = null;
+        Spell(start, dict.Readings.All, 0);
+        return best;
+
+        void Spell(int at, (int First, int End) readings, int length)
+        {
+            if (readings.First >= readings.End) return;
+            if (at == end)
+            {
+                if (dict.Readings.Length(readings.First) != length) return;
+                var (first, last) = dict.EntryRange(readings.First);
+                for (int e = first; e < last && (best is null || dict.Cost(e) < best); e++)
+                    if (dict.Pos.Fields(dict.Lid(e)) is ["名詞", "固有名詞", "人名" or "地域", ..] && !HasTitle(dict.Surface(e, dict.Readings[readings.First]))) best = dict.Cost(e);
+                return;
+            }
+            if (_lower[at] == 'n') Spell(at + 1, FollowedBy(readings, length, "ん"), length + 1);
+            if (UnitAt(at, _raw.Length) is not { IsKana: true } unit || unit.RawEnd > end) return;
+            var next = FollowedBy(readings, length, unit.Text);
+            length += unit.Text.Length;
+            Spell(unit.RawEnd, next, length);
+            if (_lower[unit.RawEnd - 1] is 'o' or 'u') Spell(unit.RawEnd, FollowedBy(next, length, "う"), length + 1);
+        }
+
+        // 田中さん is in the dictionary too, but is written Tanakaさん
+        static bool HasTitle(string name) => s_titles.Any(title => name.EndsWith(title, StringComparison.Ordinal));
+    }
+
+    private static readonly string[] s_titles = ["さん", "ちゃん", "くん", "君"];
 
     /// <summary>The cheapest Japanese word that the keys can be.</summary>
     private (int Cost, string Surface, PosKind Kind)? Cheapest(int start, int end, Func<PosKind, bool> of)
