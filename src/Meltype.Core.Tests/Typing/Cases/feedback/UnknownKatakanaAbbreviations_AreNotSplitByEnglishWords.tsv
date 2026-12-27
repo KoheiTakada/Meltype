@@ -28,3 +28,21 @@ dome	dome
 swapiretai	swapいれたい
 ledaru	ledある
 logattarasii	logあったらしい
+# 語の後ろの略語も 1 つの語
+kyounobesupurawo	きょうのべすぷらを
+konndohoragegasuki	こんどほらげがすき
+# 重みの大きい日本語の語 (そりゃ・やっぱ)・JMdict に無い語 (てか・まじ・ばずる) の後ろの英単語は、前の語と合わせて略語 (てかあぴ・ばずるめぬ) にしない
+tekaapiwo	てかapiを
+tekarepowo	てかrepoを
+tekahopekana	てかhopeかな
+soryarebasekana	そりゃrebaseかな
+yapparebasekana	やっぱrebaseかな
+yapparate	やっぱrate
+majidepagekana	まじでpageかな
+uzaidome	うざいdome
+bazurumenu	ばずるmenu
+bazurutimeni	ばずるtimeに
+bagutta	ばぐった
+# タイパ が、前の語の っ の後ろ (ぜっ|たいぱ|げ) に当たらない
+zettaipagekana	ぜったいpageかな
+zettairatekana	ぜったいrateかな
