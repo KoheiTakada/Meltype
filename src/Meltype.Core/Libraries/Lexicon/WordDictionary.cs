@@ -47,7 +47,7 @@ internal sealed record Word(string Surface, WordClass Class, string? Spelling, b
 /// 語の辞書 (1 行に 1 語。<c>表記&lt;TAB&gt;CLASS 品詞&lt;TAB&gt;SPELLING 綴り [RARE]&lt;TAB&gt;VARIANT&lt;TAB&gt;READING 読み [SHORTENED] [MISSPELLED] [RARE] …</c>)。
 /// READING と SPELLING のどちらかは要る。読みの無い語 (英語の固有名詞 Heroku) は、打った綴りだけで引く。
 /// 読めない行は飛ばさずに例外にする。組み込みの辞書の形式の検査は、テストで全行を読むことで行う。
-/// RARE はよく使う語でない読み (分野の辞書の語)。Mozc に渡す語は同じ読みの Mozc の語の後ろに出し (make-meltype-dictionary.py)、
+/// RARE は同じ読みの別の語に譲る読み。Mozc に渡す語は同じ読みの Mozc の語の後ろに出し (make-meltype-dictionary.py)、
 /// Zenzai の答えで置き換えてよく (Conversion.Engines.EngineFixes)、読みで文節をまとめず (<see cref="AppendReadingTable"/>)、日英の判定では重い語にする (<see cref="JudgingTexts"/>)。
 /// SPELLING の RARE はよく打つ英語でない綴り (日本語のローマ字と同じ綴りの DeNA・Oman)。日英の判定では重い英語の語にする (<see cref="SpelledWords"/>)。
 /// 語は表記と CLASS の組で決まる (足: 名詞と人名)。辞書のファイルは出典ごとに分かれているので、同じ語が複数のファイルにあってよく、
