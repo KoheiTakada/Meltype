@@ -1,5 +1,5 @@
 # Meltype Zenz (Zenzai のモデル) が誤変換し、Mozc だけなら正しく変換できる語句 (Mozc も間違える語句は dictionaries/words/ の語の辞書)。
-# 語の辞書の語は、*.generated.txt の語か、同じ読みのよく使う語 (readings.generated.txt) がある語か、読みが 2 文字以下の語のときだけここにも入れる (ほかの語は Zenz の答えで置き換わらない)。
+# 語の辞書の RARE でない読みの語は、Zenz の答えで置き換わらないので、ここには入れない。
 # Zenz を更新して正しく変換されるようになった語句は消す。形式は語の辞書。
 # Issue #2866: 「メスガキ口調」を文節に分けない
 メスガキ口調	CLASS NOUN	READING めすがきくちょう

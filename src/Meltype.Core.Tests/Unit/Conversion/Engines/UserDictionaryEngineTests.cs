@@ -116,12 +116,10 @@ public static class UserDictionaryEngineTests
 
     // 語の辞書から mozc.data に入れた語 (#3429)
     [Theory]
-    [InlineData("くろだてはるなが", "黒舘ハルナが", true)] // RARE の読みの語も、同じ読みのよく使う語が無ければ守る
-    [InlineData("くろだてはるなが", "黒立てはるなが", false)] // Mozc が辞書の語の表記にしなかった
-    [InlineData("けいせきを", "蛍石を", false)] // 同じ読みのよく使う語 (形跡) がある
-    [InlineData("かほが", "カホが", false)] // 読みが 2 文字以下
-    [InlineData("なんじか", "難治化", false)] // *.generated.txt の語 (Zenzai は 何時か)
-    public static void Zenzai_DoesNotReplaceDictionaryWords_WithoutCommonHomophone(string reading, string text, bool kept)
+    [InlineData("きょうぷろの", "競プロの", true)]
+    [InlineData("きょうぷろの", "今日プロの", false)] // Mozc が辞書の語の表記にしなかった
+    [InlineData("なんじか", "難治化", false)] // RARE の読み (Zenzai は 何時か)
+    public static void Zenzai_DoesNotReplaceDictionaryWords_UnlessRare(string reading, string text, bool kept)
     {
         using var mozc = new MozcConverter(new FakeHelper("OK") { Conversion = $"{reading}\x1f{text}" });
         Assert.Equal(kept, Assert.Single(mozc.ConvertWithCandidatesNow(reading)!).Clause.UserWord);

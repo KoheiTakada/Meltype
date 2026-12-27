@@ -1,47 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Text;
+using System.Collections.Frozen;
+using System.Collections.Immutable;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Conversion.Engines;
 
 /// <summary>
 /// Mozc がこの語にした文節を、Zenzai の答えで置き換えない語 (<see cref="ConversionClause.UserWord"/>)。
-/// <list type="bullet">
-/// <item>変換エンジンの補正の語句 (dictionaries/special/ の <see cref="WordDictionary.EngineFixNames"/>) のすべて</item>
-/// <item>語の辞書 (dictionaries/words/) の *.generated.txt 以外から mozc.data に入れた語のうち、同じ読みのよく使う語が無いもの (<see cref="AppendWordsWithoutCommonHomophone"/>)</item>
-/// </list>
+/// 変換エンジンの補正の語句 (dictionaries/special/ の <see cref="WordDictionary.EngineFixNames"/>) と、語の辞書から mozc.data に入れた RARE でない読みの語。
 /// mozc.data の語には、どの辞書の語かを表す印が Mozc の候補に付かないので、読みと表記で見分ける。
+/// <para>
+/// ワークアラウンド (#3429): 語の辞書の語を守るのは、Zenzai が語の辞書を知らず、辞書にしかない語を別の語に置き換えるため (競プロ → 今日プロ)。
+/// Mozc と Zenzai の答えからはどちらが正しいか決められないので、語の RARE の印で決める。RARE でない語は、文脈によらず Zenzai より優先される。
+/// 語の辞書の語を Zenzai にも渡して選ばせられるようになったら、語の辞書の分を消す。
+/// </para>
 /// </summary>
 internal static class EngineFixes
 {
     // 読み → 表記。同じ読みの語が 2 つあることもある
-    private static readonly Lazy<PackedKeyTable> Surfaces = new(() =>
-    {
-        var table = new StringBuilder();
-        foreach (var word in WordDictionary.EngineFixNames.SelectMany(name => WordDictionary.ReadEmbedded(name, DictionarySource.Special)))
-        {
-            foreach (var reading in word.Readings.Where(r => !r.Rare && !r.Shortened && !r.Misspelled)) table.Append(reading.Text).Append('\t').Append(word.Surface).Append('\n');
-        }
-        AppendWordsWithoutCommonHomophone(table);
-        return PackedKeyTable.FromTabText(table.ToString());
-    });
-
-    /// <summary>
-    /// ワークアラウンド (#3429): Zenzai は語の辞書を知らないので、辞書にしかない語 (人名・新語) を別の語に置き換える (河和シズコ → 川和静子、競プロ → 今日プロ)。
-    /// 一方、Zenzai が文脈から選んだ同音異義語の方が正しいこともある (けいせきをひろった: 蛍石 → 形跡)。
-    /// どちらが正しいかは Mozc と Zenzai の答えからは決められないので、よく使う語 (readings.generated.txt) と読みが同じ語と、
-    /// 読みが 2 文字以下の語 (同音の語が多い) は Zenzai に任せ、残りを守る。
-    /// 分野の辞書から機械的に入れた *.generated.txt の語も Zenzai に任せる。数万語あり、語 + 助詞などと読みが重なる語が多い (何時か → 難治化、反対側 → 反体側)。
-    /// 語の辞書の語を Zenzai にも渡して選ばせられるようになったら消す。
-    /// </summary>
-    private static void AppendWordsWithoutCommonHomophone(StringBuilder table)
-    {
-        var common = PackedWordSet.FromLines(DictionarySource.ReadEmbedded("readings.generated.txt"), firstField: true);
-        foreach (var name in WordDictionary.EmbeddedNames.Where(name => !name.EndsWith(".generated.txt", StringComparison.Ordinal)))
-            WordDictionary.AppendMozcDataReadings(name, table, reading => reading.Length >= 3 && !common.Contains(reading));
-    }
+    private static readonly Lazy<FrozenDictionary<string, ImmutableArray<string>>> Surfaces = new(() =>
+        WordDictionary.EngineFixNames.SelectMany(name => WordDictionary.ReadEmbedded(name, DictionarySource.Special))
+            .SelectMany(w => w.Readings.Where(r => !r.Rare && !r.Shortened && !r.Misspelled).Select(r => (r.Text, w.Surface)))
+            .Concat(WordDictionary.CommonMozcDataReadings())
+            .GroupBy(p => p.Text, StringComparer.Ordinal)
+            .ToFrozenDictionary(g => g.Key, g => g.Select(p => p.Surface).Distinct().ToImmutableArray(), StringComparer.Ordinal));
 
     /// <summary>表を先に作る。語の辞書を読むので 100 ms ほどかかり、最初の変換で作ると入力スレッドが待つ。</summary>
     public static void Load() => _ = Surfaces.Value;
@@ -55,9 +39,9 @@ internal static class EngineFixes
         var surfaces = Surfaces.Value;
         for (var length = reading.Length; length > 0; length--)
         {
-            var rest = reading.AsSpan(length);
-            if (!text.AsSpan().EndsWith(rest, StringComparison.Ordinal)) return false;
-            if (surfaces.Lookup(reading.AsSpan(0, length)).Contains(text[..^rest.Length])) return true;
+            if (!surfaces.TryGetValue(reading[..length], out var candidates)) continue;
+            var rest = reading[length..];
+            if (candidates.Any(s => text.Length == s.Length + rest.Length && text.StartsWith(s, StringComparison.Ordinal) && text.EndsWith(rest, StringComparison.Ordinal))) return true;
         }
         return false;
     }

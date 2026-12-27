@@ -48,7 +48,7 @@ internal sealed record Word(string Surface, WordClass Class, string? Spelling, b
 /// READING と SPELLING のどちらかは要る。読みの無い語 (英語の固有名詞 Heroku) は、打った綴りだけで引く。
 /// 読めない行は飛ばさずに例外にする。組み込みの辞書の形式の検査は、テストで全行を読むことで行う。
 /// RARE はよく使う語でない読み (分野の辞書の語)。Mozc に渡す語は同じ読みの Mozc の語の後ろに出し (make-meltype-dictionary.py)、
-/// 読みで文節をまとめず (<see cref="AppendReadingTable"/>)、日英の判定では重い語にする (<see cref="JudgingTexts"/>)。
+/// Zenzai の答えで置き換えてよく (Conversion.Engines.EngineFixes)、読みで文節をまとめず (<see cref="AppendReadingTable"/>)、日英の判定では重い語にする (<see cref="JudgingTexts"/>)。
 /// SPELLING の RARE はよく打つ英語でない綴り (日本語のローマ字と同じ綴りの DeNA・Oman)。日英の判定では重い英語の語にする (<see cref="SpelledWords"/>)。
 /// 語は表記と CLASS の組で決まる (足: 名詞と人名)。辞書のファイルは出典ごとに分かれているので、同じ語が複数のファイルにあってよく、
 /// その読みは合わせて使う。1 つのファイルの中では、同じ語は 1 行にまとめる。
@@ -63,7 +63,7 @@ internal static class WordDictionary
     /// <summary>
     /// Mozc・Zenzai が誤変換する語句の辞書 (dictionaries/special/ のファイル)。変換では Mozc の辞書に入れて、Mozc がこの語句にした文節を
     /// Zenzai の答えで置き換えず (Conversion.Engines.EngineFixes)、日英の判定では語の辞書と同じに使う (<see cref="JudgingTexts"/>)。
-    /// 語の辞書の *.generated.txt 以外の語は、同じ読みのよく使う語が無ければここに書かなくても Zenzai の答えで置き換わらない。扱いはどのファイルも同じで、ファイルは語の意味で分けてある
+    /// 扱いはどのファイルも同じで、ファイルは語の意味で分けてある
     /// (cheap-zenzai-clone.txt: Mozc が知っているけど、スコアリングを間違える語。zenzai-guesses-wrong.txt: Mozc は正しく、Zenz が間違える語)。
     /// native/mozc/make-meltype-dictionary.py の FIX_NAMES も同じファイル。
     /// </summary>
@@ -204,23 +204,22 @@ internal static class WordDictionary
         });
     }
 
-    /// <summary>
-    /// 語の辞書 name の、Mozc のデータに入る読み (<see cref="ReachesMozcData"/>) のうち select に合うものを、「読み&lt;TAB&gt;表記」の行にして table に足す。
-    /// </summary>
-    public static void AppendMozcDataReadings(string name, System.Text.StringBuilder table, Func<string, bool> select)
+    /// <summary>語の辞書の、Mozc のデータに入る読み (<see cref="ReachesMozcData"/>) のうち RARE でないものと、その表記。</summary>
+    public static List<(string Text, string Surface)> CommonMozcDataReadings()
     {
-        Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
+        var words = new List<(string, string)>();
+        foreach (var name in EmbeddedNames)
         {
-            var surface = line[facts.Surface];
-            foreach (var range in readings)
+            Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
             {
-                if (!ReachesMozcData(facts.Class, surface, facts.Variant, line[range.Text], range.Shortened, range.Misspelled)) continue;
-                foreach (var reading in MozcReadings(line[range.Text].ToString()))
+                foreach (var reading in readings)
                 {
-                    if (select(reading)) table.Append(reading).Append('\t').Append(surface).Append('\n');
+                    if (reading.Rare || !ReachesMozcData(facts.Class, line[facts.Surface], facts.Variant, line[reading.Text], reading.Shortened, reading.Misspelled)) continue;
+                    foreach (var text in MozcReadings(line[reading.Text].ToString())) words.Add((text, line[facts.Surface].ToString()));
                 }
-            }
-        });
+            });
+        }
+        return words;
     }
 
     /// <summary>
