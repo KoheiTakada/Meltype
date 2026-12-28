@@ -6,6 +6,7 @@ IME	CLASS PROPER_NOUN	SPELLING ime	READING いめ
 # ニコニコ大百科とピクシブ百科事典の共通部分の IME 辞書。nico- が にこー になっていた
 dic-nico-intersection-pixiv	CLASS PROPER_NOUN	SPELLING dic-nico-intersection-pixiv
 Meltype	CLASS PROPER_NOUN	SPELLING meltype	READING めるたいぷ
+Mozc	CLASS PROPER_NOUN	SPELLING mozc
 # Issue #1548
 Zenzai	CLASS PROPER_NOUN	SPELLING zenzai	READING ぜんざい
 azooKey	CLASS PROPER_NOUN	SPELLING azookey	READING あずーきー
