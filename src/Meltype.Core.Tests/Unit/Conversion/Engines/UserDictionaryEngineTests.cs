@@ -114,6 +114,17 @@ public static class UserDictionaryEngineTests
         static string Text(IReadOnlyList<ConversionClause>? clauses) => string.Join("|", clauses?.Select(c => c.Text) ?? []);
     }
 
+    // 語の辞書から mozc.data に入れた語 (#3429)
+    [Theory]
+    [InlineData("きょうぷろの", "競プロの", true)]
+    [InlineData("きょうぷろの", "今日プロの", false)] // Mozc が辞書の語の表記にしなかった
+    [InlineData("なんじか", "難治化", false)] // RARE の読み (Zenzai は 何時か)
+    public static void Zenzai_DoesNotReplaceDictionaryWords_UnlessRare(string reading, string text, bool kept)
+    {
+        using var mozc = new MozcConverter(new FakeHelper("OK") { Conversion = $"{reading}\x1f{text}" });
+        Assert.Equal(kept, Assert.Single(mozc.ConvertWithCandidatesNow(reading)!).Clause.UserWord);
+    }
+
     [Fact]
     public static void Zenzai_KeepsTheMozcCandidatesOfEachClause()
     {
