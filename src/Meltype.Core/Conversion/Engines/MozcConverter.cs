@@ -308,8 +308,12 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
         _engine.Reset();
     }
 
-    /// <summary>起動しておく (最初の変換で待たないように)。</summary>
-    public void WarmUp() => ThreadPool.QueueUserWorkItem(_ => StartNow());
+    /// <summary>起動と表 (<see cref="EngineFixes"/>) の用意をしておく (最初の変換で待たないように)。</summary>
+    public void WarmUp() => ThreadPool.QueueUserWorkItem(_ =>
+    {
+        StartNow();
+        EngineFixes.Load();
+    });
 
     public void Dispose()
     {

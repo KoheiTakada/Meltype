@@ -10,7 +10,7 @@ namespace Meltype.DevTools;
 /// <summary>
 /// Zenzai (ZenzaiConverter + llama-server) が長い読みを 1 回で変換する時間。
 ///   dotnet run -c Release --project src/Meltype.Core.DevTools -- --zenzai-perf [読みのファイル] [回数]
-/// MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL の llama-server と、答えを確かめる MELTYPE_MOZC を使う (アプリと同じ構成)。
+/// <see cref="Engines"/> の llama-server と、答えを確かめる Mozc を使う (アプリと同じ構成)。
 /// 変換エンジン (HybridConverter) を直接呼ぶので、時間は HTTP・推論・答えの確かめ (Mozc の候補で作る) を含む。
 /// llama-server のプロンプトの控え (cache_prompt) は残るが、読みを 1 つずつ順に頼むので、共通の先頭 (文脈の「。」) 以外は使い回さない。
 /// </summary>
