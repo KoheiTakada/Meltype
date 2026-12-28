@@ -403,7 +403,7 @@ public sealed partial class MozcServer(string serverPath, string profileDirector
     /// </summary>
     private void LoadData(string key)
     {
-        // mozc_server は Meltype と別の作業ディレクトリで動くので、相対パス (MELTYPE_MOZC=native/mozc/bin/...) は Meltype の作業ディレクトリで解決して渡す
+        // mozc_server は Meltype と別の作業ディレクトリで動くので、相対パスは Meltype の作業ディレクトリで解決して渡す
         var data = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(serverPath) ?? "", "mozc.data"));
         if (!File.Exists(data))
         {

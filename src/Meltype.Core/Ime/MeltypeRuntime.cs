@@ -143,6 +143,7 @@ public sealed class MeltypeRuntime : IDisposable
         _converters.Insert(0, _conversion);
         ConnectUserDictionary();
         converter.WarmUp();
+        ThreadPool.QueueUserWorkItem(_ => EngineFixes.Load());
         return converter.MozcInstalled;
     }
 

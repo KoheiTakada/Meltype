@@ -88,14 +88,13 @@ public static class MozcServerTests
         }
     }
 
-    /// <summary>本物の Mozc (環境変数 MELTYPE_MOZC) で、候補の英数字を Mozc の辞書の表記のまま出す (Mozc の既定では えふわん → Ｆ１)。</summary>
+    /// <summary>本物の Mozc (<see cref="EngineFiles"/>) で、候補の英数字を Mozc の辞書の表記のまま出す (Mozc の既定では えふわん → Ｆ１)。</summary>
     [Fact]
     public static void RealMozc_KeepsCharacterFormsOfWords()
     {
-        var server = Environment.GetEnvironmentVariable("MELTYPE_MOZC");
-        Assert.SkipWhen(string.IsNullOrEmpty(server), "MELTYPE_MOZC が無い");
+        Assert.SkipWhen(EngineFiles.Unsupported is not null, EngineFiles.Unsupported ?? "");
         using var directory = new TempDirectory();
-        using var mozc = FakeMozc.Converter(new MozcServer(server, directory.File("mozc")));
+        using var mozc = FakeMozc.Converter(new MozcServer(EngineFiles.Current.Mozc, directory.File("mozc")));
         Assert.Equal("F1", mozc.Convert("えふわん", null)?[0].Text);
     }
 }
