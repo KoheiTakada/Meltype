@@ -44,7 +44,6 @@ internal sealed class CompositionService : IDisposable
         _invoker = invoker;
         Runtime = runtime;
         _settings = settings;
-        runtime.GameRunning = Input.ForegroundTracker.IsGameRunning;
         // 同梱の辞書 (meltype.dic) と Zenzai (zenzai\)
         runtime.StartConverter(AppContext.BaseDirectory);
         runtime.ConversionReady += () => ConversionReady?.Invoke();

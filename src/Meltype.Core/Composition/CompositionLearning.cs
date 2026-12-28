@@ -139,9 +139,6 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
         phrases.Remember(reading, text);
     }
 
-    /// <summary>確定した日本語の文を、Zenzai に書き方を覚えさせるために記録する。</summary>
-    public void RememberSentence(string reading, string text) => services.Sentences?.Remember(reading, text);
-
     /// <summary>予測変換の候補を確定したら、覚え直して次からより前に出す。</summary>
     public void RememberPrediction(string reading, string text)
     {
@@ -182,12 +179,6 @@ internal abstract record LearningEffect
     public sealed record Phrase(string Reading, string Text) : LearningEffect
     {
         public override void Apply(CompositionLearning learning) => learning.RememberPhrase(Reading, Text);
-    }
-
-    /// <summary>Zenzai に書き方を覚えさせる文 (<see cref="CompositionLearning.RememberSentence"/>)。</summary>
-    public sealed record Sentence(string Reading, string Text) : LearningEffect
-    {
-        public override void Apply(CompositionLearning learning) => learning.RememberSentence(Reading, Text);
     }
 
     /// <summary>確定した予測変換の候補 (<see cref="CompositionLearning.RememberPrediction"/>)。</summary>

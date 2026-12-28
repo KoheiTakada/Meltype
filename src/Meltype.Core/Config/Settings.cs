@@ -422,11 +422,6 @@ public sealed class Settings
      Description("OFF でも覚えた分は消えません。")]
     public bool LearningEnabled { get; set; } = true;
 
-    // 確定した文を平文で残すので、使う人が自分で選ぶまで覚えさせない。学ぶプログラムを同梱しているのは Windows だけ
-    [Category("学習"), DisplayName("Zenzai に書き方を覚えさせる"), Platforms(Platform.Windows),
-     Description("確定した文をデータフォルダー" + AppPaths.DataDirectoryMark + "の meltzenz に保存し、打っていないときに学びます。")]
-    public bool PersonalizeZenzai { get; set; }
-
     // 打った時刻 (日・時間帯) を残すので、使う人が自分で選ぶまで数えない
     [Category("打鍵数・ログ"), DisplayName("打鍵数"),
      Description("打った文字は保存しません。")]

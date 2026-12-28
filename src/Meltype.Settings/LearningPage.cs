@@ -77,7 +77,7 @@ internal static class LearningPage
         async Task ForgetSince(DateTime sinceUtc, string label)
         {
             var count = data.CountSince(sinceUtc);
-            if (!await Dialogs.Ask(owner, "学習データを消す", $"{label}に覚えた学習データ {count} 件 (選び直した変換・英字 / かなに直した語・予測変換の語句・Zenzai に覚えさせる文) を削除します。よろしいですか？", ok: "削除")) return;
+            if (!await Dialogs.Ask(owner, "学習データを消す", $"{label}に覚えた学習データ {count} 件 (選び直した変換・英字 / かなに直した語・予測変換の語句) を削除します。よろしいですか？", ok: "削除")) return;
             var deleted = data.ForgetSince(sinceUtc);
             Pages.Show(message, deleted > 0 ? $"{label}に覚えたものを {deleted} 件削除しました。" : "削除するものはありませんでした。");
             Reload();
@@ -97,7 +97,7 @@ internal static class LearningPage
         {
             var count = data.Count;
             if (!await Dialogs.Ask(owner, "学習データを消す",
-                    $"学習データ {count} 件 (選び直した変換・英字 / かなに直した語・予測変換の語句・選んだ英訳・ユーティリティ変換で選んだ書式・Zenzai に覚えさせる文) をすべて削除します。よろしいですか？\n\nユーザー辞書と設定は消えません。", ok: "すべて削除")) return;
+                    $"学習データ {count} 件 (選び直した変換・英字 / かなに直した語・予測変換の語句・選んだ英訳・ユーティリティ変換で選んだ書式) をすべて削除します。よろしいですか？\n\nユーザー辞書と設定は消えません。", ok: "すべて削除")) return;
             var deleted = data.Reset();
             Pages.Show(message, deleted > 0 ? $"学習データをすべて削除しました ({deleted} 件)。" : "削除するものはありませんでした。");
             Reload();

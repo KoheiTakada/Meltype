@@ -9,8 +9,7 @@ namespace Meltype.Ime;
 
 /// <summary>
 /// データフォルダーの学習データ: 選び直した変換 (conversions.json)・英字 / かなに直した語 (languages.json)・
-/// 予測変換の語句 (phrases.txt)・選んだ英訳 (translations.json)・ユーティリティ変換で選んだ書式 (utility-formats.json)・
-/// Zenzai に書き方を覚えさせる文 (meltzenz/)。
+/// 予測変換の語句 (phrases.txt)・選んだ英訳 (translations.json)・ユーティリティ変換で選んだ書式 (utility-formats.json)。
 /// 入力する Meltype は <see cref="MeltypeRuntime"/> の中に 1 つ持ち、設定アプリは <see cref="OpenStandalone"/> で開く。
 /// どちらも、ほかのプロセスが書き換えたファイルは保存せずに読み直す (<see cref="Config.FileStamp"/>)。一覧を返す前・消す前にも読み直す。
 /// </summary>
@@ -26,8 +25,6 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
     internal ChoiceCounts Translations { get; } = new(Path.Combine(dataDirectory, "translations.json"), "英訳の学習データ", saves);
 
     internal ChoiceCounts UtilityFormats { get; } = new(Path.Combine(dataDirectory, "utility-formats.json"), "ユーティリティ変換の書式の学習データ", saves);
-
-    internal SentenceRecords Sentences { get; } = new(Path.Combine(dataDirectory, "meltzenz"), saves);
 
     /// <summary>
     /// 入力する Meltype の外 (設定アプリ) で開く。判定器は作らないので、学習した語が今有効か (<see cref="LearnedLanguage.Active"/>) を決める
@@ -76,7 +73,7 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
         get
         {
             Refresh();
-            return History.Count + LanguageMemory.Count + Phrases.Count + Translations.Count + UtilityFormats.Count + Sentences.Count;
+            return History.Count + LanguageMemory.Count + Phrases.Count + Translations.Count + UtilityFormats.Count;
         }
     }
 
@@ -84,17 +81,17 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
     public int CountSince(DateTime sinceUtc)
     {
         Refresh();
-        return History.CountSince(sinceUtc) + LanguageMemory.CountSince(sinceUtc) + Phrases.CountSince(sinceUtc) + Sentences.CountSince(sinceUtc);
+        return History.CountSince(sinceUtc) + LanguageMemory.CountSince(sinceUtc) + Phrases.CountSince(sinceUtc);
     }
 
     /// <summary>
     /// sinceUtc より後に覚えたものだけを消す (一時的な入力・間違えて覚えたものを、全体をリセットせずに消す: issue #277)。消した数を返す。
-    /// 選び直した変換・英字 / かなに直した語・予測変換の語句・Zenzai に覚えさせる文が対象。英訳とユーティリティ変換の書式の記録は覚えた時刻を持たないので、<see cref="Reset"/> で消す。
+    /// 選び直した変換・英字 / かなに直した語・予測変換の語句が対象。英訳とユーティリティ変換の書式の記録は覚えた時刻を持たないので、<see cref="Reset"/> で消す。
     /// </summary>
     public int ForgetSince(DateTime sinceUtc)
     {
         Refresh();
-        return History.ForgetSince(sinceUtc) + LanguageMemory.ForgetSince(sinceUtc) + Phrases.ForgetSince(sinceUtc) + Sentences.ForgetSince(sinceUtc);
+        return History.ForgetSince(sinceUtc) + LanguageMemory.ForgetSince(sinceUtc) + Phrases.ForgetSince(sinceUtc);
     }
 
     /// <summary>学習データをすべて消す。消した数を返す。ユーザー辞書と設定は消さない。</summary>
@@ -106,7 +103,6 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
         Phrases.Clear();
         Translations.Clear();
         UtilityFormats.Clear();
-        Sentences.ForgetSince(DateTime.MinValue);
         // 前の版が覚えた入力欄ごとの入力モード。今は読まないが、学習データなので消す
         try { File.Delete(Path.Combine(dataDirectory, "fieldmodes.json")); }
         catch (Exception ex) when (Config.DataFile.IsFileError(ex)) { Diagnostics.Log.Info($"fieldmodes.json を消せませんでした ({ex.Message})"); }
@@ -125,6 +121,5 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
         Phrases.Refresh();
         Translations.Refresh();
         UtilityFormats.Refresh();
-        Sentences.Refresh();
     }
 }

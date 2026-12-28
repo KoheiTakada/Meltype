@@ -174,20 +174,6 @@ internal sealed class ForegroundTracker
         }
     }
 
-    /// <summary>ウィンドウを開いているゲームがあるか。前面かは見ない (VR のゲームは、ほかのウィンドウが前面のまま遊べる)。</summary>
-    public static bool IsGameRunning()
-    {
-        foreach (var process in Process.GetProcesses())
-        {
-            using (process)
-            {
-                // 壁紙のアプリのように、ゲームのストアから入れて裏でずっと動くものは、メインのウィンドウが無い
-                if (LooksLikeGame((uint)process.Id) && process.MainWindowHandle != 0) return true;
-            }
-        }
-        return false;
-    }
-
     public static bool LooksLikeGame(string path) =>
         GameFolders.Any(folder => path.Contains(folder, StringComparison.OrdinalIgnoreCase)) &&
         // ランチャー本体 (Steam のクライアントなど) は除く。ストアの画面の検索欄では Meltype を使える
