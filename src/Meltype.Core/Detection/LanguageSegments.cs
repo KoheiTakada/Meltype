@@ -52,14 +52,17 @@ internal sealed class LanguageSegments(Prepared units, string pending, LanguageD
             {
                 japanese |= HasLetters(_text.AsSpan(start, end - start));
                 IReadOnlyList<int> loneNs = [];
-                List<int>? collected = null;
-                for (int k = i; k < next; k++)
+                if (!conditions.KeepUnitReadings)
                 {
-                    if (words[k].LoneNs.Count == 0) continue;
-                    collected ??= [];
-                    for (int m = 0; m < words[k].LoneNs.Count; m++) collected.Add(words[k].LoneNs[m]);
+                    List<int>? collected = null;
+                    for (int k = i; k < next; k++)
+                    {
+                        if (words[k].LoneNs.Count == 0) continue;
+                        collected ??= [];
+                        for (int m = 0; m < words[k].LoneNs.Count; m++) collected.Add(words[k].LoneNs[m]);
+                    }
+                    if (collected is not null) loneNs = collected;
                 }
-                if (collected is not null) loneNs = collected;
                 AddJapanese(segments, Kana(start, end, loneNs), _text[start..end]);
                 continue;
             }

@@ -96,6 +96,7 @@ internal static class TextSegments
             // キャレットの前が空白で終わる英語なら英文の続きなので、英単語のすぐ後ろの , . も半角のまま
             PunctuateAfterEnglish = !context.EndsWithEnglishAndSpace,
             Learned = text.Env.LearnedLanguages,
+            KeepUnitReadings = text.Env.Settings.InputLayout == Input.InputLayout.Sky,
         };
     }
 

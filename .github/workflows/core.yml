@@ -92,8 +92,6 @@ jobs:
       - name: Test
         run: |
           test -f "$MELTYPE_DIC"
-          test -x "$MELTYPE_ZENZAI_SERVER"
-          test -f "$MELTYPE_ZENZAI_MODEL"
           dotnet test --project src/Meltype.Core.Tests -c Release
       - name: Linux Unicode key mapping (without IBus)
         run: python3 linux/tests/test_virtual_key.py

@@ -29,4 +29,7 @@ internal sealed record SegmentConditions
 
     /// <summary>英語 / 日本語の学習。使わないなら null。</summary>
     public LanguageMemory? Learned { get; init; }
+
+    /// <summary>SKY 配列のように打った単位の読みをそのまま使う (n 1 つで打った ん の再分割をしない)。</summary>
+    public bool KeepUnitReadings { get; init; }
 }

@@ -101,7 +101,7 @@ stdenv.mkDerivation {
   nativeInstallCheckInputs = [ xvfb-run ];
   installCheckPhase = ''
     runHook preInstallCheck
-    export HOME=$TMPDIR PYTHONPATH=${ibusOverrides}
+    export HOME=$TMPDIR PYTHONPATH=${ibusOverrides} MELTYPE_DIC=$out/lib/meltype/meltype.dic
     python3 linux/tests/test_virtual_key.py
     mkdir $TMPDIR/ibus-engine
     ln -s $out/lib/meltype/.ibus-engine-meltype-wrapped $TMPDIR/ibus-engine/ibus-engine-meltype
