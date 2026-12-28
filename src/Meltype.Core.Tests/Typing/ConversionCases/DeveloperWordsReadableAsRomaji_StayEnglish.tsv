@@ -1,6 +1,5 @@
 # 日本語の文でも英字のまま使う開発の用語は、同じ綴りの読み (負け・レポ・来世) より英字を優先する
 makeshite	makeして
-makesuru	makeする
 repo	repo
 repowoclonesuru	repoをcloneする
 raisesuru	raiseする
@@ -16,7 +15,5 @@ repo-towokaku	レポートを書く
 kimeta	決めた
 uriageru	売り上げる
 raishuu	来週
-nana	七
-makenoato	負けの後
 megaitai	目が痛い
 binnohuta	瓶の蓋

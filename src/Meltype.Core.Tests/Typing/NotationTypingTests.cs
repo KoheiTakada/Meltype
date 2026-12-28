@@ -286,14 +286,14 @@ public static class NotationTypingTests
         // 句読点の設定 (Microsoft IME と同じ 4 通り)。数字の間の . , (1.5、1,000) は半角のまま。
         foreach (var (style, expected) in new[]
         {
-            (Meltype.Config.PunctuationStyle.Japanese, "はい、そうです。1.5と1,000"),
-            (Meltype.Config.PunctuationStyle.FullWidthCommaPeriod, "はい，そうです．1.5と1,000"),
-            (Meltype.Config.PunctuationStyle.FullWidthCommaKuten, "はい，そうです。1.5と1,000"),
-            (Meltype.Config.PunctuationStyle.ToutenFullWidthPeriod, "はい、そうです．1.5と1,000"),
+            (Meltype.Config.PunctuationStyle.Japanese, "はい、そうです。1.5から1,000"),
+            (Meltype.Config.PunctuationStyle.FullWidthCommaPeriod, "はい，そうです．1.5から1,000"),
+            (Meltype.Config.PunctuationStyle.FullWidthCommaKuten, "はい，そうです。1.5から1,000"),
+            (Meltype.Config.PunctuationStyle.ToutenFullWidthPeriod, "はい、そうです．1.5から1,000"),
         })
         {
             var k = new Keyboard { Punctuation = style };
-            k.Type("hai,soudesu.1.5to1,000\n");
+            k.Type("hai,soudesu.1.5kara1,000\n");
             Assert.Equal(expected, k.Host.Document, style.ToString());
         }
     }
@@ -364,7 +364,7 @@ public static class NotationTypingTests
         // 設定の句読点を当てるのは 、。 だけ。ドメイン・数字の半角の . , は変えない
         foreach (var style in Enum.GetValues<Meltype.Config.PunctuationStyle>())
         {
-            foreach (var (keys, expected) in new[] { ("example.com\n", "example.com"), ("1.5to1,000\n", "1.5と1,000") })
+            foreach (var (keys, expected) in new[] { ("example.com\n", "example.com"), ("1.5kara1,000\n", "1.5から1,000") })
             {
                 var k = new Keyboard { Punctuation = style };
                 k.Type(keys);
