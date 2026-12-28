@@ -140,7 +140,7 @@ public static class ConversionTests
     public static void QuestionParticle_KaStaysKana()
     {
         // 名詞の後ろの疑問の か を 化 にしない
-        foreach (var (typed, expected) in new[] { ("hiruka ", "昼か"), ("nekoka ", "猫か") })
+        foreach (var (typed, expected) in new[] { ("hiruka ", "昼か"), ("umika ", "海か") })
         {
             var k = new Keyboard(converter: ConverterCalls.Engine());
             k.Type(typed);
