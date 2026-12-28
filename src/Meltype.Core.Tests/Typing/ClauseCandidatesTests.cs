@@ -812,6 +812,26 @@ public static class ClauseCandidatesTests
         Assert.Equal("再帰", candidates[2], "変換エンジンの候補は辞書の語の次から");
     }
 
+    private sealed class KouseiConverter : TestConverter
+    {
+        public override string? Convert(string hiragana, string? before) => hiragana == "こうせい" ? "校正" : null;
+
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
+            hiragana == "こうせい" ? [new("こうせい", "校正")] : null;
+    }
+
+    [Fact]
+    public static void EngineAnswerStaysNextToTheLearnedWord()
+    {
+        string[] engine = ["構成", "厚生", "公正", "校正", "更生"];
+        var k = new Keyboard(converter: new KouseiConverter(), moreCandidates: reading => reading == "こうせい" ? engine : []);
+        k.Type("kousei ");
+        while (string.Concat(k.Host.View!.Clauses!) != "更生") k.Type(" ");
+        k.Type("\n");
+        k.Type("kousei ");
+        Assert.Equal(["更生", "校正", "構成", "厚生", "公正"], k.Host.View!.Candidates.Take(5));
+    }
+
     // #1737
     [Fact]
     public static void SegmentationAlternativesAreSentenceCandidates()
