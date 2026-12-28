@@ -133,6 +133,7 @@ internal static class UtilityConversions
         new TraditionalUnitConversion(),
         new PitchConversion(),
         new ElementConversion(),
+        new ConstantConversion(),
         new KeigoWordConversion(),
         new EnglishAbbreviationConversion(),
         new CurrencyConversion(),
