@@ -827,6 +827,21 @@ public static class ClauseCandidatesTests
         }
     }
 
+    [Fact]
+    public static void BothReadingsOfN_ChosenReadingIsLearned()
+    {
+        // どちらも日本語 1 文節の読み分け (tanni の 単に / 単位) で選んだ別案を変換履歴に学習し、次から先頭にする
+        var history = new Learning.ConversionHistory(null);
+        var k = new Keyboard(history: history, converter: ConverterCalls.Engine()) { Private = false };
+        k.Type("tanni ");
+        while (k.Host.View!.Text != "単位") k.Type(" ");
+        k.Type("\n");
+
+        var next = new Keyboard(history: history, converter: ConverterCalls.Engine()) { Private = false };
+        next.Type("tanni ");
+        Assert.Equal("単位", next.Host.View!.Text);
+    }
+
     // #1737
     [Fact]
     public static void ArrowSplitsSelectedAlternativeIntoClauses()

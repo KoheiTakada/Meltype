@@ -124,8 +124,20 @@ internal static class Sentences
         var texts = new Dictionary<string, IReadOnlyList<Clause>>(StringComparer.Ordinal);
         foreach (var clauses in alternatives) texts.TryAdd(string.Concat(clauses.Select(c => c.First)), clauses);
         if (texts.Count < 2) return null;
+        // どちらも日本語 1 文節の読み分け (tanni の 単に/単位 など) で、別案の読みが学習済みなら先頭にする
+        var keys = texts.Keys.ToList();
+        if (alternatives[0] is [var first] && !first.IsEnglish && env.LearnedConversion(first.Reading) != first.First)
+        {
+            var learned = keys.FindIndex(1, k => texts[k] is [var alt] && !alt.IsEnglish && env.LearnedConversion(alt.Reading) == alt.First);
+            if (learned > 0)
+            {
+                var chosen = keys[learned];
+                keys.RemoveAt(learned);
+                keys.Insert(0, chosen);
+            }
+        }
         var typed = TypedText.Of(text, env);
-        var whole = new Clause.Whole(typed.AllKana(final: true), [.. texts.Keys], texts) { Raw = typed.Raw };
+        var whole = new Clause.Whole(typed.AllKana(final: true), keys, texts) { Raw = typed.Raw };
         return whole with { Built = WithSingleClauseCandidates(whole, whole.Built, c => c.Built) };
     }
 

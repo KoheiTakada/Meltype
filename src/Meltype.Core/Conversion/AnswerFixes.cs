@@ -106,15 +106,27 @@ internal static class AnswerFixes
     /// </summary>
     private static IReadOnlyList<ConversionClause> FixSmallKana(IReadOnlyList<ConversionClause> parts)
     {
-        var joined = new List<ConversionClause>();
+        var joined = new List<(ConversionClause Clause, bool Joined)>();
         foreach (var part in parts)
         {
             if (joined.Count > 0 && part.Reading.Length > 0 && KanaChars.IsSmallKana(part.Reading[0]))
-                joined[^1] = new ConversionClause(joined[^1].Reading + part.Reading, joined[^1].Text + part.Text);
-            else joined.Add(part);
+                joined[^1] = (new ConversionClause(joined[^1].Clause.Reading + part.Reading, joined[^1].Clause.Text + part.Text), true);
+            else joined.Add((part, false));
         }
-        // カタカナにした文節は変換エンジンの答えを捨てるので、候補も Zenzai の注記も引き継がない
-        return [.. joined.Select(c => HasStrandedSmallKana(c.Text) ? new ConversionClause(c.Reading, KanaChars.ToKatakana(c.Reading)) : c)];
+        // カタカナにした文節は変換エンジンの答えを捨てるので、候補も Zenzai の注記も引き継がない。
+        // 外来音の組 (うぃ・くぉ・てぃ など) を含む未変換のひらがな (こうぃ → コウィ) は、辞書に無い外来語なのでカタカナにする
+        return [.. joined.Select(x => HasStrandedSmallKana(x.Clause.Text) || x.Clause.Text == x.Clause.Reading && HasForeignSmallVowel(x.Clause.Text)
+            ? new ConversionClause(x.Clause.Reading, KanaChars.ToKatakana(x.Clause.Reading)) : x.Clause)];
+    }
+
+    private static bool HasForeignSmallVowel(string text)
+    {
+        for (int i = 1; i < text.Length; i++)
+        {
+            if (text[i] is 'ぁ' or 'ぃ' or 'ぅ' or 'ぇ' or 'ぉ' && text[i - 1] is 'う' or 'く' or 'ぐ' or 'す' or 'ず' or 'つ' or 'て' or 'で' or 'と' or 'ど' or 'ふ' or 'ゔ')
+                return true;
+        }
+        return false;
     }
 
     /// <summary>文字の 2 文字目以降に、かなでない文字 (漢字・英字) の後ろの小書きのかな (光ぃ の ぃ) があるか。</summary>
