@@ -164,29 +164,55 @@ internal sealed class ContextualLearning
     }
 
     /// <summary>
-    /// 直前の文脈 (preceding) と読み reading (および変換エンジンの現在候補 engineText) から、文脈学習で優先すべき表記を返す。
-    /// 閾値に達する手がかりが無ければ null。
+    /// 直前の文脈 (preceding) と読み reading に対して、文脈学習でスコアが付いている候補をスコア降順で返す。
+    /// 1 位昇格の閾値 (FireThreshold) 未満の候補も含むため、1 位を奪わずに 2 位・3 位へ繰り上げるリランキングに使える。
     /// </summary>
-    public string? Choose(string preceding, string reading, string? engineText = null)
+    public IReadOnlyList<(string Text, double Score)> Rank(string preceding, string reading, string? engineText = null)
     {
-        if (string.IsNullOrEmpty(preceding) || string.IsNullOrEmpty(reading)) return null;
+        if (string.IsNullOrEmpty(preceding) || string.IsNullOrEmpty(reading)) return [];
         var cues = ExtractCues(preceding);
-        if (cues.Count == 0) return null;
+        if (cues.Count == 0) return [];
 
         var now = DateTime.UtcNow;
         lock (_gate)
         {
-            if (PickBest(_exact, cues, reading, now) is { } exactHit) return exactHit;
-
-            // 完全一致が無ければ、動詞・形容詞などの語幹一致を試す (例: VRCに + おとす→墜とす を おとした→墜とした に効かせる)
+            var totals = CollectScores(_exact, cues, reading, now);
             if (!string.IsNullOrEmpty(engineText) && ExtractVerbStem(reading, engineText) is { } sp)
             {
-                if (PickBest(_stem, cues, sp.StemReading, now) is { } stemHit && stemHit != sp.StemText)
-                    return stemHit + sp.Ending;
+                var stemTotals = CollectScores(_stem, cues, sp.StemReading, now);
+                if (stemTotals is not null)
+                {
+                    totals ??= new Dictionary<string, double>(StringComparer.Ordinal);
+                    foreach (var (stemText, score) in stemTotals)
+                    {
+                        var surface = stemText + sp.Ending;
+                        // 完全一致よりわずかに控えめにして、完全一致があればそちらを優先する
+                        var adjusted = score * 0.95;
+                        if (adjusted > totals.GetValueOrDefault(surface))
+                            totals[surface] = adjusted;
+                    }
+                }
             }
+            if (totals is null || totals.Count == 0) return [];
+            return [.. totals.OrderByDescending(kv => kv.Value).Select(kv => (kv.Key, kv.Value))];
         }
-        return null;
     }
+
+    /// <summary>
+    /// 直前の文脈 (preceding) と読み reading (および変換エンジンの現在候補 engineText) から、文脈学習で 1 位に優先すべき表記を返す。
+    /// 閾値に達する手がかりが無ければ null。
+    /// </summary>
+    public string? Choose(string preceding, string reading, string? engineText = null)
+    {
+        var ranked = Rank(preceding, reading, engineText);
+        if (ranked.Count == 0) return null;
+        var best = ranked[0];
+        var second = ranked.Count > 1 ? ranked[1].Score : 0.0;
+        return best.Score >= FireThreshold && best.Score - second >= 0.3 ? best.Text : null;
+    }
+
+    internal static bool ShouldPromoteFirst(IReadOnlyList<(string Text, double Score)> ranked) =>
+        ranked.Count > 0 && ranked[0].Score >= FireThreshold && ranked[0].Score - (ranked.Count > 1 ? ranked[1].Score : 0.0) >= 0.3;
 
     public void Forget(string reading)
     {
@@ -291,7 +317,7 @@ internal sealed class ContextualLearning
         return true;
     }
 
-    private static string? PickBest(
+    private static Dictionary<string, double>? CollectScores(
         Dictionary<(string Cue, string Reading), Dictionary<string, ContextualEntry>> table,
         List<Cue> cues, string reading, DateTime now)
     {
@@ -307,27 +333,7 @@ internal sealed class ContextualLearning
                 totals[text] = totals.GetValueOrDefault(text) + score;
             }
         }
-        if (totals is null || totals.Count == 0) return null;
-
-        string? bestText = null;
-        var bestScore = 0.0;
-        var secondScore = 0.0;
-        foreach (var (text, score) in totals)
-        {
-            if (score > bestScore)
-            {
-                secondScore = bestScore;
-                bestScore = score;
-                bestText = text;
-            }
-            else if (score > secondScore)
-            {
-                secondScore = score;
-            }
-        }
-
-        // 閾値以上かつ 2 位に対して十分な差があるときだけ発火させる
-        return bestText is not null && bestScore >= FireThreshold && bestScore - secondScore >= 0.3 ? bestText : null;
+        return totals;
     }
 
     // 30 日で緩やかに半減する時間減衰 (直近の学習を優先しつつ古い誤学習を自然に弱める)

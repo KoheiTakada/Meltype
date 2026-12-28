@@ -38,7 +38,10 @@ internal static class AnswerFixes
             var clause = clauses[i];
             var beforeClauses = string.Concat(clauses.Take(i).Select(c => c.Text));
             var others = string.Concat(clauses.Where((_, k) => k != i).Select(c => c.Text));
+            var ranked = context.ContextualRanked?.Invoke(clause.Reading, beforeClauses, clause.Text) ?? [];
+            var contextualTop = Learning.ContextualLearning.ShouldPromoteFirst(ranked) ? ranked[0].Text : null;
             var preferred = context.ContextRule(clause.Reading, context.Surrounding + others + context.Following, clause.Text)
+                ?? contextualTop
                 ?? context.ContextualLearned?.Invoke(clause.Reading, beforeClauses, clause.Text)
                 ?? context.Learned(clause.Reading);
             // 変換エンジンは、文節が「から」だけだと記号 (～) にしてしまう。記号だけの変換結果は、ひらがなの後ろに回す。
@@ -52,7 +55,10 @@ internal static class AnswerFixes
             // がち (ガチで) を、変換エンジンは 勝ち にしてしまう (勝ちでやばい)。勝ち の読みは かち なので、がち は ガチ にする
             preferred ??= clause.Reading.StartsWith("がち", StringComparison.Ordinal) && clause.Text.StartsWith("勝ち", StringComparison.Ordinal)
                 ? "ガチ" + clause.Text["勝ち".Length..] : null;
-            if (preferred is not null) clauses[i] = Prefer(clause, preferred);
+            if (preferred is not null) clause = Prefer(clause, preferred);
+            // 1 位を奪わない文脈候補 (例: 一般名詞で 1 回だけ選ばれた表記や次点表記) を 2 位以降にスコア順で繰り上げる
+            if (ranked.Count > 0) clause = PromoteRunnerUps(clause, ranked);
+            clauses[i] = clause;
         }
         return context.TypedLetterOrDigit ? KeepTypedSymbols(clauses, kana) : clauses;
     }
@@ -72,6 +78,20 @@ internal static class AnswerFixes
         var candidates = answer.Candidates.ToList();
         candidates.Remove(text);
         candidates.Insert(0, text);
+        return answer with { Candidates = candidates };
+    }
+
+    private static FixedAnswer PromoteRunnerUps(FixedAnswer answer, IReadOnlyList<(string Text, double Score)> ranked)
+    {
+        var first = answer.Candidates[0];
+        var boosted = ranked.Where(r => r.Score >= 0.15 && r.Text != first).Select(r => r.Text).ToList();
+        if (boosted.Count == 0) return answer;
+        var candidates = new List<string>(answer.Candidates.Count + boosted.Count) { first };
+        candidates.AddRange(boosted);
+        foreach (var existing in answer.Candidates.Skip(1))
+        {
+            if (!candidates.Contains(existing)) candidates.Add(existing);
+        }
         return answer with { Candidates = candidates };
     }
 
@@ -179,4 +199,5 @@ internal sealed record FixedAnswer(string Reading, string Engine, IReadOnlyList<
 internal sealed record AnswerContext(
     string Surrounding, string Following, string PrecedingText, bool TypedLetterOrDigit,
     Func<string, string, string, string?> ContextRule, Func<string, string?> Learned,
-    Func<string, bool> IsListedReading, Func<string, string, string?, string?>? ContextualLearned = null);
+    Func<string, bool> IsListedReading, Func<string, string, string?, string?>? ContextualLearned = null,
+    Func<string, string, string?, IReadOnlyList<(string Text, double Score)>>? ContextualRanked = null);

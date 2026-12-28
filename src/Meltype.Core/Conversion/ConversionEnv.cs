@@ -56,6 +56,10 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     public string? ContextualLearnedConversion(string reading, string preceding, string? engineText = null) =>
         Sources.History?.GetContextual(reading, preceding, engineText);
 
+    /// <summary>直前の文脈 (preceding) に合う文脈学習の候補とスコア一覧 (スコア降順)。</summary>
+    public IReadOnlyList<(string Text, double Score)> ContextualRankedConversions(string reading, string preceding, string? engineText = null) =>
+        Sources.History?.RankContextual(reading, preceding, engineText) ?? [];
+
     /// <summary>文脈学習を優先し、無ければ文脈なしの学習を返す。</summary>
     public string? LearnedConversion(string reading, string? preceding, string? engineText = null) =>
         Sources.History?.Get(reading, preceding, engineText);

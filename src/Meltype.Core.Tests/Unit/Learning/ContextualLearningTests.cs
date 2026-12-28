@@ -197,4 +197,34 @@ public static class ContextualLearningTests
         var safe = new ConversionHistory(path);
         Assert.Null(safe.Get("おとす", preceding: "VRCに彼女を", engineText: "落とす"));
     }
+
+    [Fact]
+    public static void RunnerUpReranking_PromotesLowScoreAndSecondaryCandidatesToSecondPlace()
+    {
+        var history = new ConversionHistory(null);
+        var converter = new EngineConverter(Meltype.Detection.CompositionDetector.CreateDefault().Engine);
+
+        // 1. 一般名詞「友人を」で 1 回だけ「墜とす」を選んだ場合:
+        //    1 位は暴発せず「落とす」のまま、2 位に「墜とす」が繰り上がる (Space 1 回で届く)
+        history.Remember("おとす", "墜とす", preceding: "VRCに友人を", changed: true);
+        var kCommon = new Keyboard(history: history, converter: converter);
+        kCommon.Host.PrecedingText = "落とし穴に友人を";
+        kCommon.Type("otosu ");
+        Assert.Equal("落とす", kCommon.Showing);
+        kCommon.Press(VirtualKeys.Space);
+        Assert.Equal("墜とす", kCommon.Showing);
+
+        // 2. 同じレア文脈で 2 つの表記を学んだ場合: 1 位に最有力、2 位に次点、3 位に元の候補が並ぶ
+        history.Remember("おとす", "堕とす", preceding: "VRCに", changed: true);
+        history.Remember("おとす", "墜とす", preceding: "VRCに", changed: true);
+        history.Remember("おとす", "墜とす", preceding: "VRCに", changed: true);
+        var kMulti = new Keyboard(history: history, converter: converter);
+        kMulti.Host.PrecedingText = "VRCに彼女を";
+        kMulti.Type("otosu ");
+        Assert.Equal("墜とす", kMulti.Showing);
+        kMulti.Press(VirtualKeys.Space);
+        Assert.Equal("堕とす", kMulti.Showing);
+        kMulti.Press(VirtualKeys.Space);
+        Assert.Equal("落とす", kMulti.Showing);
+    }
 }

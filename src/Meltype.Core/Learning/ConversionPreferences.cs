@@ -201,6 +201,9 @@ internal sealed class ConversionHistory
     public string? GetContextual(string reading, string preceding, string? engineText = null) =>
         Contextual.Choose(preceding, reading, engineText);
 
+    public IReadOnlyList<(string Text, double Score)> RankContextual(string reading, string preceding, string? engineText = null) =>
+        Contextual.Rank(preceding, reading, engineText);
+
     public string? Get(string reading, string? preceding, string? engineText = null) =>
         (!string.IsNullOrEmpty(preceding) ? Contextual.Choose(preceding, reading, engineText) : null) ?? Get(reading);
 
