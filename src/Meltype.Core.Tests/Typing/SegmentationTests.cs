@@ -192,7 +192,7 @@ public static class SegmentationTests
         {
             var k = new Keyboard();
             k.Type(word + "\n");
-            // 大文字小文字は固有名詞の表記の規則 (RewriteTests) で決まる。ここは英字のまま確定するかを確かめる
+            // 大文字小文字は固有名詞の表記の規則 (ProperNounCaseTests) で決まる。ここは英字のまま確定するかを確かめる
             Assert.True(string.Equals(word, k.Host.Document, StringComparison.OrdinalIgnoreCase), $"{word} → {k.Host.Document}");
         }
 
