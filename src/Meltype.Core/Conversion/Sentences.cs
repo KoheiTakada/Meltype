@@ -164,6 +164,7 @@ internal static class Sentences
         var at = utility.Placement switch
         {
             UtilityPlacement.Prepend => 0,
+            UtilityPlacement.AfterFirst when reading is null => Math.Min(1, built.Count),
             // 最初の候補がかな (いう) でも、その後ろに足す
             UtilityPlacement.AfterFirst => kana.Select(c => built.Count > 1 ? built.IndexOf(c, 1) : -1).Where(i => i >= 0).DefaultIfEmpty(built.Count).Min(),
             _ => kana.Select(c => built.IndexOf(c)).DefaultIfEmpty(-1).Max() + 1 is var after && after > 0 ? after : built.Count,

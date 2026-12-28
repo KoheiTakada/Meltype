@@ -22,9 +22,10 @@ internal readonly record struct RewriteClause(RewriteClauseKind Kind, string Tex
 /// Common は、小文字の綴りが普通の英単語 (固有名詞を足す前の英単語の辞書にある語: apple・zoom) か。
 /// Quoted は、文節の並びの中で語より前に打った文字を受け取り、その後ろ (語の位置) が引用符・コードの中か。
 /// Preceding・Following は、入力欄のキャレットの前・後ろの確定済みの文字。Quoted・Preceding・Following は確定済みの文字を読むので、使う規則だけが呼ぶ。
+/// ExpandAbbreviations は英語の短縮語をひらくか (設定「英語の短縮語を自動でひらく」)。
 /// </summary>
 internal sealed record TypedContext(Func<string, string?> Canonical, Func<string, bool> Common, Func<string, bool>? Quoted = null,
-    Func<string?>? Preceding = null, Func<string?>? Following = null);
+    Func<string?>? Preceding = null, Func<string?>? Following = null, bool ExpandAbbreviations = false);
 
 /// <summary><see cref="RewriteRules.Converted"/> の規則に渡す文脈。Before は文節の並びより前に確定した文字、Keigo は敬語に書き換えるか (設定「敬語モード」)。</summary>
 internal sealed record ConvertedContext(string Before, bool Keigo);
@@ -60,9 +61,9 @@ internal sealed record Rewritten(IReadOnlyList<RewriteClause> Original, IReadOnl
 /// </summary>
 internal static class RewriteRules
 {
-    /// <summary>変換する前の区間の並びを書き換える (固有名詞の大文字・小文字)。</summary>
+    /// <summary>変換する前の区間の並びを書き換える (英語の短縮語・固有名詞の大文字・小文字。どちらにも当たる語は短縮語)。</summary>
     public static IReadOnlyList<Rewritten> Typed(IReadOnlyList<RewriteClause> clauses, TypedContext context) =>
-        Apply(clauses, ProperNounCase.Propose(clauses, context));
+        Apply(clauses, (context.ExpandAbbreviations ? EnglishAbbreviations.Propose(clauses, context) : []).Concat(ProperNounCase.Propose(clauses, context)).DistinctBy(r => r.Start));
 
     /// <summary>変換エンジンが返した文節の並びを書き換える (敬語)。</summary>
     public static IReadOnlyList<Rewritten> Converted(IReadOnlyList<RewriteClause> clauses, ConvertedContext context) =>
