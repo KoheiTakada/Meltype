@@ -111,11 +111,12 @@ UIKit	CLASS PROPER_NOUN	SPELLING uikit
 Xamarin	CLASS PROPER_NOUN	SPELLING xamarin
 Electron	CLASS PROPER_NOUN	SPELLING electron	READING えれくとろん
 Tauri	CLASS PROPER_NOUN	SPELLING tauri	READING たうり
-# avalonia が あvalonia、winui が ウィ縫い、hono が 穂の、elysiatohono が elyシア徒歩の になっていた
+# avalonia が あvalonia、winui が ウィ縫い、elysiatohono が elyシア徒歩の になっていた
 Avalonia	CLASS PROPER_NOUN	SPELLING avalonia	READING あゔぁろにあ
 WPF	CLASS PROPER_NOUN	SPELLING wpf
 WinUI	CLASS PROPER_NOUN	SPELLING winui
-Hono	CLASS PROPER_NOUN	SPELLING hono
+# RARE でないと、麦の穂の色 が 麦のHono色 になる。Hono は Space の候補から選ぶ
+Hono	CLASS PROPER_NOUN	SPELLING hono RARE
 Elysia	CLASS PROPER_NOUN	SPELLING elysia
 Fastify	CLASS PROPER_NOUN	SPELLING fastify
 # バンドラー・トランスパイラー

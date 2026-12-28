@@ -4,7 +4,6 @@ hwinfo	HWiNFO
 aida64	AIDA64
 avaloniawotsukau	Avaloniaを使う
 winuiwotsukau	WinUIを使う
-honowotsukau	Honoを使う
 elysiawotsukau	Elysiaを使う
 esxino	ESXiの
 truenasno	TrueNASの
@@ -20,12 +19,13 @@ kurogames	KURO GAMES
 woff2	WOFF2
 ttffairu	TTFファイル
 monadno	monadの
-nicode	nicoで
 nurohikarinikeiyaku	NURO 光に契約
 あうひかり	auひかり
 # 境界: 同じ綴りで始まる日本語の語
 honoo	炎
 honobono	ほのぼの
+muginohonoiro	麦の穂の色
+niconama	ニコ生
 nurou	塗ろう
 deauhikari	出会う光
 mukiauhikari	向き合う光
