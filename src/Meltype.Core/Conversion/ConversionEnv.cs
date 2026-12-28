@@ -5,6 +5,7 @@ using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Learning;
+using Meltype.Rewriting;
 
 namespace Meltype.Conversion;
 
@@ -20,6 +21,9 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// false なら答えるまで待つ (--repro・--self-test)。
     /// </summary>
     public bool LateResults { get; init; }
+
+    /// <summary>変換した文を書き換える規則。null なら書き換えない。</summary>
+    public IRewriter? Rewriter => Settings.KeigoMode ? KeigoRewriter.Instance : null;
 
     /// <summary>変換エンジンの答えを待つか (待つ上限は変換エンジンが決める)。待たないなら、答えていない読みはかなのまま。</summary>
     public bool WaitsForAnswers { get; init; } = true;

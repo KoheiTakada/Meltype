@@ -28,9 +28,6 @@ internal sealed class ImeSessionState
     // 最後に出した表示 (隠したら null)。表示を作り直さない出来事は、この表示を返す (CompositionEnv.Shown)
     public CompositionView? ShownView;
 
-    // 前の応答の一覧が予測変換の候補だった (select の番号を読むため)
-    public bool ListedPredictions;
-
     public bool UnreadableCode;
 
     // ワークアラウンド: この入力欄の今の行のうち、本体が知っている文字 (通したキーの文字と確定した文字)。

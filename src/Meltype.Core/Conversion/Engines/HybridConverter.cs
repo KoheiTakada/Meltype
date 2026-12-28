@@ -101,7 +101,7 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     {
         var built = Build(mozc, hiragana, answer, segments);
         if (built is null && DropUntypedReading(mozc, hiragana, answer) is { } dropped) built = Build(mozc, hiragana, dropped, segments);
-        return built?.Select(c => DropUntypedSentenceEnd(c) with { Zenzai = true }).ToList();
+        return built?.Select(c => DropUntypedSentenceEnd(LettersOnlyWhereMozcPrefers(c)) with { Zenzai = true }).ToList();
     }
 
     /// <summary>Zenzai の答え answer を Mozc の文節ごとの候補で作った文節 (<see cref="ConvertAsync"/>)。作れなければ null。segments は読み全体を Mozc が変換した文節。</summary>
@@ -185,6 +185,14 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     private void OnZenzaiStarted() => Changed?.Invoke();
 
     private ZenzaiConverter? Usable() => zenzai?.Invoke() is { IsAvailable: true } z ? z : null;
+
+    /// <summary>
+    /// かなで打った語を英字にするかは Mozc の順で決める。Zenzai が英字にした文節は、Mozc の最初の候補に英字が無ければ、その候補に替える (へいろー → Halo でなく ヘイロー: #2604)。
+    /// </summary>
+    private static ConversionClause LettersOnlyWhereMozcPrefers(ConversionClause clause) =>
+        HasLetters(clause.Text) && clause.Candidates is [var first, ..] && !HasLetters(first) ? clause with { Text = first } : clause;
+
+    private static bool HasLetters(string text) => text.Any(c => char.IsAsciiLetter(c) || c is >= 'Ａ' and <= 'Ｚ' or >= 'ａ' and <= 'ｚ');
 
     /// <summary>Mozc のユーザー辞書を words で入れ替える (<see cref="MozcConverter.SetUserDictionary"/>)。</summary>
     public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => mozc.SetUserDictionary(words);
