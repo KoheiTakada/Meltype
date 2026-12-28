@@ -12,6 +12,8 @@
 下車前途無効	CLASS NOUN	READING げしゃぜんとむこう
 # Zenzai が あごでは絵を追う にする (#2976。Mozc だけなら 顎で蠅を追う)
 顎で蠅を追う	CLASS VERB_GODAN_W	READING あごではえをおう
+# Zenzai が 神崎伊織 にする (Mozc だけなら カンザキイオリ)
+カンザキイオリ	CLASS PROPER_NOUN	READING かんざきいおり
 # 音楽理論の用語。Zenzai が 小室進行 を 小室信行 などの同音の語にする (Mozc だけなら正しい)。
 # 普段の文と同じ読みになる語 (リハモ と リハも、根音 と 大根温泉、大楽節 と 大学設備、男性終止 と 男性修士) は入れない
 クリシェ進行	CLASS NOUN	READING くりしぇしんこう

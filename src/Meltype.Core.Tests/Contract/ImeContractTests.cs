@@ -499,6 +499,7 @@ public static class ImeContractTests
         var front = new Front();
         front.Type("ka");
         Assert.True(Consumed(front.Key(VirtualKeys.ImeOn)) && front.Open && front.Document == "", front.Trace);
+        Assert.True(front.Composition["t1"] == "か", "日本語のままなら、変換中の表示を消さない\n" + front.Trace);
         front.Key(VirtualKeys.ImeOff);
         Assert.True(!front.Open && front.Document == "か", front.Trace);
         Assert.True(Consumed(front.Key(VirtualKeys.ImeOff)) && !front.Open, front.Trace);
@@ -1023,6 +1024,63 @@ public static class ImeContractTests
         var committed = Tap(front, index);
         Assert.Equal("日本語を描く", front.Document, front.Trace);
         Assert.Equal(JsonValueKind.Null, View(committed).ValueKind, front.Trace);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void TypingCandidates_WithoutPredictions_ClickCommitsTheClauseCandidate(bool commitThroughClause)
+    {
+        // 予測の候補が無く入力中の文節の候補だけを見せているときも、見せた一覧の候補を選ぶ。なぞっただけでは何もしない
+        var front = TypingCandidatesFront();
+        front.Settings.PredictiveCandidates = false;
+        var typing = front.Type("nihongowokaku")[^1];
+        var candidates = Candidates(typing);
+        Assert.True(!candidates.Contains("日本語を書く練習"), front.Trace);
+        var index = candidates.IndexOf("描く");
+        Assert.True(index >= 0, front.Trace);
+
+        var highlighted = front.Event("CandidateHighlighted", extra: $",\"index\":{index}");
+        Assert.Equal(0, Commits(highlighted).GetArrayLength(), front.Trace);
+        Assert.Equal("日本語を書く", View(highlighted).GetProperty("text").GetString(), front.Trace);
+
+        var committed = front.Event("CandidateClicked", extra: $",\"index\":{index}" + (commitThroughClause ? ",\"commitThroughClause\":true" : ""));
+        Assert.Equal("日本語を描く", front.Document, front.Trace);
+        Assert.Equal(JsonValueKind.Null, View(committed).ValueKind, front.Trace);
+    }
+
+    [Fact]
+    public static void Converting_HighlightAndClickChooseWithoutCommitting()
+    {
+        var front = new Front { SendsImeOpen = false };
+        var converting = front.Type("nihongowokaku ")[^1];
+        Assert.True(View(converting).GetProperty("converting").GetBoolean(), front.Trace);
+        var candidates = Candidates(converting);
+        Assert.True(candidates.Count > 2, front.Trace);
+
+        foreach (var (type, index) in new[] { ("CandidateHighlighted", 1), ("CandidateClicked", 2) })
+        {
+            var chosen = front.Event(type, extra: $",\"index\":{index}");
+            Assert.Equal(0, Commits(chosen).GetArrayLength(), type + "\n" + front.Trace);
+            Assert.True(View(chosen).GetProperty("converting").GetBoolean(), type + "\n" + front.Trace);
+            Assert.Equal(candidates[index], View(chosen).GetProperty("clauses")[0].GetString(), type + "\n" + front.Trace);
+            Assert.Equal(index, View(chosen).GetProperty("candidates").GetProperty("selected").GetInt32(), type + "\n" + front.Trace);
+        }
+    }
+
+    [Theory]
+    [InlineData("CandidateClicked", "")]
+    [InlineData("CandidateClicked", ",\"commitThroughClause\":true")]
+    [InlineData("CandidateHighlighted", "")]
+    public static void Typing_WithoutAList_CandidateEventsCommitNothing(string type, string extra)
+    {
+        // 一覧を見せていない入力中は、候補の番号が届いても何も確定せず、入力を残す
+        var front = new Front { SendsImeOpen = false };
+        var typing = front.Type("kyou")[^1];
+        Assert.Equal(JsonValueKind.Null, View(typing).GetProperty("candidates").ValueKind, front.Trace);
+        var result = front.Event(type, extra: ",\"index\":0" + extra);
+        Assert.Equal(0, Commits(result).GetArrayLength(), front.Trace);
+        Assert.Equal(View(typing).GetProperty("text").GetString(), View(result).GetProperty("text").GetString(), front.Trace);
     }
 
     [Fact]
