@@ -69,7 +69,7 @@ fetch_verified() {
     fi
     [[ "$(sha256sum "$2" | cut -d' ' -f1)" == "$3" ]] || { rm -f "$2"; return 1; }
 }
-# GPU で計算する libggml-vulkan.so は、llama.cpp の配布物のものを使う (ビルドには Vulkan の SDK が要り、manylinux のコンテナに無い)。
+# GPU で計算する libggml-vulkan.so は、llama.cpp の配布物のものを使う (ソースからビルドすると、llama-server をビルドするすべての環境に glslc と Vulkan のヘッダーが要る)。
 # llama-server が起動するときに dlopen する。読めない環境 (libvulkan.so.1 が無い・x64 で libstdc++ が GCC 12 より古い・arm64 で glibc が 2.38 より古い) では、llama-server が無視して CPU で計算する。
 # 取れないときの扱いはモデルと同じ
 vulkan="$cache/llama-$LLAMA_BUILD-ubuntu-vulkan-$llama_arch.tar.gz"
