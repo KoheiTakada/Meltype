@@ -5,7 +5,6 @@ using System.Text;
 using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Libraries.Chars;
-using Meltype.Rewriting;
 
 namespace Meltype.Conversion;
 
@@ -200,7 +199,7 @@ internal static class Sentences
         var raw = TypedText.Of(text, env).Raw;
         var reading = ClauseCandidates.RomajiReading(env, raw);
         List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, EngineClauses.SegmentBefore(env, ""), ConversionUse.Sentence);
-        var english = ClauseCandidates.EnglishCandidates(env, RewriteRules.Word(raw, env.Rewriting));
+        var english = ClauseCandidates.EnglishCandidates(env, raw, TypedEnglish.Word(raw, env.TypedEnglish));
         return new Clause.English(raw, preferJapanese ? ClauseCandidates.Distinct([.. romaji, .. english]) : ClauseCandidates.Distinct([.. english, .. romaji]))
         {
             Raw = raw,

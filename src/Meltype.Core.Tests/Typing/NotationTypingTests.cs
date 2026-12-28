@@ -15,7 +15,6 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using Meltype.Rewriting;
 using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
@@ -735,13 +734,13 @@ public static class NotationTypingTests
         using var userDir = new TempDirectory();
         userDir.Write("propernouns.txt", "github MyApp");
         var nouns = ProperNouns.Load(userDir.Path);
-        var context = new TypedContext(word => nouns.Canonical(word), _ => false);
-        Assert.Equal("github", RewriteRules.Word("github", context).Text, "ユーザーの propernouns.txt で小文字に上書きできる");
-        Assert.Equal("MyApp", RewriteRules.Word("myapp", context).Text, "ユーザーの propernouns.txt で追加した語も直す");
+        var context = new TypedEnglishContext(word => nouns.Canonical(word), _ => false);
+        Assert.Equal("github", TypedEnglish.Word("github", context), "ユーザーの propernouns.txt で小文字に上書きできる");
+        Assert.Equal("MyApp", TypedEnglish.Word("myapp", context), "ユーザーの propernouns.txt で追加した語も直す");
     }
 
     [Theory]
-    // 代表例だけ。判定の表は RewriteTests
+    // 代表例だけ。判定の表は ProperNounCaseTests
     [InlineData("", "githubno", "GitHubの")]
     [InlineData("", "github.", "GitHub。")]
     [InlineData("", "(github)", "(GitHub)")]
