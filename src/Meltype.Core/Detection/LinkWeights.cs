@@ -26,7 +26,7 @@ internal enum LinkFeature
     /// <summary>ltu・xtu で打った っ の後ろに入力が続く (mai|ltu|kau)。かなの前の っ は子音を重ねて打つ。</summary>
     SpelledSokuon,
 
-    /// <summary>xn で打った ん のすぐ後ろの母音で日本語の語が切れる (まん|い): x で終わる英単語と な行の切り間違い (max|に)。1 語の中の xn + 母音 (sixnai = しんあい) は数えない。</summary>
+    /// <summary>nn・xn で打った ん で終わる日本語の語のすぐ後ろに、母音から始まる語が続く (いん|おやつ・まん|い): n・x で終わる英単語と な行の切り間違い (main|のやつ・max|に)。1 語の中の nn・xn + 母音 (hannei = はんえい・sixnai = しんあい) は数えない。</summary>
     SpelledNBeforeVowel,
 
     /// <summary>
@@ -55,8 +55,11 @@ internal sealed class LinkWeights
         [LinkFeature.Sandwich] = 1,
         [LinkFeature.NameSplit] = 3,
         [LinkFeature.SpelledSokuon] = 2,
-        // まん|い と max|に は同じ重みで、同じ重みなら日本語になる (EnglishTieBreak)。英単語への切り替え (1) より軽くして、xn で打った まん|あの・ぼん|あか は日本語のままにする
-        [LinkFeature.SpelledNBeforeVowel] = 0.5,
+        // まえ|のま|いん|おやつ (4) を まえ|の|main|の|やつ (4.6) より重くする。
+        // 2 では、ん で終わる語 + 母音で始まる語 (hahennarasi = はへん|あらし) が英単語に割れる例が 6 倍になる。
+        // 既知の制限: このま|いん|おやつ (3) は 1 を足しても この|main|の|やつ (4.8) より軽い
+        // xn も同じ重みにする: 0.5 では まん|あの|で (maxnanode) が max|なので に勝つ
+        [LinkFeature.SpelledNBeforeVowel] = 1,
         [LinkFeature.VowelAfterEnglish] = 1,
         // 語にならないかな 1 音と同じ重さにする (っ そのものの重み LightKanaCost と合わせて UnknownKanaCost)
         [LinkFeature.DanglingSokuon] = ReadingLattice.UnknownKanaCost - ReadingLattice.LightKanaCost,
