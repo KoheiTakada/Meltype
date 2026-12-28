@@ -79,7 +79,6 @@ internal static class EngineClauses
     internal static List<Clause> PostProcessJapaneseClauses(IReadOnlyList<Clause> clauses, ConversionEnv env, string? before) =>
         env.Rewriter is { } rewriter ? Rewrite(clauses, rewriter, before) : [.. clauses];
 
-    /// <summary>文節の並びを rewriter で書き換える。before は並びより前に確定した文字。</summary>
     internal static List<Clause> Rewrite(IReadOnlyList<Clause> clauses, IRewriter rewriter, string? before)
     {
         var rewritten = rewriter.Rewrite([.. clauses.Select(c => new RewriteClause(c.IsEnglish ? RewriteClauseKind.English : RewriteClauseKind.Japanese, c.First, c.Reading))], before);

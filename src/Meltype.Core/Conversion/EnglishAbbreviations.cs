@@ -23,7 +23,6 @@ internal static class EnglishAbbreviations
         : expanded;
 
     /// <summary>
-    /// 文の中の語として書いた短縮語の区間 i をひらいた形。ひらかないなら null。
     /// 固有名詞の大文字と違い、ひらくと別の文字列になるので、文の記号でない ASCII の記号に接する語 (定型文の ;ty・コマンドの /pls・--msg・コードの msg=・msg()) はひらかない。
     /// 途中に大文字のある語 (ASAP) は、その形で書きたくて打っているので、打ったまま。
     /// </summary>
@@ -31,7 +30,6 @@ internal static class EnglishAbbreviations
         !spans[i].Text.Skip(1).Any(char.IsAsciiLetterUpper) && Expand(spans[i].Text) is [var expanded, ..] &&
         ReadsAsSentence(spans, i, -1, "(", context) && ReadsAsSentence(spans, i, 1, ",.!?)", context) ? expanded : null;
 
-    /// <summary>区間 i の step の側 (-1 は前、1 は後ろ) に、ASCII の文字が無いか、marks の記号が続くか。</summary>
     private static bool ReadsAsSentence(IReadOnlyList<TextSpan> spans, int i, int step, string marks, TypedEnglishContext context)
     {
         foreach (var next in TypedEnglish.Outward(spans, i, step, context)) return !TypedEnglish.IsAscii(next) || marks.Contains(next.Char);

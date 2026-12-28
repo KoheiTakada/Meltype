@@ -175,7 +175,6 @@ internal static class TextComposer
     public static string AsDisplayedHalfWidth(this TypedText text, string candidate, string? clauseRaw) =>
         text.IsHorizontalRule ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), text.Raw, text.Symbols, text.OpenQuotes).Text;
 
-    /// <summary>区間ごとの打った文字 (区間と同じ数・順)。英語の区間は見せる形にしてある (<see cref="TypedEnglish"/>)。</summary>
     public static IReadOnlyList<TextSpan> TypedSpans(IReadOnlyList<CompositionSegment> segments, TextEnv env) =>
         TypedEnglish.Apply([.. segments.Select(s => new TextSpan(s.IsProtected ? SpanKind.Protected : s.IsEnglish ? SpanKind.English : SpanKind.Japanese, s.Raw))], env.TypedEnglish);
 

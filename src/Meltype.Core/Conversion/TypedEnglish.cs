@@ -21,7 +21,6 @@ internal sealed record TypedEnglishContext(Func<string, string?> Canonical, Func
 /// </summary>
 internal static class TypedEnglish
 {
-    /// <summary>打った文字の区間の並び spans の英語の区間を、見せる形にした並び (同じ数・順)。</summary>
     public static IReadOnlyList<TextSpan> Apply(IReadOnlyList<TextSpan> spans, TypedEnglishContext context) =>
         [.. spans.Select((span, i) => Shown(spans, i, context) is { } shown ? span with { Text = shown } : span)];
 
@@ -37,17 +36,14 @@ internal static class TypedEnglish
     }
 
     /// <summary>
-    /// 区間 i が、単独で書いた語か。ASCII の英数字につながる語 (github.com・src/github・github-actions・googleIME) は、ドメイン・パス・識別子・英文の一部。
+    /// ASCII の英数字につながる語 (github.com・src/github・github-actions・googleIME) は、ドメイン・パス・識別子・英文の一部。
     /// 引用符・コードの中 (require('jquery')・image = "mysql"・`jquery`) は、パッケージ・イメージなどの名前を小文字で書く所で、表記を変えると動かなくなる。
     /// </summary>
     private static bool StandsAlone(IReadOnlyList<TextSpan> spans, int i, TypedEnglishContext context) =>
         Separated(Outward(spans, i, -1, context)) && Separated(Outward(spans, i, 1, context)) &&
         context.Quoted?.Invoke(string.Concat(spans.Take(i).Select(s => s.Text))) != true;
 
-    /// <summary>
-    /// 区間 i の前 (step = -1) か後ろ (step = 1) の文字を、近い順に。隣の区間の打った文字の後に、区間の並びの外の確定済みの文字 (キャレットの前・後ろ) が続く。
-    /// Kana は日本語の区間の文字か (英字をかなで見せる)。
-    /// </summary>
+    /// <summary>語に近い順。Kana は日本語の区間の文字か (英字をかなで見せる)。</summary>
     internal static IEnumerable<(char Char, bool Kana)> Outward(IReadOnlyList<TextSpan> spans, int i, int step, TypedEnglishContext context)
     {
         for (var j = i + step; j >= 0 && j < spans.Count; j += step)
@@ -59,8 +55,7 @@ internal static class TypedEnglish
     }
 
     /// <summary>
-    /// 語の片側の文字 outward (近い順) が、語を区切るか。隣の文字が無い・空白・ASCII 以外なら区切る。
-    /// 隣の文字が ASCII の記号なら、その先の文字が ASCII 英数字でないときだけ区切る (文末の github.・(github)・#github。github.com・src/github は区切らない)。
+    /// 隣の記号の先の文字まで見るのは、文末の github.・(github)・#github と、github.com・src/github を分けるため。
     /// 日本語の区間の英字は、かなで見せるので ASCII 以外として扱う (githubno → GitHubの)。日本語の区間の数字は数字のまま見せるので ASCII (1stkara の 1)。
     /// </summary>
     private static bool Separated(IEnumerable<(char Char, bool Kana)> outward)
@@ -71,6 +66,5 @@ internal static class TypedEnglish
         return !chars.MoveNext() || !IsAscii(chars.Current) || !char.IsAsciiLetterOrDigit(chars.Current.Char);
     }
 
-    /// <summary>空白でない ASCII の文字として見せるか (日本語の区間の英字は含めない)。</summary>
     internal static bool IsAscii((char Char, bool Kana) c) => !(c.Kana && char.IsAsciiLetter(c.Char)) && char.IsAscii(c.Char) && !char.IsWhiteSpace(c.Char);
 }

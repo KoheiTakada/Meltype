@@ -164,12 +164,14 @@ internal static class ClauseCandidates
         return clause with { Built = [.. clause.Built.Where(c => !block.Contains(c)), .. block] };
     }
 
-    /// <summary>打った英字 raw の英語の文節の候補: 入力中に見せる形 shown (iPhone など自動で大文字小文字を直す固有名詞) → 打ったまま → 固有名詞の正しい形 → 先頭だけ大文字 → すべて大文字 → 全角。</summary>
+    /// <param name="shown">入力中に見せる形 (<see cref="TypedEnglish"/>)</param>
     internal static List<string> EnglishCandidates(ConversionEnv env, string raw, string shown)
     {
         var canonical = env.Detector.ProperNouns.Canonical(raw.ToLowerInvariant());
         var capitalized = raw.Length > 0 ? char.ToUpperInvariant(raw[0]) + raw[1..] : raw;
-        return Distinct([shown, raw, canonical, capitalized, raw.ToUpperInvariant(), TextChars.ToFullWidth(raw)]);
+        // 短縮語をひらいて見せたときは、ほかのひらいた形も打ったままの短縮語より前に出す
+        var expanded = EnglishAbbreviations.Expand(raw) is var forms && forms.Contains(shown) ? forms : [];
+        return Distinct([shown, .. expanded, raw, canonical, capitalized, raw.ToUpperInvariant(), TextChars.ToFullWidth(raw)]);
     }
 
     /// <summary>
