@@ -10,14 +10,15 @@ using Meltype.Libraries.Chars;
 namespace Meltype.Learning;
 
 /// <summary>
-/// 文脈の手がかり (語 + 助詞) と語のレア度に基づく軽量な変換学習テーブル。
-/// 希少な語 (例: VRCに) は 1 回目から即発火させ、一般的な語 (例: 友人を) は 1 回では発火させず複数回重なったときだけ効かせる。
+/// 文脈の手がかり (左文脈の 語+助詞、右文脈の >内容語) と語のレア度に基づく軽量な変換学習テーブル。
+/// ユーザーがその読みで実際に選んだ表記 (完全一致) のみを記録・適用するため、存在しない語を合成しない。
 /// %LOCALAPPDATA%\Meltype\contextual-conversions.json に保存する。
 /// </summary>
 internal sealed class ContextualLearning
 {
     private const int MaxCueReadings = 4000;
     private const double FireThreshold = 0.85;
+    private const double DecayedFloor = 0.86;
     private const double MaxScore = 3.0;
     private const double CompetingDecay = 0.4;
     private const double HighRarityWeight = 1.0;
@@ -29,12 +30,12 @@ internal sealed class ContextualLearning
     private const string RightCuePrefix = ">";
 
     private readonly string? _path;
+    private readonly TimeProvider _time;
     private readonly object _gate = new();
     private readonly object _fileGate = new();
     private readonly DeferredSaver _saver;
     private readonly FileStamp _stamp;
     private Dictionary<(string Cue, string Reading), Dictionary<string, ContextualEntry>> _exact = new();
-    private Dictionary<(string Cue, string StemReading), Dictionary<string, ContextualEntry>> _stem = new();
 
     internal sealed class ContextualEntry
     {
@@ -45,7 +46,6 @@ internal sealed class ContextualLearning
     internal sealed class Snapshot
     {
         public Dictionary<string, Dictionary<string, ContextualEntry>> Exact { get; set; } = new(StringComparer.Ordinal);
-        public Dictionary<string, Dictionary<string, ContextualEntry>> Stem { get; set; } = new(StringComparer.Ordinal);
     }
 
     internal readonly record struct Cue(string Word, string Particle, double Weight)
@@ -53,9 +53,10 @@ internal sealed class ContextualLearning
         public string Key => Word + Particle;
     }
 
-    public ContextualLearning(string? path = null, LearningSaves? saves = null)
+    public ContextualLearning(string? path = null, LearningSaves? saves = null, TimeProvider? time = null)
     {
         _path = path;
+        _time = time ?? TimeProvider.System;
         _saver = new DeferredSaver(Write, saves);
         _stamp = new FileStamp(path);
         Reload();
@@ -65,7 +66,30 @@ internal sealed class ContextualLearning
 
     public int Count
     {
-        get { lock (_gate) return _exact.Count; }
+        get { lock (_gate) return _exact.Values.Sum(b => b.Count); }
+    }
+
+    public int CountSince(DateTime sinceUtc)
+    {
+        lock (_gate) return _exact.Values.Sum(b => b.Values.Count(e => e.Used >= sinceUtc));
+    }
+
+    /// <summary>設定アプリの「学習した語」に表示するための一覧。Reading は元の読みのまま返し、Delete で Forget(reading) できるようにする。</summary>
+    public IReadOnlyList<(string Reading, string Text, DateTime Used)> Entries()
+    {
+        lock (_gate)
+        {
+            var items = new List<(string Reading, string Text, DateTime Used)>();
+            foreach (var ((cue, reading), candidates) in _exact)
+            {
+                foreach (var (text, entry) in candidates)
+                {
+                    if (entry.Score >= 0.15)
+                        items.Add((reading, $"{text} ({cue})", entry.Used));
+                }
+            }
+            return items;
+        }
     }
 
     /// <summary>ほかのプロセス (設定アプリ) が contextual-conversions.json を書き換えていたら読み直す。</summary>
@@ -85,53 +109,40 @@ internal sealed class ContextualLearning
         if (Load(_path, _stamp) is not { } loaded) return;
         lock (_gate)
         {
-            _exact = loaded.Exact;
-            _stem = loaded.Stem;
+            _exact = loaded;
             Version++;
         }
     }
 
-    private static (Dictionary<(string Cue, string Reading), Dictionary<string, ContextualEntry>> Exact, Dictionary<(string Cue, string StemReading), Dictionary<string, ContextualEntry>> Stem)? Load(string path, FileStamp stamp)
+    private static Dictionary<(string Cue, string Reading), Dictionary<string, ContextualEntry>>? Load(string path, FileStamp stamp)
     {
         var exact = new Dictionary<(string Cue, string Reading), Dictionary<string, ContextualEntry>>();
-        var stem = new Dictionary<(string Cue, string StemReading), Dictionary<string, ContextualEntry>>();
         var read = DataFile.Load(path, "文脈変換の学習データ", content =>
         {
             var snapshot = JsonSerializer.Deserialize(content, LearningJsonContext.Default.ContextualConversions);
-            if (snapshot is null) return;
-            LoadTable(snapshot.Exact, exact, checkStale: true);
-            LoadTable(snapshot.Stem, stem, checkStale: false);
-        }, stamp);
-        return read == DataFileRead.Loaded ? (exact, stem) : null;
-    }
-
-    private static void LoadTable(
-        Dictionary<string, Dictionary<string, ContextualEntry>>? source,
-        Dictionary<(string Cue, string Reading), Dictionary<string, ContextualEntry>> destination,
-        bool checkStale)
-    {
-        if (source is null) return;
-        foreach (var (rawKey, candidates) in source)
-        {
-            if (candidates is null) continue;
-            var sep = rawKey.IndexOf(KeySeparator);
-            if (sep <= 0 || sep >= rawKey.Length - 1) continue;
-            var cue = rawKey[..sep];
-            var reading = rawKey[(sep + 1)..];
-            var bucket = new Dictionary<string, ContextualEntry>(StringComparer.Ordinal);
-            foreach (var (text, entry) in candidates)
+            if (snapshot?.Exact is null) return;
+            foreach (var (rawKey, candidates) in snapshot.Exact)
             {
-                if (string.IsNullOrEmpty(text) || entry is null || !double.IsFinite(entry.Score) || entry.Score <= 0) continue;
-                if (checkStale && StaleWords.IsStale(reading, text)) continue;
-                bucket[text] = new ContextualEntry { Score = Math.Min(MaxScore, entry.Score), Used = entry.Used };
+                if (candidates is null) continue;
+                var sep = rawKey.IndexOf(KeySeparator);
+                if (sep <= 0 || sep >= rawKey.Length - 1) continue;
+                var cue = rawKey[..sep];
+                var reading = rawKey[(sep + 1)..];
+                var bucket = new Dictionary<string, ContextualEntry>(StringComparer.Ordinal);
+                foreach (var (text, entry) in candidates)
+                {
+                    if (string.IsNullOrEmpty(text) || entry is null || !double.IsFinite(entry.Score) || entry.Score <= 0) continue;
+                    if (StaleWords.IsStale(reading, text)) continue;
+                    bucket[text] = new ContextualEntry { Score = Math.Min(MaxScore, entry.Score), Used = entry.Used };
+                }
+                if (bucket.Count > 0) exact[(cue, reading)] = bucket;
             }
-            if (bucket.Count > 0) destination[(cue, reading)] = bucket;
-        }
+        }, stamp);
+        return read == DataFileRead.Loaded ? exact : null;
     }
 
     /// <summary>
     /// 直前の文脈 (preceding) と直後の文脈 (following) に対して、読み reading → 確定表記 text を記録する。
-    /// 強い文脈手がかり (レア度 High) が 1 つ以上見つかった場合は true を返す (呼び出し側で文脈なしのグローバル上書きを避けるため)。
     /// </summary>
     public bool Remember(string preceding, string reading, string text, bool changed, string? following = null, Func<string, int?>? surfaceCost = null)
     {
@@ -139,30 +150,25 @@ internal sealed class ContextualLearning
         var cues = ExtractAllCues(preceding, following, surfaceCost);
         if (cues.Count == 0) return false;
 
-        var now = DateTime.UtcNow;
-        var stemPair = ExtractVerbStem(reading, text);
-        var hasHighCue = false;
+        var now = _time.GetUtcNow().UtcDateTime;
         var modified = false;
 
         lock (_gate)
         {
             foreach (var cue in cues)
             {
-                if (cue.Weight >= HighRarityWeight) hasHighCue = true;
                 var delta = changed ? cue.Weight : cue.Weight * PassiveReinforceScale;
                 if (UpdateBucket(_exact, (cue.Key, reading), text, delta, changed, now)) modified = true;
-                if (stemPair is { } sp && UpdateBucket(_stem, (cue.Key, sp.StemReading), sp.StemText, delta, changed, now)) modified = true;
             }
             if (modified)
             {
                 PruneIfNeeded(_exact);
-                PruneIfNeeded(_stem);
                 Version++;
             }
         }
 
         if (modified) _saver.Request();
-        return hasHighCue;
+        return modified;
     }
 
     /// <summary>
@@ -171,30 +177,15 @@ internal sealed class ContextualLearning
     /// </summary>
     public IReadOnlyList<(string Text, double Score)> Rank(string preceding, string reading, string? engineText = null, string? following = null, Func<string, int?>? surfaceCost = null)
     {
+        _ = engineText;
         if (string.IsNullOrEmpty(reading) || (string.IsNullOrEmpty(preceding) && string.IsNullOrEmpty(following))) return [];
         var cues = ExtractAllCues(preceding, following, surfaceCost);
         if (cues.Count == 0) return [];
 
-        var now = DateTime.UtcNow;
+        var now = _time.GetUtcNow().UtcDateTime;
         lock (_gate)
         {
             var totals = CollectScores(_exact, cues, reading, now);
-            if (!string.IsNullOrEmpty(engineText) && ExtractVerbStem(reading, engineText) is { } sp)
-            {
-                var stemTotals = CollectScores(_stem, cues, sp.StemReading, now);
-                if (stemTotals is not null)
-                {
-                    totals ??= new Dictionary<string, double>(StringComparer.Ordinal);
-                    foreach (var (stemText, score) in stemTotals)
-                    {
-                        var surface = stemText + sp.Ending;
-                        // 完全一致よりわずかに控えめにして、完全一致があればそちらを優先する
-                        var adjusted = score * 0.95;
-                        if (adjusted > totals.GetValueOrDefault(surface))
-                            totals[surface] = adjusted;
-                    }
-                }
-            }
             if (totals is null || totals.Count == 0) return [];
             return [.. totals.OrderByDescending(kv => kv.Value).Select(kv => (kv.Key, kv.Value))];
         }
@@ -207,16 +198,13 @@ internal sealed class ContextualLearning
     public string? Choose(string preceding, string reading, string? engineText = null, string? following = null, Func<string, int?>? surfaceCost = null)
     {
         var ranked = Rank(preceding, reading, engineText, following, surfaceCost);
-        if (ranked.Count == 0) return null;
-        var best = ranked[0];
-        var second = ranked.Count > 1 ? ranked[1].Score : 0.0;
-        return best.Score >= FireThreshold && best.Score - second >= 0.3 ? best.Text : null;
+        return ShouldPromoteFirst(ranked) ? ranked[0].Text : null;
     }
 
     internal static bool ShouldPromoteFirst(IReadOnlyList<(string Text, double Score)> ranked) =>
         ranked.Count > 0 && ranked[0].Score >= FireThreshold && ranked[0].Score - (ranked.Count > 1 ? ranked[1].Score : 0.0) >= 0.3;
 
-    public void Forget(string reading)
+    public bool Forget(string reading)
     {
         var removed = false;
         lock (_gate)
@@ -229,6 +217,7 @@ internal sealed class ContextualLearning
             if (removed) Version++;
         }
         if (removed) _saver.WriteNow();
+        return removed;
     }
 
     public int ForgetSince(DateTime sinceUtc)
@@ -237,8 +226,7 @@ internal sealed class ContextualLearning
         lock (_gate)
         {
             removed = RemoveSince(_exact, sinceUtc);
-            var stemRemoved = RemoveSince(_stem, sinceUtc);
-            if (removed > 0 || stemRemoved > 0) Version++;
+            if (removed > 0) Version++;
         }
         if (removed > 0) _saver.WriteNow();
         return removed;
@@ -249,9 +237,8 @@ internal sealed class ContextualLearning
         var hadData = false;
         lock (_gate)
         {
-            hadData = _exact.Count > 0 || _stem.Count > 0;
+            hadData = _exact.Count > 0;
             _exact.Clear();
-            _stem.Clear();
             Version++;
         }
         if (hadData || _path is not null && File.Exists(_path)) _saver.WriteNow();
@@ -288,8 +275,6 @@ internal sealed class ContextualLearning
         var snapshot = new Snapshot();
         foreach (var (key, candidates) in _exact)
             snapshot.Exact[key.Cue + KeySeparator + key.Reading] = new Dictionary<string, ContextualEntry>(candidates, StringComparer.Ordinal);
-        foreach (var (key, candidates) in _stem)
-            snapshot.Stem[key.Cue + KeySeparator + key.StemReading] = new Dictionary<string, ContextualEntry>(candidates, StringComparer.Ordinal);
         return snapshot;
     }
 
@@ -338,12 +323,13 @@ internal sealed class ContextualLearning
         return totals;
     }
 
-    // 30 日で緩やかに半減する時間減衰 (直近の学習を優先しつつ古い誤学習を自然に弱める)
+    // 30 日で緩やかに半減させるが、既に 1 位昇格の水準に達した記憶は時間経過だけで 1 位から脱落させない (競合候補との優先順比較にのみ減衰を効かせる)
     private static double Decayed(ContextualEntry entry, DateTime now)
     {
         if (entry.Used == default) return entry.Score;
         var days = Math.Max(0.0, (now - entry.Used).TotalDays);
-        return entry.Score * Math.Pow(0.5, days / 30.0);
+        var decayed = entry.Score * Math.Pow(0.5, days / 30.0);
+        return entry.Score >= FireThreshold ? Math.Max(DecayedFloor, decayed) : decayed;
     }
 
     private static int RemoveSince(Dictionary<(string Cue, string Reading), Dictionary<string, ContextualEntry>> table, DateTime sinceUtc)
@@ -373,30 +359,6 @@ internal sealed class ContextualLearning
         foreach (var key in oldest) table.Remove(key);
     }
 
-    /// <summary>
-    /// 読みと表記の末尾に共通のひらがな (送り仮名) があるとき、語幹部分を抽出する。
-    /// 例: (おとす, 墜とす) → (おと, 墜と, す)
-    /// </summary>
-    internal static (string StemReading, string StemText, string Ending)? ExtractVerbStem(string reading, string text)
-    {
-        var endingLen = 0;
-        while (endingLen < reading.Length && endingLen < text.Length)
-        {
-            var r = reading[^(endingLen + 1)];
-            var t = text[^(endingLen + 1)];
-            if (r != t || !KanaChars.IsHiragana(r)) break;
-            endingLen++;
-        }
-        if (endingLen == 0) return null;
-        // 漢字 1 文字 + 送り仮名 2 文字以上の動詞 (例: おとす / 墜とす) は、送り仮名の先頭 1 文字を語幹に含める (おと → 墜と)
-        if (reading.Length - endingLen == 1 && endingLen >= 2)
-            endingLen--;
-        var stemReading = reading[..^endingLen];
-        var stemText = text[..^endingLen];
-        if (stemReading.Length < 2 || stemText.Length == 0 || stemReading == stemText) return null;
-        return (stemReading, stemText, reading[^endingLen..]);
-    }
-
     private static readonly ImmutableArray<string> Particles =
     [
         "のために", "について", "に対して", "にとって", "によって",
@@ -423,7 +385,6 @@ internal sealed class ContextualLearning
         var result = new List<Cue>();
         if (string.IsNullOrEmpty(preceding)) return result;
 
-        // 末尾の直近 MaxPrecedingLength 文字、かつ最後の文区切りより後ろを見る
         var start = Math.Max(0, preceding.Length - MaxPrecedingLength);
         var slice = preceding.AsSpan(start);
         for (var i = slice.Length - 1; i >= 0; i--)
@@ -488,7 +449,6 @@ internal sealed class ContextualLearning
             var wordEnd = ScanContentWord(slice, pos);
             if (wordEnd <= pos)
             {
-                // 「お茶」「ご飯」の接頭辞「お」「ご」は直後の漢字とまとめて扱う
                 if (slice[pos] is 'お' or 'ご' && pos + 1 < slice.Length)
                 {
                     var nextEnd = ScanContentWord(slice, pos + 1);
@@ -517,7 +477,6 @@ internal sealed class ContextualLearning
         }
     }
 
-    // 右文脈は直後の修飾対象なので、一般的な名詞 (本・お茶・夏) でも 1 回で効くように底上げする
     private static double RightCueWeight(string word, Func<string, int?>? surfaceCost) =>
         Math.Max(0.9, RarityWeight(word, surfaceCost));
 
@@ -575,7 +534,6 @@ internal sealed class ContextualLearning
         }
         if (IsKatakana(word[0]))
             return HighRarityWeight;
-        // 漢字語: 1 文字の汎用漢字語 (人・事・物・日・時 など) はやや抑える
         if (word.Length == 1 && CommonSingleKanji.Contains(word[0]))
             return LowRarityWeight;
         return HighRarityWeight;

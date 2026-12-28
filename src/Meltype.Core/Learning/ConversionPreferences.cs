@@ -142,13 +142,13 @@ internal sealed class ConversionHistory
             ? string.Concat(reading.Select(c => c switch { '’' => '\'', '”' => '"', '￥' => '\\', _ => (char)(c - 0xFEE0) }))
             : reading;
 
-    public ConversionHistory(string? path, LearningSaves? saves = null)
+    public ConversionHistory(string? path, LearningSaves? saves = null, TimeProvider? time = null)
     {
         _saver = new DeferredSaver(Write, saves);
         _path = path;
         _stamp = new FileStamp(path);
         _entries = new(StringComparer.Ordinal);
-        Contextual = new ContextualLearning(ContextualPath(path), saves);
+        Contextual = new ContextualLearning(ContextualPath(path), saves, time);
         Reload();
     }
 
@@ -198,7 +198,7 @@ internal sealed class ConversionHistory
 
     public int Count
     {
-        get { lock (_gate) return _entries.Count; }
+        get { lock (_gate) return _entries.Count + Contextual.Count; }
     }
 
     public string? Get(string reading)
@@ -218,17 +218,11 @@ internal sealed class ConversionHistory
     public void Remember(string reading, string text, string? preceding = null, bool changed = true, string? following = null, Func<string, int?>? surfaceCost = null)
     {
         if (reading.Length == 0 || text.Length == 0 || StaleWords.IsStale(reading, text)) return;
-        var hasHighCue = (!string.IsNullOrEmpty(preceding) || !string.IsNullOrEmpty(following))
+        var contextualModified = (!string.IsNullOrEmpty(preceding) || !string.IsNullOrEmpty(following))
             && Contextual.Remember(preceding ?? "", reading, text, changed, following, surfaceCost);
         if (!changed)
         {
-            if (hasHighCue) lock (_gate) Version++;
-            return;
-        }
-        // 強い文脈手がかり (例: VRCに) があるときの選び直しは文脈テーブルに任せ、文脈なしのグローバル学習を汚染しない
-        if (hasHighCue)
-        {
-            lock (_gate) Version++;
+            if (contextualModified) lock (_gate) Version++;
             return;
         }
         lock (_gate)
@@ -248,13 +242,14 @@ internal sealed class ConversionHistory
 
     public void Forget(string reading)
     {
-        Contextual.Forget(reading);
+        var contextualRemoved = Contextual.Forget(reading);
+        var removed = false;
         lock (_gate)
         {
-            if (!_entries.Remove(reading)) return;
-            Version++;
+            removed = _entries.Remove(reading);
+            if (removed || contextualRemoved) Version++;
         }
-        _saver.WriteNow();
+        if (removed) _saver.WriteNow();
     }
 
     /// <summary>読みが prefix で始まり prefix より長い、学習した変換の語 (新しく使ったものから。Entries() から探すのと同じ順)。</summary>
@@ -295,7 +290,10 @@ internal sealed class ConversionHistory
     /// <summary>学習した変換 (読み → 選んだ語) の一覧 (新しく使ったものから)。設定の「学習した語」に出す。</summary>
     public IReadOnlyList<(string Reading, string Text, DateTime Used)> Entries()
     {
-        lock (_gate) return _entries.OrderByDescending(e => e.Value.Used).Select(e => (e.Key, e.Value.Text, e.Value.Used)).ToList();
+        List<(string Reading, string Text, DateTime Used)> items;
+        lock (_gate) items = _entries.Select(e => (e.Key, e.Value.Text, e.Value.Used)).ToList();
+        items.AddRange(Contextual.Entries());
+        return items.OrderByDescending(e => e.Used).ToList();
     }
 
     public void Clear()
@@ -316,21 +314,25 @@ internal sealed class ConversionHistory
     }
 
     /// <summary>sinceUtc 以後に覚えた (使った) 変換の数 (<see cref="ForgetSince"/> で消える件数。削除前の確認に使う)。</summary>
-    public int CountSince(DateTime sinceUtc) => RecentKeys(sinceUtc).Count;
+    public int CountSince(DateTime sinceUtc) => RecentKeys(sinceUtc).Count + Contextual.CountSince(sinceUtc);
 
     /// <summary>sinceUtc より後に覚えた (使った) 変換を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
     public int ForgetSince(DateTime sinceUtc)
     {
-        Contextual.ForgetSince(sinceUtc);
+        var contextualRemoved = Contextual.ForgetSince(sinceUtc);
         var recent = RecentKeys(sinceUtc);
-        if (recent.Count == 0) return 0;
+        if (recent.Count == 0)
+        {
+            if (contextualRemoved > 0) lock (_gate) Version++;
+            return contextualRemoved;
+        }
         lock (_gate)
         {
             foreach (var reading in recent) _entries.Remove(reading);
             Version++;
         }
         _saver.WriteNow();
-        return recent.Count;
+        return recent.Count + contextualRemoved;
     }
 
     private bool Write()
