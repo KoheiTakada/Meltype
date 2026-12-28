@@ -239,7 +239,7 @@ def medical(folder):
         '# ライセンス: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)。',
         '# 加工: 病名・医薬品・部位の各データの上位 10,000 行から、出現形と出現形よみを取り出し、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.generated.txt) は除いた。',
     ]
-    return header, entries, []
+    return header, entries, [], set()
 
 
 def it(path):
@@ -254,7 +254,7 @@ def it(path):
         '# ライセンス: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。この派生データも CC BY-SA 4.0。',
         '# 加工: 読みがひらがなだけの行を、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.generated.txt) は除いた。',
     ]
-    return header, entries, []
+    return header, entries, [], set()
 
 
 def skk(*paths):
@@ -287,7 +287,7 @@ def skk(*paths):
         '# ライセンス: GPL-2.0-or-later (各ファイルの先頭の「version 2, or (at your option) any later version」)。Meltype では GPL-3.0-or-later で使う。',
         '# 加工: 送り仮名の無い語の候補から注釈と式を除き、読みがひらがなだけの語を取り出した。かなだけで書く語と、よく使う語の読み (readings.generated.txt) は除いた。',
     ]
-    return header, entries, []
+    return header, entries, [], set()
 
 
 def kana_in_order(title, reading):
@@ -375,23 +375,34 @@ def laws(folder):
         else:
             readings[abbrev] = reading
     report_skipped_law_abbreviations(errors)
-    # 例外表は API が返した略称の読みだけを補い、略称自体は追加しない。正式名称と同じ表記の正規化・除外を通すが、COMMON の読みも使う。
+    # 例外表は API が返した略称の読みだけを補う。正式名称と同じ表記の正規化・除外を通すが、COMMON の読みも使う。
+    # 略称そのもの (民泊法) も語にする。語でないと、Mozc が 民泊 + 法 とつないだ変換が、略称の読みの正式名称 (住宅宿泊事業法) より重くなり、
+    # 正式名称が最初の候補になる (native/mozc/make-meltype-dictionary.py の SHORTENED_COST)
     shortened = []
+    preserve = set()
     for abbrev, laws in unique_abbrevs.items():
         if abbrev not in readings:
             continue
         reading = to_hiragana(readings[abbrev].strip())
+        abbrev_word = normalize_word(abbrev)
+        if is_valid_entry(reading, abbrev_word):
+            words = entries.setdefault(reading, [])
+            if abbrev_word not in words:
+                words.append(abbrev_word)
+            preserve.add(abbrev_word)
         for title, _ in laws:
             word = normalize_word(title)
             if is_valid_entry(reading, word):
                 shortened.append((reading, word))
+                # 略称を追加する法令名は、正式名称の読みも残す
+                preserve.add(word)
     header = [
         '# Meltype 分野の辞書: 法令名 (今ある法律の名前)',
         '# 元データ: e-Gov 法令検索 法令 API (https://laws.e-gov.go.jp/)。デジタル庁',
         '# ライセンス: 公共データ利用規約 (第1.0版) (https://www.digital.go.jp/resources/open_data/public_data_license_v1.0)。CC BY 4.0 と互換。',
-        '# 加工: 廃止されていない法律の題名と読み (law_title_kana) を取り出した。法令番号に続く括弧内が正式題名の場合は括弧内を表記にした。改正・施行・経過措置・廃止の法律と、読みが今の題名と食い違う法律 (改題前の読み) は除いた。題名の大きい ツ (マツサージ) は っ にした読みも足した。略称は API から取得し、Mozc の読みが正式読みに順番どおり含まれることを確認した。例外表の読みはそのまま使った。',
+        '# 加工: 廃止されていない法律の題名と読み (law_title_kana) を取り出した。法令番号に続く括弧内が正式題名の場合は括弧内を表記にした。改正・施行・経過措置・廃止の法律と、読みが今の題名と食い違う法律 (改題前の読み) は除いた。題名の大きい ツ (マツサージ) は っ にした読みも足した。略称は API から取得し、Mozc の読みが正式読みに順番どおり含まれることを確認した。例外表の読みはそのまま使った。略称そのものも語にした。',
     ]
-    return header, entries, shortened
+    return header, entries, shortened, preserve
 
 
 # Wikidata の仮名表記が表記と食い違う項目 (2026-12 に確かめた)。おおぞら = すーぱーおおぞら、西鉄北九州線 = きたきゅうしゅうせん (略称)、
@@ -424,22 +435,20 @@ def wikidata(path):
         '# 加工: 日本語のラベルと仮名表記を取り出した。歴史的仮名遣いの読み・漢字 1 字あたり 1.5 字に満たない読み (略称の読み)・表記のかなが順に現れない読みと、かなだけで書く語・よく使う語の読み (readings.generated.txt) は除いた。',
         '# 駅名は stations.generated.txt (SKK 辞書)。手で書いた鉄道の用語は railways-terms.txt',
     ]
-    return header, entries, []
+    return header, entries, [], set()
 
 
 def main():
     kind, *args = sys.argv[1:]
     generated = {'medical': medical, 'it': it, 'skk': skk, 'laws': laws, 'wikidata': wikidata}[kind](*args)
-    header, entries, shortened = generated
+    header, entries, shortened, preserve = generated
     out = sys.stdout
     out.reconfigure(encoding='utf-8', newline='\n')
     # どの辞書も、Mozc が読みから出せる語は入れない。変換エンジンの候補と同じ語を足しても、読み込みの時間とメモリが増えるだけ
-    # 略称を追加する法令名は、正式名称の読みも分野辞書に残す。
-    preserve = {word for _, word in shortened}
     entries = known_to_mozc(entries, preserve)
     for line in header:
         print(line)
-    print('# 正式名称の読みは Mozc が出せる語を除き、略称の読みは Mozc の逆変換または例外表で生成した。')
+    print('# 正式名称の読みは Mozc が出せる語を除き (略称のある法律は残す)、略称の読みは Mozc の逆変換または例外表で生成した。')
     print(f'# 作り直し: python3 tools/make-external-dictionaries.py {kind} … | node tools/to-word-dictionary.ts')
     print('# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。SHORTENED は略称の読み。')
     word_class = CLASSES[kind]

@@ -23,7 +23,7 @@
 | `src/Meltype.Core.DevTools/` | 共通部分の調査・計測の CLI (`--repro`・`--perf`・`--accuracy` など) と、テストと共有する打鍵の土台 |
 | `src/Meltype.Windows.Tests/` | Windows 版のテスト (xUnit) |
 | `src/Meltype.Windows.DevTools/` | Windows 版の調査・パッケージ作成の CLI (`--tip-e2e`・`--runtime-closure` など) |
-| `dictionaries/words/` | 組み込みの語の辞書 (`表記<Tab>CLASS …<Tab>READING …`)。どのファイルも同じに扱う。形式は `src/Meltype.Core/Libraries/Lexicon/WordDictionary.cs` |
+| `dictionaries/words/` | 組み込みの語の辞書 (`表記<Tab>CLASS …<Tab>READING …`)。どのファイルも同じに扱う。形式は `src/Meltype.Core/Libraries/Lexicon/WordDictionary.cs`、読み・綴りの印 (`RARE`・`SHORTENED`・`MISSPELLED`) の付け方は [dictionaries/words/AGENTS.md](../../dictionaries/words/AGENTS.md) |
 | `dictionaries/special/` | ファイルごとに使い道と形式の違う組み込みの辞書 (読みの一覧・英単語・Mozc と Zenzai が誤変換する語・絵文字など)。使う側がファイルの名前で読む。語の辞書の形式のファイル (`WordDictionary.SpecialNames`) は `WordDictionaryTests`、ほかは `tools/check-dictionaries.ts` が検査する |
 | `tools/` | 辞書の生成と検査 |
 | `packaging/` | 配布用のファイル (インストーラー・自動更新・Meltype IME の登録) |
@@ -103,6 +103,8 @@ dotnet test --project src/Meltype.Core.Tests --filter-class '*ConversionCaseTest
 dotnet run --project src/Meltype.Core.DevTools -- --eval        # 品質テストの正解率と外れた例
 dotnet run --project src/Meltype.Core.DevTools -- --version     # 版 (Meltype.Core)
 dotnet run --project src/Meltype.Core.DevTools -- --repro kyouhagoogle enter   # 打ったときの見え方と確定の結果
+dotnet run --project src/Meltype.Core.DevTools -- --repro                       # 打つキーを 1 行ずつ入れて、Enter で確定した結果と Space で変換した結果を続けて見る (空の行で終わり。Mozc だけで打つ)
+(echo kyouhagoogle; echo exit node) | dotnet run --project src/Meltype.Core.DevTools -- --repro  # 標準入力から何語もまとめて試す
 dotnet run --project src/Meltype.Core.DevTools -- --repro 26niti space --learn "niti → （日）"  # 先に niti を （日） と確定して学習させてから打つ (--learn は 5 つまで)
 dotnet run --project src/Meltype.Core.DevTools -- --mixed-context  # 英単語が決め手になる変換の、種類ごとの正解率
 dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  # 遅延 (p95 / p99)・候補の数・控え・メモリ

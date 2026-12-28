@@ -174,6 +174,7 @@ Meltype キーボードで入力するときの変換ボックスの設定と、
 
 - 候補の一覧が入力欄や下の行を隠すときは、「変換ボックスの位置」を **カーソルの上** にしてください
 - 文字の下に小さく出る打ったキーは「打ったキーを表示」で、漢字にする前の形に変えたり消したりできます
+- VRChat では、変換しながら打っている間、周りの人に「入力中」が見えます。VRChat のアクションメニューの「OSC」→「Enabled」を ON にしておいてください。送るのは「入力中」かどうかだけで、打った文字は送りません
 
 <a name="変換ボックスが出ない場面"></a>
 
@@ -217,7 +218,7 @@ Meltype キーボードで、確定した文字を 1 文字ずつ送ると取り
 
 ## Zenzai (ニューラルかな漢字変換)
 
-[Zenzai](https://github.com/ensan-hcl/azooKey) (azooKey の zenz モデル) で、前の文脈を見てかな漢字変換します。**既定で ON** で、llama.cpp の `llama-server.exe` (CPU 版) とモデル [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Apache-2.0) を Meltype に同梱しています (`app\zenzai\`)。
+[Zenzai](https://github.com/ensan-hcl/azooKey) (azooKey の zenz モデル) で、前の文脈を見てかな漢字変換します。**既定で ON** で、llama.cpp の `llama-server.exe` (CPU 版) とモデル [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (CC BY-SA 4.0) を Meltype に同梱しています (`app\zenzai\`)。
 
 - Meltype が llama-server を 127.0.0.1 で起動します。使えないときは、Mozc で変換します
 - Zenzai の答えを出しているときは、変換ボックスの下の説明の行の頭に「Zenzai」と出ます。候補の一覧では、Zenzai の答えの候補の右に「Zenzai」と出ます。Zenzai の状態はトレイのアイコンにマウスを乗せると出ます
