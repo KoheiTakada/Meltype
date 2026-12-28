@@ -101,8 +101,36 @@ def add(entries, reading, word):
         words.append(word)
 
 
-def known_to_mozc(entries, preserve=()):
-    """Mozc が読みから出せる語を除く (1 つの文節の候補か、文節をつないだ最初の変換結果)。"""
+# 学術用語の表記と、普段の表記 (どちらの向きの違いでも同じ語とみなす)。JST シソーラスは、送り仮名のほかに、常用漢字表に無い漢字・ギリシャ文字・漢数字・片仮名の動物名を使う
+NOTATIONS = [
+    ('蛋白', 'タンパク'), ('剪断', 'せん断'), ('濾', 'ろ'), ('澱粉', 'デンプン'), ('煉瓦', 'レンガ'), ('屎尿', 'し尿'), ('撹', 'かく'), ('靱', '靭'), ('楯', '盾'),
+    ('イヌ', '犬'), ('ネコ', '猫'), ('ウシ', '牛'), ('ウマ', '馬'), ('ブタ', '豚'), ('さく岩', '削岩'), ('一', '1'), ('二', '2'), ('三', '3'), ('四', '4'),
+    ('α', 'アルファ'), ('β', 'ベータ'), ('Β', 'ベータ'), ('γ', 'ガンマ'), ('Γ', 'ガンマ'), ('δ', 'デルタ'), ('ε', 'イプシロン'), ('ζ', 'ゼータ'), ('η', 'イータ'), ('θ', 'シータ'),
+    ('テータ', 'シータ'), ('Λ', 'ラムダ'), ('λ', 'ラムダ'), ('μ', 'ミュー'), ('Ξ', 'グザイ'), ('π', 'パイ'), ('Σ', 'シグマ'), ('σ', 'シグマ'), ('τ', 'タウ'), ('Υ', 'ウプシロン'),
+    ('Ψ', 'プサイ'), ('Ω', 'オメガ'),
+]
+
+
+def is_same_word(word, converted):
+    """読みの同じ 2 つの表記が、送り仮名・仮名の種類・NOTATIONS だけの違いか (打上ロケット と 打ち上げロケット、めっき設備 と メッキ設備)。"""
+    def normalize(text):
+        for a, b in NOTATIONS:
+            text = text.replace(a, b)
+        # 放出形・放出型。線形は 線型 と書かないので、そのままにする
+        return re.sub('(?<!線)形', '型', text)
+    word, converted = normalize(word), normalize(converted)
+    if re.sub('[ぁ-ゖァ-ヶー・-]', '', word) != re.sub('[ぁ-ゖァ-ヶー・-]', '', converted):
+        return False
+    # 片仮名が平仮名になった変換 (フレキシな赤痢菌・有機りん殺菌剤) は、Mozc が語を知らずに区切り誤ったものなので、同じ語とみなさない
+    katakana = iter(re.findall('[ァ-ヶー]', converted))
+    return all(c in katakana for c in re.findall('[ァ-ヶー]', word))
+
+
+def known_to_mozc(entries, preserve=(), drop_variants=False):
+    """
+    Mozc が読みから出せる語を除く (1 つの文節の候補か、文節をつないだ最初の変換結果)。
+    drop_variants なら、最初の変換結果と表記だけが違う語 (is_same_word) も除く。残すと 1 語の「打上ロケット」が、2 語をつないだ「打ち上げロケット」より前に出る。
+    """
     readings = sorted(entries)
     devtools = Path(__file__).resolve().parent.parent / 'src' / 'Meltype.Core.DevTools'
     mozc = subprocess.Popen(['dotnet', 'run', '-c', 'Release', '--project', str(devtools), '--', '--mozc-convert'],
@@ -116,10 +144,11 @@ def known_to_mozc(entries, preserve=()):
     threading.Thread(target=feed, daemon=True).start()
     for reading, line in zip(readings, mozc.stdout):
         clauses = json.loads(line)
-        known = {''.join(c[1] for c in clauses if len(c) > 1)}
+        first = ''.join(c[1] for c in clauses if len(c) > 1)
+        known = {first}
         if len(clauses) == 1:
             known.update(clauses[0][1:])
-        words = [w for w in entries[reading] if w not in known or w in preserve]
+        words = [w for w in entries[reading] if w in preserve or not (w in known or drop_variants and is_same_word(w, first))]
         if words:
             entries[reading] = words
         else:
@@ -441,30 +470,39 @@ def wikidata(path):
     return header, entries, [], set()
 
 
+# 元データの読みが誤っている語 (いやくぶんぎよう・ふくやくじゅんしゆ・かがくへんかおともなうながれ)
+ACADEMIC_WRONG_READINGS = {'医薬分業', '服薬遵守', '化学変化を伴う流れ'}
+
+# 同じ読みに普段の語句 (教育機械 は 教育機会、産業廃水 は 産業排水) がある語。1 語なので RARE でも、Mozc が 2 語をつないだ普段の語句より前に出る
+ACADEMIC_COMMON_HOMOPHONES = {
+    '海外県', '化学教育', '化学情報', '化学装置', '回転機関', '環境試料', '間欠性', '規格資料', '擬状態', '教育機械', '共融組織', '銀ろう', '計算化学', '鉱業廃水', '交替制度',
+    '高速研削', '語の問題', '最終氷期', '再生剤', '産業廃水', '試料導入', '飼料分析', '飼料効率', '自己集束', '社内規格', '情報帰還', '食餌効果', '星状細胞', '制振構造', '接地装置',
+    '走査装置', '装入物', '組織化学', '団体規格', '鉄皮', '電気器官', '豆粉', '排気装置', '廃水処理', '廃水処理施設', 'プラスチック版', '飽和土', '誘導炉', '冷凍負荷', 'レール更換', '運動器官',
+}
+
+
 def academic(path):
     entries = {}
     p = Path(path)
     if p.suffix.lower() == '.zip':
         with zipfile.ZipFile(p) as z:
             csv_name = next(name for name in z.namelist() if name.endswith('.csv'))
-            text = z.read(csv_name).decode('cp932', errors='replace')
+            text = z.read(csv_name).decode('cp932')
     else:
-        text = p.read_bytes().decode('cp932', errors='replace')
+        text = p.read_bytes().decode('cp932')
     for row in csv.DictReader(io.StringIO(text)):
         # 見出し語フラグが V (同義語) の行は、表層形ではなく見出し語の読みが入っている場合があるため C (見出し語) だけを使う
-        if row.get('Headword Flag') != 'C':
+        if row['Headword Flag'] != 'C':
             continue
-        word = row.get('Surface form', '')
-        reading = row.get("Reading('Furigana')", '')
-        if '?' in word or '\ufffd' in word or '\ufffd' in reading:
-            continue
-        add(entries, reading, word)
+        word = row['Surface form']
+        if word not in ACADEMIC_WRONG_READINGS | ACADEMIC_COMMON_HOMOPHONES:
+            add(entries, row["Reading('Furigana')"], word)
     header = [
         '# Meltype 分野の辞書: 学術・科学技術用語 (JSTシソーラス見出し語)',
         '# 元データ: 科学技術用語形態素解析辞書 (JSTシソーラス 2015年版) https://dbarchive.biosciencedbc.jp/jp/mecab/desc.html',
         '# クレジット: 科学技術用語形態素解析辞書 © バイオサイエンスデータベースセンター licensed under CC表示-継承4.0 国際',
         '# ライセンス: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。この派生データも CC BY-SA 4.0。',
-        '# 加工: mecab_thesaurus.csv から見出し語フラグが C の行の表層形と読みを取り出し、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.generated.txt) は除いた。',
+        '# 加工: mecab_thesaurus.csv から見出し語フラグが C の行の表層形と読みを取り出し、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.generated.txt)、Mozc が普段の表記で出せる語の表記違い (打上ロケット)、普段の語句と読みが同じ語 (教育機械)、元データの読みが誤っている語は除いた。',
     ]
     return header, entries, [], set()
 
@@ -476,7 +514,7 @@ def main():
     out = sys.stdout
     out.reconfigure(encoding='utf-8', newline='\n')
     # どの辞書も、Mozc が読みから出せる語は入れない。変換エンジンの候補と同じ語を足しても、読み込みの時間とメモリが増えるだけ
-    entries = known_to_mozc(entries, preserve)
+    entries = known_to_mozc(entries, preserve, drop_variants=kind == 'academic')
     for line in header:
         print(line)
     print('# 正式名称の読みは Mozc が出せる語を除き (略称のある法律は残す)、略称の読みは Mozc の逆変換または例外表で生成した。')
