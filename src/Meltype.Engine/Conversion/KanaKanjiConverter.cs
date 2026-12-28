@@ -191,11 +191,13 @@ public sealed partial class KanaKanjiConverter
                         var flags = _dict.Flags(k);
                         if ((flags & WordFlags.Symbol) != 0) continue;
                         if ((flags & WordFlags.Misspelled) != 0) continue;
-                        subStr ??= sub.ToString();
                         var surface = _dict.Surface(k, sub);
                         if (user?.IsUnwanted(sub, surface) == true) continue;
-                        var digits = _dict.Pos.Kind(_dict.Lid(k)) == PosKind.Number || (flags & WordFlags.InDigits) != 0 ? NumberNotation.KanjiToDigits(surface) : null;
-                        var word = new Node { Begin = i, End = j, Surface = surface, InDigits = digits, Lid = _dict.Lid(k), Rid = _dict.Rid(k), Cost = _dict.Cost(k), Flags = flags, OtherReading = (flags & WordFlags.OtherReading) != 0 ? subStr : null };
+                        var lid = _dict.Lid(k);
+                        var digits = _dict.Pos.Kind(lid) == PosKind.Number || (flags & WordFlags.InDigits) != 0 ? NumberNotation.KanjiToDigits(surface) : null;
+                        string? otherReading = null;
+                        if ((flags & WordFlags.OtherReading) != 0) otherReading = subStr ??= sub.ToString();
+                        var word = new Node { Begin = i, End = j, Surface = surface, InDigits = digits, Lid = lid, Rid = _dict.Rid(k), Cost = _dict.Cost(k), Flags = flags, OtherReading = otherReading };
                         word.Cost += Loose(word, reading, starts: i == 0 && before.IsNothing, ends: j == n);
                         Add(begin, end, word);
                         if (j == i + 1) hasOneChar = true;
@@ -279,39 +281,143 @@ public sealed partial class KanaKanjiConverter
         end[node.End].Add(node);
     }
 
+    /// <summary>Thread-local reusable flat stamp-indexed scratch arrays for Viterbi and CostOfRest (avoids Dictionary hashing and per-call allocations).</summary>
+    private sealed class SearchScratch
+    {
+        public int Stamp;
+        public int[] RidStamp = [];
+        public Node[] RidNode = [];
+        public int[] RidCost = [];
+        public int[] ActiveRids = [];
+        public int[] LidStamp = [];
+        public int[] LidTotal = [];
+        public Node?[] LidPrev = [];
+        public int[] ActiveLids = [];
+        public Hypothesis[] Beam = [];
+        public int[] BeamCount = [];
+
+        public void EnsurePosCapacity(int id)
+        {
+            if (id < RidStamp.Length) return;
+            int size = Math.Max(id + 64, RidStamp.Length == 0 ? 4096 : RidStamp.Length * 2);
+            Array.Resize(ref RidStamp, size);
+            Array.Resize(ref RidNode, size);
+            Array.Resize(ref RidCost, size);
+            Array.Resize(ref ActiveRids, size);
+            Array.Resize(ref LidStamp, size);
+            Array.Resize(ref LidTotal, size);
+            Array.Resize(ref LidPrev, size);
+            Array.Resize(ref ActiveLids, size);
+        }
+
+        public void NextStamp()
+        {
+            if (++Stamp == int.MaxValue)
+            {
+                Array.Clear(RidStamp);
+                Array.Clear(LidStamp);
+                Stamp = 1;
+            }
+        }
+
+        public void EnsureBeam(int places)
+        {
+            int needed = places * BeamWidth;
+            if (Beam.Length < needed) Beam = new Hypothesis[Math.Max(needed, Beam.Length * 2)];
+            if (BeamCount.Length < places) BeamCount = new int[Math.Max(places, BeamCount.Length * 2)];
+        }
+    }
+
+    [ThreadStatic]
+    private static SearchScratch? t_scratch;
+
+    private static SearchScratch Scratch => t_scratch ??= new SearchScratch();
+
     /// <summary>Forward Viterbi from <paramref name="from"/> to <paramref name="to"/>; returns the best path's last node.</summary>
     private Node? Viterbi(Lattice lat, int from, int to, int leftRid, int rightLid)
     {
-        foreach (var list in lat.BeginAt) foreach (var nd in list) { nd.Total = int.MaxValue; nd.Prev = null; }
+        for (int i = from; i <= to; i++)
+            foreach (var nd in lat.BeginAt[i]) { nd.Total = int.MaxValue; nd.Prev = null; }
         // the words are thousands and their parts of speech a few dozen: only the cheapest word of each counts
-        var byRid = new Dictionary<int, Node>();
-        var byLid = new Dictionary<int, (int Total, Node? Prev)>();
+        var scratch = Scratch;
+        scratch.EnsurePosCapacity(Math.Max(Math.Max(leftRid, rightLid), _dict.Pos.Count));
+        var startNode = new Node { Begin = from, End = from, Rid = leftRid, Total = 0 };
         for (int i = from; i <= to; i++)
         {
-            byRid.Clear();
-            byLid.Clear();
-            if (i == from) byRid[leftRid] = new Node { Begin = from, End = from, Rid = leftRid, Total = 0 };
-            else
-                foreach (var node in lat.EndAt[i])
-                    if (node.Begin >= from && node.Total != int.MaxValue && (!byRid.TryGetValue(node.Rid, out var old) || node.Total < old.Total)) byRid[node.Rid] = node;
-            if (i == to) return Best(rightLid).Prev;
-            if (byRid.Count == 0) continue;
-            foreach (var node in lat.BeginAt[i])
+            scratch.NextStamp();
+            int stamp = scratch.Stamp;
+            int activeRids = 0;
+            if (i == from)
             {
+                scratch.EnsurePosCapacity(leftRid);
+                scratch.RidStamp[leftRid] = stamp;
+                scratch.RidNode[leftRid] = startNode;
+                scratch.ActiveRids[activeRids++] = leftRid;
+            }
+            else
+            {
+                var ends = lat.EndAt[i];
+                for (int e = 0; e < ends.Count; e++)
+                {
+                    var node = ends[e];
+                    if (node.Begin < from || node.Total == int.MaxValue) continue;
+                    int rid = node.Rid;
+                    scratch.EnsurePosCapacity(rid);
+                    if (scratch.RidStamp[rid] != stamp)
+                    {
+                        scratch.RidStamp[rid] = stamp;
+                        scratch.RidNode[rid] = node;
+                        scratch.ActiveRids[activeRids++] = rid;
+                    }
+                    else if (node.Total < scratch.RidNode[rid].Total)
+                    {
+                        scratch.RidNode[rid] = node;
+                    }
+                }
+            }
+            if (i == to) return Best(rightLid).Prev;
+            if (activeRids == 0) continue;
+            var begins = lat.BeginAt[i];
+            for (int b = 0; b < begins.Count; b++)
+            {
+                var node = begins[b];
                 if (node.End > to) continue;
-                if (!byLid.TryGetValue(node.Lid, out var best)) byLid[node.Lid] = best = Best(node.Lid);
-                (node.Total, node.Prev) = (best.Total + node.Cost, best.Prev);
+                int lid = node.Lid;
+                scratch.EnsurePosCapacity(lid);
+                int bestTotal;
+                Node? bestPrev;
+                if (scratch.LidStamp[lid] != stamp)
+                {
+                    (bestTotal, bestPrev) = Best(lid);
+                    scratch.LidStamp[lid] = stamp;
+                    scratch.LidTotal[lid] = bestTotal;
+                    scratch.LidPrev[lid] = bestPrev;
+                }
+                else
+                {
+                    bestTotal = scratch.LidTotal[lid];
+                    bestPrev = scratch.LidPrev[lid];
+                }
+                if (bestTotal != int.MaxValue) (node.Total, node.Prev) = (bestTotal + node.Cost, bestPrev);
+            }
+
+            (int Total, Node? Prev) Best(int lid)
+            {
+                int bestTotal = int.MaxValue;
+                Node? bestPrev = null;
+                var rids = scratch.ActiveRids;
+                var ridNodes = scratch.RidNode;
+                for (int r = 0; r < activeRids; r++)
+                {
+                    int rid = rids[r];
+                    var node = ridNodes[rid];
+                    int total = node.Total + Connect(lat, rid, lid);
+                    if (total < bestTotal) (bestTotal, bestPrev) = (total, node);
+                }
+                return (bestTotal, bestPrev);
             }
         }
         return null;
-
-        (int Total, Node? Prev) Best(int lid)
-        {
-            (int Total, Node? Prev) best = (int.MaxValue, null);
-            foreach (var (rid, node) in byRid)
-                if (node.Total + Connect(lat, rid, lid) is var total && total < best.Total) best = (total, node);
-            return best;
-        }
     }
 
     /// <summary>Converts the whole reading. <paramref name="written"/> is what a model wrote for the reading or its beginning.</summary>

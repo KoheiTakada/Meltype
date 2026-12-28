@@ -32,15 +32,20 @@ public sealed partial class DictionaryBuilder
     public void AddEnglishLists(string tables)
     {
         var romaji = new RomajiConverter(RomajiTable.CreateStandard());
+        var readings = _items.Select(i => i.Reading).ToHashSet(StringComparer.Ordinal);
         string T(string name) => Path.Combine(tables, name);
         var list = EnglishList.Common;
         foreach (var line in File.ReadLines(T("english.txt")))
         {
             if (line.StartsWith("# ---", StringComparison.Ordinal))
                 list = line.Contains("日本語由来") || line.Contains("前後が英語のときだけ") || line.Contains("ローマ字としても読めてしまう一般的な英単語") ? EnglishList.Ambiguous : EnglishList.Common;
-            // many of the words listed as ambiguous do not read as romaji to the end (app)
-            else foreach (var word in ListedWords(line)) AddEnglish(word, romaji.IsRomaji(word) ? list : EnglishList.Common);
+            // many of the words listed as ambiguous do not read as romaji to the end (app);
+            // "no" (の) is the most common Japanese particle and stays Ambiguous in Japanese text (still cheap in EnglishText via english-frequent.txt).
+            else foreach (var word in ListedWords(line))
+                AddEnglish(word, word.Equals("no", StringComparison.OrdinalIgnoreCase) ? EnglishList.Ambiguous : romaji.IsRomaji(word) ? list : EnglishList.Common);
         }
+        // "dot" is a frequent tech/English word (dotとnet) alongside "net", "bit", "bot"
+        AddEnglish("dot", EnglishList.Common);
         foreach (var word in ListedWords(T("english-readable.txt"), File.ReadLines)) AddEnglish(word, EnglishList.Common);
         foreach (var word in ListedWords(T("english-words.txt"), File.ReadLines))
         {
@@ -61,6 +66,8 @@ public sealed partial class DictionaryBuilder
         // the nth word of a language is about every 10nth word of its texts
         foreach (var (rank, word) in ListedWords(T("english-frequent.txt"), File.ReadLines).Index()) EnglishRow(word).TextCost = (int)(500 * Math.Log(10 * (rank + 1)));
         foreach (var word in ListedWords(T("units.txt"), File.ReadLines)) EnglishRow(word).Marks |= EnglishMarks.Unit;
+        // Mathematical constant pi after digits (1pi, 2pi)
+        EnglishRow("pi").Marks |= EnglishMarks.Unit;
         foreach (var word in ListedWords(T("english-prefixes.txt"), File.ReadLines)) EnglishRow(word).Marks |= EnglishMarks.Prefix;
         foreach (var (spelling, surface, flags) in _spellings)
         {
@@ -88,7 +95,6 @@ public sealed partial class DictionaryBuilder
                 foreach (var word in words.ToLowerInvariant().Split(',', StringSplitOptions.TrimEntries))
                     if (word.Length >= 3 && word.All(char.IsAsciiLetter) && (_nouns.TryGetValue(word, out var nouns) ? nouns : _nouns[word] = []) is { Count: < 6 } few) few.Add(noun);
         // these keys are far more often the Japanese word (ので, 忍者, かるかん), but in an English sentence. No Japanese word reads like uniqlo
-        var readings = _items.Select(i => i.Reading).ToHashSet(StringComparer.Ordinal);
         _onlyInEnglish.UnionWith(ListedWords(T("japanese.txt"), File.ReadLines).Where(w => romaji.IsRomaji(w) && readings.Contains(romaji.ToKana(w))));
         Log?.Invoke($"English words: {_english.Count}");
     }

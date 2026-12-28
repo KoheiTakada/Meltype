@@ -19,6 +19,11 @@ public sealed partial class KanaKanjiConverter
     /// makes up for more.</summary>
     private const int PruneMargin = 6000;
 
+    /// <summary>Code-switching inertia across Japanese function words (GitHubでvote, dotとnet, excelとppt):
+    /// when the previous content word was already English and a Japanese particle/function word separates it from another
+    /// English word, the second English word is more likely than a cold-start English word.</summary>
+    private const int PairedEnglish = 2000;
+
     private struct Hypothesis
     {
         public Node Node;
@@ -35,8 +40,19 @@ public sealed partial class KanaKanjiConverter
     /// but 25% rather than 二十五%. The digits of two numbers never meet: 三 and 百 are no 3100.</summary>
     private static string TextOf(List<Node> words, bool inDigits, Node? before = null, Node? after = null)
     {
-        return string.Concat(words.Select((word, i) => word.InDigits is { } digits
-            && (inDigits || After(i) is > '\0' and < '\u0080') && !Meet(Before(i), digits[0]) && !Meet(digits[^1], After(i)) ? digits : word.Surface));
+        if (words.Count == 0) return "";
+        if (words.Count == 1 && words[0].InDigits is null) return words[0].Surface;
+        var sb = new StringBuilder();
+        for (int i = 0; i < words.Count; i++)
+        {
+            var word = words[i];
+            if (word.InDigits is { } digits
+                && (inDigits || After(i) is > '\0' and < '\u0080') && !Meet(Before(i), digits[0]) && !Meet(digits[^1], After(i)))
+                sb.Append(digits);
+            else
+                sb.Append(word.Surface);
+        }
+        return sb.ToString();
 
         char Before(int i) => (i > 0 ? words[i - 1] : before) is { Surface: [.., var last] } ? last : '\0';
         char After(int i) => (i + 1 < words.Count ? words[i + 1] : after) is { Surface: [var first, ..] } ? first : '\0';
@@ -50,42 +66,63 @@ public sealed partial class KanaKanjiConverter
         if (Viterbi(lat, 0, n, before.Last.Rid, lat.Follows) is not { } last) return [];
         CostOfRest(lat, last.Total + Connect(lat, last.Rid, lat.Follows) + PruneMargin);
 
-        var beam = new Hypothesis[(n + 1) * BeamWidth];
-        var count = new int[n + 1];
+        var scratch = Scratch;
+        scratch.EnsureBeam(n + 1);
+        var beam = scratch.Beam;
+        var count = scratch.BeamCount;
+        Array.Clear(count, 0, n + 1);
         uint Content(int k) => k <= before.Content.Count ? before.Content[^k] : 0;
         beam[0] = new Hypothesis { Node = before.Last, Prev = -1, K1 = Content(1), K2 = Content(2), K3 = Content(3) };
         count[0] = 1;
         int chosen = 0;
         for (int i = 0; i < n; i++)
         {
+            var begins = lat.BeginAt[i];
             // the weights do not argue with what the user chose for a reading, nor with a part of it
-            foreach (var node in lat.BeginAt[i])
-                if (node.Source == WordSource.UserDictionary) chosen = Math.Max(chosen, node.End);
+            for (int m = 0; m < begins.Count; m++)
+                if (begins[m].Source == WordSource.UserDictionary) chosen = Math.Max(chosen, begins[m].End);
             int start = i * BeamWidth;
-            foreach (var node in lat.BeginAt[i])
+            int cntI = count[i];
+            if (cntI == 0) continue;
+            for (int m = 0; m < begins.Count; m++)
             {
+                var node = begins[m];
                 if (node.Rest == int.MaxValue) continue;
                 Identify(node);
                 bool weigh = node.End > chosen;
                 int own = node.Cost + (weigh ? Weight(WordWeights.Next(0, node.Word)) : 0);
                 if (weigh && node.Counter != 0) own += Weight(WordWeights.Next(0, node.Counter)) + Weight(WordWeights.Next(node.Word, node.Counter));
-                for (int b = start; b < start + count[i]; b++)
+                var targetBeam = beam.AsSpan(node.End * BeamWidth, BeamWidth);
+                for (int b = start; b < start + cntI; b++)
                 {
                     ref var from = ref beam[b];
                     int cost = from.Cost + Connect(lat, from.Node.Rid, node.Lid) + own;
                     var to = new Hypothesis { Node = node, Prev = b, K1 = from.K1, K2 = from.K2, K3 = from.K3 };
                     if (weigh && from.Node.Last != 0) cost += Weight(WordWeights.Next(from.Node.Last, node.Word));
                     if (weigh && from.Node.IsEnglish && node.Content != 0) cost += Weight(WordWeights.Next(WordNames.EnglishId, node.Word));
+                    if (weigh && !from.Node.IsEnglish && _dict.Pos.Kind(from.Node.Lid) == PosKind.Particle && node.IsEnglish && (from.K1 & EnglishWords.IsEnglish) != 0) cost -= PairedEnglish;
                     if (weigh && node.Near != 0)
                         cost += (Near(from.K1, node.Near) * s_near[0] + Near(from.K2, node.Near) * s_near[1] + Near(from.K3, node.Near) * s_near[2]) / 100;
                     if (node.Content != 0) (to.K1, to.K2, to.K3) = (node.Content, from.K1, from.K2);
                     (to.Cost, to.Bound) = (cost, cost + node.Rest);
-                    Offer(beam.AsSpan(node.End * BeamWidth, BeamWidth), ref count[node.End], to);
+                    Offer(targetBeam, ref count[node.End], to);
                 }
             }
         }
 
-        var found = new List<FoundPath>();
+        var found = new List<FoundPath>(Math.Min(results, count[n]));
+        if (results == 1)
+        {
+            if (count[n] > 0)
+            {
+                int b = n * BeamWidth;
+                var path = new List<Node>();
+                for (int k = b; beam[k].Prev >= 0; k = beam[k].Prev) path.Add(beam[k].Node);
+                path.Reverse();
+                found.Add(new FoundPath(path, beam[b].Bound, ""));
+            }
+            return found;
+        }
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int b = n * BeamWidth; b < n * BeamWidth + count[n] && found.Count < results; b++)
         {
@@ -117,25 +154,62 @@ public sealed partial class KanaKanjiConverter
     private void CostOfRest(Lattice lat, int limit)
     {
         // the words are thousands and their parts of speech a few dozen
-        var byLid = new Dictionary<int, int>();
-        var byRid = new Dictionary<int, int>();
+        var scratch = Scratch;
+        scratch.EnsurePosCapacity(_dict.Pos.Count);
         int n = lat.Reading.Length;
         for (int i = n; i > 0; i--)
         {
-            byLid.Clear();
-            byRid.Clear();
+            scratch.NextStamp();
+            int stamp = scratch.Stamp;
+            int activeLids = 0;
             if (i < n)
-                foreach (var next in lat.BeginAt[i])
-                    if (next.Rest != int.MaxValue && (!byLid.TryGetValue(next.Lid, out int old) || next.Rest + next.Cost < old)) byLid[next.Lid] = next.Rest + next.Cost;
-            foreach (var node in lat.EndAt[i])
             {
+                var begins = lat.BeginAt[i];
+                for (int b = 0; b < begins.Count; b++)
+                {
+                    var next = begins[b];
+                    if (next.Rest == int.MaxValue) continue;
+                    int lid = next.Lid;
+                    int c = next.Rest + next.Cost;
+                    scratch.EnsurePosCapacity(lid);
+                    if (scratch.LidStamp[lid] != stamp)
+                    {
+                        scratch.LidStamp[lid] = stamp;
+                        scratch.LidTotal[lid] = c;
+                        scratch.ActiveLids[activeLids++] = lid;
+                    }
+                    else if (c < scratch.LidTotal[lid])
+                    {
+                        scratch.LidTotal[lid] = c;
+                    }
+                }
+            }
+            var ends = lat.EndAt[i];
+            for (int e = 0; e < ends.Count; e++)
+            {
+                var node = ends[e];
                 node.Rest = int.MaxValue;
                 if (node.Total == int.MaxValue) continue;
-                if (!byRid.TryGetValue(node.Rid, out int rest))
+                int rid = node.Rid;
+                scratch.EnsurePosCapacity(rid);
+                int rest;
+                if (scratch.RidStamp[rid] != stamp)
                 {
-                    rest = i == n ? Connect(lat, node.Rid, lat.Follows) : int.MaxValue;
-                    foreach (var (lid, cost) in byLid) rest = Math.Min(rest, cost + Connect(lat, node.Rid, lid));
-                    byRid[node.Rid] = rest;
+                    rest = i == n ? Connect(lat, rid, lat.Follows) : int.MaxValue;
+                    var lids = scratch.ActiveLids;
+                    var lidTotals = scratch.LidTotal;
+                    for (int l = 0; l < activeLids; l++)
+                    {
+                        int lid = lids[l];
+                        int total = lidTotals[lid] + Connect(lat, rid, lid);
+                        if (total < rest) rest = total;
+                    }
+                    scratch.RidStamp[rid] = stamp;
+                    scratch.RidCost[rid] = rest;
+                }
+                else
+                {
+                    rest = scratch.RidCost[rid];
                 }
                 if (rest != int.MaxValue && node.Total + rest <= limit) node.Rest = rest;
             }

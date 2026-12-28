@@ -21,10 +21,78 @@ internal sealed class KeyNode : Node
     /// <summary>The keys n of it that are ん alone (<see cref="LangSpan.LoneNs"/>).</summary>
     public IReadOnlyList<int> LoneNs = [];
 
+    private string _surface = "";
+
     public override string Surface
     {
-        get => Dictionary?.Surface(Entry, Reading) ?? base.Surface;
-        set => base.Surface = value;
+        get => Dictionary?.Surface(Entry, Reading) ?? _surface;
+        set => _surface = value;
+    }
+
+    /// <summary>Resets all fields when reusing a pooled <see cref="KeyNode"/>.</summary>
+    public void Reset()
+    {
+        Begin = 0; End = 0; Lid = 0; Rid = 0; Cost = 0;
+        Source = WordSource.Dictionary; Flags = WordFlags.None;
+        InDigits = null; OtherReading = null;
+        Total = int.MaxValue; Prev = null; Rest = 0;
+        Word = 0; Content = 0; Counter = 0;
+        IsEnglish = false; Leans = false;
+        Kind = SpanKind.Japanese;
+        Dictionary = null; Entry = 0; Reading = "";
+        LoneNs = []; _surface = "";
+    }
+}
+
+/// <summary>Thread-local reusable buffers for <see cref="KeyLattice"/> so keystroke detection allocates near-zero GC garbage.</summary>
+internal sealed class KeyLatticeScratch
+{
+    public bool InUse;
+    public List<Node>[] Begin = [];
+    public List<Node>[] End = [];
+    public (bool Known, RomajiUnit? Unit)[] Units = [];
+    public KeyNode[] Pool = [];
+    public int UsedNodes;
+    public int UsedLength;
+
+    public void Prepare(int rawLength)
+    {
+        int slots = rawLength + 1;
+        if (Begin.Length < slots)
+        {
+            int old = Begin.Length;
+            int next = Math.Max(slots, old == 0 ? 64 : old * 2);
+            Array.Resize(ref Begin, next);
+            Array.Resize(ref End, next);
+            for (int i = old; i < next; i++) (Begin[i], End[i]) = (new List<Node>(16), new List<Node>(16));
+        }
+        for (int i = 0; i < slots; i++) { Begin[i].Clear(); End[i].Clear(); }
+        if (Units.Length < rawLength) Units = new (bool, RomajiUnit?)[Math.Max(rawLength, Units.Length == 0 ? 64 : Units.Length * 2)];
+        Array.Clear(Units, 0, rawLength);
+        UsedNodes = 0;
+        UsedLength = slots;
+    }
+
+    public KeyNode Rent()
+    {
+        if (UsedNodes >= Pool.Length)
+        {
+            int old = Pool.Length;
+            Array.Resize(ref Pool, old == 0 ? 512 : old * 2);
+            for (int i = old; i < Pool.Length; i++) Pool[i] = new KeyNode();
+        }
+        var node = Pool[UsedNodes++];
+        node.Reset();
+        return node;
+    }
+
+    public void Release()
+    {
+        for (int i = 0; i < UsedLength; i++) { Begin[i].Clear(); End[i].Clear(); }
+        for (int i = 0; i < UsedNodes; i++) { Pool[i].Prev = null; Pool[i].Dictionary = null; Pool[i].Reading = ""; Pool[i].LoneNs = []; Pool[i].Surface = ""; }
+        UsedNodes = 0;
+        UsedLength = 0;
+        InUse = false;
     }
 }
 
@@ -56,8 +124,9 @@ internal sealed class KeyLattice
     private const int Alphanumeric = 2900, AlphanumericCharacter = 3200, Model = 6500;
     /// <summary>A word in capitals, however long; a single one (Tシャツ).</summary>
     private const int Acronym = 6000, OneCapital = 3300;
-    /// <summary>A known word that begins with a capital, and one with capitals inside where the lists have none.</summary>
-    private const int Capitalized = 600, MixedCase = 3300;
+    /// <summary>A known word that begins with a capital, one with capitals inside where the lists have none, and a word whose
+    /// internal capitals match its canonical proper-noun spelling (iPhone, GitHub, TypeScript).</summary>
+    private const int Capitalized = 600, MixedCase = 3300, MixedCaseMatch = 2500;
     /// <summary>A Japanese name in Latin letters (Takahashi), more than the name in Japanese.</summary>
     private const int LatinName = 2000;
     /// <summary>What a word of no list costs more when its last letters can be the first of a kana (midium): that is how most keys look on
@@ -81,7 +150,7 @@ internal sealed class KeyLattice
     /// <summary>A capital that cuts a word in capitals, or that is inside Japanese.</summary>
     private const int StrayCapital = 10000;
     /// <summary>Keys that few use for Japanese: cy for ちゃ, x and l for small kana, v, and n' where n is ん by itself (don't).</summary>
-    private const int CForT = 3600, SmallKana = 1600, V = 800, NeedlessApostrophe = 4000;
+    private const int CForT = 3000, SmallKana = 1600, V = 800, NeedlessApostrophe = 4000;
     /// <summary>c for か し く せ こ (cake, ice) is a habit of a few people, who then type all of them so. The cost is that of being one of
     /// them, which the c of the text share.</summary>
     private const int CForK = 5000;
@@ -105,6 +174,19 @@ internal sealed class KeyLattice
 
     /// <summary>Words that cost this much more than the cheapest of their reading are left out.</summary>
     private const int Dearer = 6000;
+    /// <summary>Bound prefixes of length >= 4 that combine with another English word without a hyphen (protopedia, Kilohearts, Omnisphere).</summary>
+    private static readonly HashSet<string> s_compoundPrefixes = new(StringComparer.Ordinal)
+    {
+        "kilo", "milli", "centi", "deci", "mega", "giga", "tera", "nano", "pico",
+        "omni", "multi", "poly", "mono", "micro", "macro",
+        "hyper", "ultra", "infra", "inter", "intra", "trans",
+        "tele", "electro", "neuro", "cyber", "astro", "aero", "hydro", "thermo",
+        "pseudo", "quasi", "semi", "proto", "spectra",
+    };
+
+    /// <summary>A 1-kana ichidan verb stem (出, い, ね) at the very end of input is unfinished, not a standalone clause-final word.</summary>
+    private const int UnfinishedShortStem = 2500;
+
     /// <summary>A word that the weights know nothing about.</summary>
     private const uint NoWord = 1;
 
@@ -116,37 +198,60 @@ internal sealed class KeyLattice
     private readonly bool _isStart;
     private readonly DetectionOptions _options;
     private readonly IDetectionMemory? _memory;
+    private readonly KeyLatticeScratch? _scratch;
     private readonly List<Node>[] _begin, _end;
     /// <summary>The kana that begins at each key, once asked for.</summary>
     private readonly (bool Known, RomajiUnit? Unit)[] _units;
     /// <summary>What each c for か し く せ こ costs in this text.</summary>
     private readonly int _cForK;
 
-    private KeyLattice(KeyVocabulary words, string raw, int typed, bool isStart, DetectionOptions options, IDetectionMemory? memory)
+    private KeyLattice(KeyVocabulary words, string raw, int typed, bool isStart, DetectionOptions options, IDetectionMemory? memory, KeyLatticeScratch? scratch)
     {
-        (_words, _raw, _lower, _typed, _isStart, _options, _memory) = (words, raw, raw.ToLowerInvariant(), typed, isStart, options, memory);
-        (_begin, _end) = (new List<Node>[raw.Length + 1], new List<Node>[raw.Length + 1]);
-        _units = new (bool, RomajiUnit?)[raw.Length];
+        (_words, _raw, _lower, _typed, _isStart, _options, _memory, _scratch) = (words, raw, raw.ToLowerInvariant(), typed, isStart, options, memory, scratch);
+        if (scratch is not null)
+        {
+            scratch.Prepare(raw.Length);
+            (_begin, _end, _units) = (scratch.Begin, scratch.End, scratch.Units);
+        }
+        else
+        {
+            (_begin, _end) = (new List<Node>[raw.Length + 1], new List<Node>[raw.Length + 1]);
+            _units = new (bool, RomajiUnit?)[raw.Length];
+            for (int i = 0; i <= raw.Length; i++) (_begin[i], _end[i]) = ([], []);
+        }
         // who types ka, ku or ko does not have the habit
         _cForK = Count('k', "auo") > 0 ? CForK : CForK / Math.Max(1, Count('c', "aiueo"));
-        for (int i = 0; i <= raw.Length; i++) (_begin[i], _end[i]) = ([], []);
         for (int i = 0; i < raw.Length; i++)
             if (i == 0 || _end[i].Count > 0) WordsAt(i);
 
-        int Count(char consonant, string vowels) => Enumerable.Range(0, Math.Max(0, _lower.Length - 1)).Count(i => _lower[i] == consonant && vowels.Contains(_lower[i + 1]));
+        int Count(char consonant, string vowels)
+        {
+            int c = 0;
+            for (int k = 0; k < _lower.Length - 1; k++)
+                if (_lower[k] == consonant && vowels.Contains(_lower[k + 1])) c++;
+            return c;
+        }
     }
+
+    private KeyNode Rent() => _scratch is not null ? _scratch.Rent() : new KeyNode();
 
     /// <param name="typed">Where the keys of the composition begin in <paramref name="raw"/>: what is before them is typed already,
     /// and is only there to tell what goes on.</param>
     /// <param name="isStart">All of it begins a sentence.</param>
-    public static Lattice Build(KeyVocabulary words, string raw, int typed, bool isStart, DetectionOptions options, IDetectionMemory? memory)
+    public static Lattice Build(KeyVocabulary words, string raw, int typed, bool isStart, DetectionOptions options, IDetectionMemory? memory, KeyLatticeScratch? scratch = null)
     {
-        var keys = new KeyLattice(words, raw, typed, isStart, options, memory);
+        var keys = new KeyLattice(words, raw, typed, isStart, options, memory, scratch);
         return new Lattice { Reading = raw, BeginAt = keys._begin, EndAt = keys._end, Connect = words.Connections.Cost, Follows = options.BeforeEnglish ? words.Connections.IdOf(KeyPos.EnglishAfter) : 0 };
     }
 
-    private void Add(int start, int end, SpanKind kind, int pos, int cost, string surface = "", uint word = NoWord, uint content = 0) =>
-        Add(new KeyNode { Begin = start, End = end, Kind = kind, Lid = pos, Rid = pos, Cost = cost, Surface = surface, Word = word, Content = content, IsEnglish = kind == SpanKind.English && word != NoWord });
+    private void Add(int start, int end, SpanKind kind, int pos, int cost, string surface = "", uint word = NoWord, uint content = 0)
+    {
+        var node = Rent();
+        node.Begin = start; node.End = end; node.Kind = kind; node.Lid = pos; node.Rid = pos;
+        node.Cost = cost; node.Surface = surface; node.Word = word; node.Content = content;
+        node.IsEnglish = kind == SpanKind.English && word != NoWord;
+        Add(node);
+    }
 
     private void Add(int start, int end, SpanKind kind, KeyPos pos, int cost) => Add(start, end, kind, _words.Connections.IdOf(pos), cost);
 
@@ -217,10 +322,19 @@ internal sealed class KeyLattice
         // .NET in kore.NETde is a name by itself
         if (dot == i || dot + 1 >= limit || _raw[dot] != '.' || char.IsAsciiLetterLower(_raw[dot - 1]) && char.IsAsciiLetterUpper(_raw[dot + 1])) return;
         bool begins = i == _typed || VerbatimWords.IsWordStart(_raw, i);
-        var words = _begin[i].Cast<KeyNode>().Where(n => n.End == dot).ToList();
+        var nodes = _begin[i];
+        int englishCost = int.MaxValue;
+        bool hasParticleOrAux = false;
+        for (int k = 0; k < nodes.Count; k++)
+        {
+            var n = (KeyNode)nodes[k];
+            if (n.End != dot) continue;
+            if (n.Kind == SpanKind.English && n.Cost < englishCost) englishCost = n.Cost;
+            if (!begins && n.Dictionary is not null && _words.Dictionary.Pos.Kind(n.Lid) is PosKind.Particle or PosKind.AuxVerb) hasParticleOrAux = true;
+        }
         // ha in kakutyousiha.json is no name
-        if (!begins && (dot - i < 2 || words.Any(n => n.Dictionary is not null && _words.Dictionary.Pos.Kind(n.Lid) is PosKind.Particle or PosKind.AuxVerb))) return;
-        int? name = words.Where(n => n.Kind == SpanKind.English).Min(n => (int?)n.Cost);
+        if (!begins && (dot - i < 2 || hasParticleOrAux)) return;
+        int? name = englishCost == int.MaxValue ? null : englishCost;
         // hai.pdfwookuru is no hai.pdf
         if (begins && Cheapest(i, dot, k => k is PosKind.Noun or PosKind.Interjection) is { Kind: PosKind.Noun } noun) name = Math.Min(name ?? int.MaxValue, noun.Cost);
         foreach (int end in VerbatimWords.EndsOfName(_raw, dot, limit))
@@ -233,12 +347,19 @@ internal sealed class KeyLattice
         }
         // the other endings only make a name of an English word: those that are kana too, and what is in no list and no kana (Meltype.gcno)
         int stop = EndOfRun(dot + 1, limit, char.IsAsciiLetter);
-        if (words.Where(n => n.Kind == SpanKind.English).Min(n => (int?)n.Cost) is not { } english) return;
-        if (VerbatimWords.IsKanaEnding(_raw.AsSpan(dot + 1, stop - dot - 1))) Name(stop, english);
-        else if (!IsKanaTo(dot + 1, stop, limit)) Name(stop, english + Spelling(dot + 1, stop));
+        if (englishCost == int.MaxValue) return;
+        if (VerbatimWords.IsKanaEnding(_raw.AsSpan(dot + 1, stop - dot - 1))) Name(stop, englishCost);
+        else if (!IsKanaTo(dot + 1, stop, limit)) Name(stop, englishCost + Spelling(dot + 1, stop));
 
-        void Name(int end, int cost) =>
-            Add(new KeyNode { Begin = i, End = end, Kind = SpanKind.Verbatim, Lid = _words.Connections.IdOf(begins ? KeyPos.English : KeyPos.FileName), Rid = _words.Connections.IdOf(KeyPos.English), Cost = cost, Word = NoWord });
+        void Name(int end, int cost)
+        {
+            var node = Rent();
+            node.Begin = i; node.End = end; node.Kind = SpanKind.Verbatim;
+            node.Lid = _words.Connections.IdOf(begins ? KeyPos.English : KeyPos.FileName);
+            node.Rid = _words.Connections.IdOf(KeyPos.English);
+            node.Cost = cost; node.Word = NoWord;
+            Add(node);
+        }
     }
 
     /// <summary>The keys from <paramref name="start"/> are kana at least up to <paramref name="end"/>.</summary>
@@ -302,7 +423,14 @@ internal sealed class KeyLattice
         while (j < limit && (char.IsAsciiDigit(_raw[j]) || _raw[j] is '.' or ',' or ':' && j + 1 < limit && char.IsAsciiDigit(_raw[j + 1]))) j++;
         Add(i, j, SpanKind.Literal, _words.Number, 1500);
         if (_options.Mode == DetectionMode.Auto && j < limit && char.IsAsciiLetter(_raw[j]))
-            Add(new KeyNode { Begin = i, End = j + 1, Kind = SpanKind.English, Lid = _words.Connections.IdOf(j + 1 == _raw.Length ? KeyPos.LastModel : KeyPos.Model), Rid = _words.Connections.IdOf(KeyPos.English), Cost = Model, Word = NoWord });
+        {
+            var node = Rent();
+            node.Begin = i; node.End = j + 1; node.Kind = SpanKind.English;
+            node.Lid = _words.Connections.IdOf(j + 1 == _raw.Length ? KeyPos.LastModel : KeyPos.Model);
+            node.Rid = _words.Connections.IdOf(KeyPos.English);
+            node.Cost = Model; node.Word = NoWord;
+            Add(node);
+        }
     }
 
     private void Sign(int i, int limit)
@@ -333,7 +461,13 @@ internal sealed class KeyLattice
         if (_raw[i] != '-') return;
         Add(i, i + 1, SpanKind.English, KeyPos.EnglishHyphen, 0);
         if (i > 0 ? _raw[i - 1] == ' ' : _isStart)
-            Add(new KeyNode { Begin = i, End = end, Kind = SpanKind.Literal, Lid = _words.Symbol, Rid = _words.Connections.IdOf(KeyPos.EnglishHyphen), Cost = OptionHyphen, Word = NoWord });
+        {
+            var node = Rent();
+            node.Begin = i; node.End = end; node.Kind = SpanKind.Literal;
+            node.Lid = _words.Symbol; node.Rid = _words.Connections.IdOf(KeyPos.EnglishHyphen);
+            node.Cost = OptionHyphen; node.Word = NoWord;
+            Add(node);
+        }
         // next to a digit it is no long vowel (10-20, -5)
         if (!typed && !(i > 0 && char.IsAsciiDigit(_raw[i - 1]) || i + 1 < limit && char.IsAsciiDigit(_raw[i + 1]))) JapaneseWords(i, limit);
     }
@@ -430,7 +564,7 @@ internal sealed class KeyLattice
             if (unfinished && !(isKana && beginsJapanese)) known = known.OrCheaper(lexicon.Cheapest(listed).Plus(UnfinishedWord));
             int unknown = spelling + (unfinished ? 0 : letters.End(state));
             var (id, content) = _words.Dictionary.English.Ids(index, word);
-            int cost = EnglishCost(i, j, known.Cost, unknown, asKana, unusual > 0, capitals) ?? int.MaxValue;
+            int cost = EnglishCost(i, j, index, word, known.Cost, unknown, asKana, unusual > 0, capitals) ?? int.MaxValue;
             if (chosen == SpanKind.English)
             {
                 // when nothing else is typed, the choice decides, also over particles (node, site)
@@ -439,13 +573,30 @@ internal sealed class KeyLattice
                     (cost, id, content) = (Math.Min(cost, japanese.Cost - ThanTheNoun), WordWeights.Id(japanese.Surface, 'n'), WordWeights.Id(japanese.Surface));
             }
             if (cost != int.MaxValue) Add(i, j, SpanKind.English, _words.Connections.IdOf(KeyPos.English), cost, "", id, content);
-            else if (known.InText is null) continue;
+            // A bound prefix (proto, kilo, mega, omni) before another ASCII letter joins only an English word (protopedia, Kilohearts)
+            if (j < limit && char.IsAsciiLetter(_raw[j]) && j - i >= 4 && ((marks & EnglishMarks.Prefix) != 0 || s_compoundPrefixes.GetAlternateLookup<ReadOnlySpan<char>>().Contains(word))
+                && (capitals == 0 || capitals == 1 && char.IsAsciiLetterUpper(_raw[i]) || capitals == j - i))
+            {
+                int prefixCost = 4500 + (capitals == 1 ? Capitalized : 0);
+                var node = Rent();
+                node.Begin = i; node.End = j; node.Kind = SpanKind.English;
+                node.Lid = _words.Connections.IdOf(KeyPos.English); node.Rid = _words.Connections.IdOf(KeyPos.EnglishPrefix);
+                node.Cost = prefixCost; node.Word = id; node.Content = content; node.IsEnglish = true;
+                Add(node);
+            }
+            if (cost == int.MaxValue && known.InText is null) continue;
             // it begins with A, not a: a alone is あ
             if (!text || i == 0 && j == 1 && capitals == 0) continue;
             cost = Math.Min(cost, known.InText ?? UnknownInEnglishText + unknown) - (i == 0 && _isStart && (j < _raw.Length ? !char.IsAsciiLetterOrDigit(_raw[j]) : _options.BeforeEnglish) ? TextAtStart : 0);
             Add(i, j, SpanKind.English, _words.Connections.IdOf(KeyPos.EnglishText), cost, "", id, content);
             if (afterHyphen)
-                Add(new KeyNode { Begin = i, End = j, Kind = SpanKind.English, Lid = _words.Connections.IdOf(KeyPos.Hyphened), Rid = _words.Connections.IdOf(KeyPos.English), Cost = cost, Word = id, Content = content, IsEnglish = true });
+            {
+                var node = Rent();
+                node.Begin = i; node.End = j; node.Kind = SpanKind.English;
+                node.Lid = _words.Connections.IdOf(KeyPos.Hyphened); node.Rid = _words.Connections.IdOf(KeyPos.English);
+                node.Cost = cost; node.Word = id; node.Content = content; node.IsEnglish = true;
+                Add(node);
+            }
         }
     }
 
@@ -466,7 +617,7 @@ internal sealed class KeyLattice
     /// <param name="spelling">What the letters cost as those of a word that is in no list.</param>
     /// <param name="japanese">Whether the letters are kana.</param>
     /// <param name="unusual">Few type them for Japanese.</param>
-    private int? EnglishCost(int i, int j, int? known, int spelling, Kanas japanese, bool unusual, int capitals)
+    private int? EnglishCost(int i, int j, int index, ReadOnlySpan<char> lower, int? known, int spelling, Kanas japanese, bool unusual, int capitals)
     {
         int length = j - i, unknown = Unknown + spelling;
         if (length == 1 && capitals == 0) return OneLetter;
@@ -477,7 +628,9 @@ internal sealed class KeyLattice
             int cost = Math.Min(known ?? int.MaxValue, length == 1 ? OneCapital : Acronym);
             return j < _raw.Length && char.IsAsciiLetterUpper(_raw[j]) ? cost + StrayCapital : cost;
         }
-        if (known is not null && typed.SequenceEqual(_words.Lexicon.ProperCase(_lower[i..j]))) return known;
+        if (known is not null && typed.SequenceEqual(_words.Lexicon.ProperCase(index, lower)))
+            return typed[1..].IndexOfAnyInRange('A', 'Z') >= 0 && !(capitals == length - 1 && capitals > 1 && i > 0 && char.IsAsciiLetter(_raw[i - 1]))
+                ? Math.Max(0, known.Value - MixedCaseMatch) : known;
         // one small letter before an acronym (oRPC, iOS)
         if (capitals == length - 1 && capitals > 1 && char.IsAsciiLetterLower(typed[0]) && !(i > 0 && char.IsAsciiLetter(_raw[i - 1])) && !(j < _raw.Length && char.IsAsciiLetterUpper(_raw[j])))
             return Math.Min(known ?? int.MaxValue, Acronym);
@@ -524,8 +677,18 @@ internal sealed class KeyLattice
     private (int Cost, string Surface, PosKind Kind)? Cheapest(int start, int end, Func<PosKind, bool> of)
     {
         var dict = _words.Dictionary;
-        var word = _begin[start].Cast<KeyNode>().Where(n => n.End == end && n.Dictionary is not null && of(dict.Pos.Kind(n.Lid))).MinBy(n => dict.Cost(n.Entry));
-        return word is null ? null : (dict.Cost(word.Entry), word.Surface, dict.Pos.Kind(word.Lid));
+        var pos = dict.Pos;
+        KeyNode? best = null;
+        int bestCost = int.MaxValue;
+        var nodes = _begin[start];
+        for (int k = 0; k < nodes.Count; k++)
+        {
+            var n = (KeyNode)nodes[k];
+            if (n.End != end || n.Dictionary is null || !of(pos.Kind(n.Lid))) continue;
+            int cost = dict.Cost(n.Entry);
+            if (cost < bestCost) (best, bestCost) = (n, cost);
+        }
+        return best is null ? null : (bestCost, best.Surface, pos.Kind(best.Lid));
     }
 
     // ---------------------------------------------------------------- Japanese
@@ -567,8 +730,11 @@ internal sealed class KeyLattice
             if (at < end && readings.First < readings.End && !(UnitAt(at, end) is { IsKana: true } sound && sound.RawEnd > at + 1) && _words.Dictionary.Readings.GoingOnWith(readings, kana.Length, _lower[at]) is var typed && typed.First < typed.End)
             {
                 // one of letters and symbols alone is no Japanese word (-)
-                if (kana.Any(Kana.IsKana)) Words(start, at + 1, kana + _raw[at], typed, cost, loneNs);
-                begins |= Spell(start, at + 1, end, kana + _raw[at], typed, cost, loneNs);
+                bool hasKana = false;
+                for (int k = 0; k < kana.Length; k++) if (Kana.IsKana(kana[k])) { hasKana = true; break; }
+                string nextKana = kana + _raw[at];
+                if (hasKana) Words(start, at + 1, nextKana, typed, cost, loneNs);
+                begins |= Spell(start, at + 1, end, nextKana, typed, cost, loneNs);
             }
             if (UnitAt(at, end) is { } unit)
             {
@@ -610,8 +776,18 @@ internal sealed class KeyLattice
     {
         int unknown = _words.Connections.IdOf(KeyPos.UnknownKana);
         if (!known || !"ぁぃぅぇぉっゃゅょゎんー".Contains(kana[0]))
-            Add(new KeyNode { Begin = start, End = stop, Kind = SpanKind.Japanese, Lid = _words.Noun, Rid = unknown, Cost = UnknownJapanese + UnknownKana * kana.Length + cost, Surface = kana });
-        Add(new KeyNode { Begin = start, End = stop, Kind = SpanKind.Japanese, Lid = unknown, Rid = unknown, Cost = UnknownKana * kana.Length + cost, Surface = kana, Word = NoWord });
+        {
+            var n1 = Rent();
+            n1.Begin = start; n1.End = stop; n1.Kind = SpanKind.Japanese; n1.Lid = _words.Noun; n1.Rid = unknown;
+            n1.Cost = UnknownJapanese + UnknownKana * kana.Length + cost; n1.Surface = kana;
+            Add(n1);
+        }
+        // A trailing small kana (ぃ in でぃ, ゃ in きゃ) forms one mora with the preceding kana rather than two independent morae
+        int unitCost = kana.Length == 1 && "ぁぃぅぇぉゃゅょゎ".Contains(kana[0]) ? UnknownKana / 2 : UnknownKana * kana.Length;
+        var n2 = Rent();
+        n2.Begin = start; n2.End = stop; n2.Kind = SpanKind.Japanese; n2.Lid = unknown; n2.Rid = unknown;
+        n2.Cost = unitCost + cost; n2.Surface = kana; n2.Word = NoWord;
+        Add(n2);
     }
 
     /// <summary>The last word goes on after the last key (testsur|u).</summary>
@@ -631,7 +807,11 @@ internal sealed class KeyLattice
                 if (dict.Readings.Length(i) >= shortest && dict.EntryRange(i).Start is var e && (best < 0 || dict.Cost(e) < dict.Cost(best))) best = e;
             if (best < 0) return;
             int loose = start == 0 && _isStart ? _words.Connections.AtStart(dict.Lid(best), opens: false) : 0;
-            Add(new KeyNode { Begin = start, End = _raw.Length, Kind = SpanKind.Japanese, Lid = dict.Lid(best), Rid = _words.Connections.IdOf(KeyPos.Unfinished), Cost = dict.Cost(best) + cost + UnfinishedReading + loose, Word = NoWord });
+            var node = Rent();
+            node.Begin = start; node.End = _raw.Length; node.Kind = SpanKind.Japanese;
+            node.Lid = dict.Lid(best); node.Rid = _words.Connections.IdOf(KeyPos.Unfinished);
+            node.Cost = dict.Cost(best) + cost + UnfinishedReading + loose; node.Word = NoWord;
+            Add(node);
         }
     }
 
@@ -658,8 +838,8 @@ internal sealed class KeyLattice
         var dict = _words.Dictionary;
         // the first of two same consonants is っ, and the word goes on with the second
         int half = _lower[stop - 1] is var c && kana[^1] == 'っ' && stop < _raw.Length && _lower[stop] == c && c != 'u' ? _words.Connections.BeforeSameConsonant : 0;
-        // 本 is ぽん after 1, 6 and 8, never after 2, 5, 7 and 9
-        bool isNoCounter = kana[0] is 'ぱ' or 'ぴ' or 'ぷ' or 'ぺ' or 'ぽ' && start > 0 && _raw[start - 1] is '2' or '5' or '7' or '9';
+        // 本 is ぽん after 1, 6 and 8, never after 2, 5, 7 and 9; no 1-kana p-row counter (ぴ = 日) follows a digit
+        bool isNoCounter = kana[0] is 'ぱ' or 'ぴ' or 'ぷ' or 'ぺ' or 'ぽ' && start > 0 && (_raw[start - 1] is '2' or '5' or '7' or '9' || kana.Length == 1 && char.IsAsciiDigit(_raw[start - 1]));
         if (readings.First < readings.End && dict.Readings.Length(readings.First) == kana.Length)
         {
             var (first, last) = dict.EntryRange(readings.First);
@@ -667,19 +847,42 @@ internal sealed class KeyLattice
             {
                 var flags = dict.Flags(e);
                 if ((flags & (WordFlags.Symbol | WordFlags.Misspelled)) != 0 || isNoCounter && dict.Pos.IsCounter(dict.Lid(e))) continue;
-                int loose = start == 0 && _isStart && kana[0] == 'ー' ? LongVowelAtStart : start == 0 && _isStart && stop < _raw.Length ? _words.Connections.AtStart(dict.Lid(e), opens: cost == 0)
+                // Triple identical consonant at start (ttt from tttta⌫) is not a Japanese word; double (cchau) is
+                bool tripleConsonantAtStart = start == 0 && _isStart && kana == "っ" && stop - start == 1 && stop + 1 < _raw.Length && _lower[start] == _lower[stop] && _lower[stop] == _lower[stop + 1];
+                int loose = start == 0 && _isStart && (kana[0] == 'ー' || tripleConsonantAtStart) ? LongVowelAtStart
+                    : start == 0 && _isStart && stop < _raw.Length ? _words.Connections.AtStart(dict.Lid(e), opens: cost == 0 && kana.Length >= 2 && dict.Cost(e) < 4000)
                     : stop == _raw.Length && start > 0 && dict.Pos.Kind(dict.Rid(e)) == PosKind.Prefix ? KeyConnections.LooseAffix : 0;
-                if (stop == _raw.Length && dict.Pos.IsStem(dict.Rid(e))) loose += UnfinishedWord;
-                var node = new KeyNode { Begin = start, End = stop, Kind = SpanKind.Japanese, Lid = dict.Lid(e), Rid = dict.Rid(e) + half, Cost = dict.Cost(e) + cost + loose, Dictionary = dict, Entry = e, Reading = kana, OtherReading = (flags & WordFlags.OtherReading) != 0 ? kana : null, LoneNs = loneNs };
+                if (stop == _raw.Length)
+                {
+                    if (kana.Length == 1 && dict.Pos.Fields(dict.Rid(e)) is ["動詞", "自立", _, _, "一段", "連用形" or "未然形", ..]) loose += UnfinishedShortStem;
+                    else if (dict.Pos.IsStem(dict.Rid(e))) loose += UnfinishedWord;
+                }
+                var node = Rent();
+                node.Begin = start; node.End = stop; node.Kind = SpanKind.Japanese;
+                node.Lid = dict.Lid(e); node.Rid = dict.Rid(e) + half;
+                node.Cost = dict.Cost(e) + cost + loose; node.Dictionary = dict; node.Entry = e;
+                node.Reading = kana; node.OtherReading = (flags & WordFlags.OtherReading) != 0 ? kana : null; node.LoneNs = loneNs;
                 if (kana[0] == 'ー') (node.Lid, node.Word) = (_words.Connections.IdOf(KeyPos.LongVowel), NoWord);
                 Add(node);
             }
         }
         if (_words.Extra is { } extra && kana.Length <= extra.MaxExtraReadingLength)
             foreach (var w in extra.ExtraWords(kana))
-                Add(new KeyNode { Begin = start, End = stop, Kind = SpanKind.Japanese, Lid = w.Lid, Rid = w.Rid + half, Cost = w.Cost + cost, Surface = w.Surface, Source = WordSource.UserDictionary, LoneNs = loneNs });
+            {
+                var node = Rent();
+                node.Begin = start; node.End = stop; node.Kind = SpanKind.Japanese;
+                node.Lid = w.Lid; node.Rid = w.Rid + half; node.Cost = w.Cost + cost;
+                node.Surface = w.Surface; node.Source = WordSource.UserDictionary; node.LoneNs = loneNs;
+                Add(node);
+            }
         if (_words.Lexicon.IsJapanese(kana))
-            Add(new KeyNode { Begin = start, End = stop, Kind = SpanKind.Japanese, Lid = _words.Noun, Rid = _words.Noun, Cost = ChosenJapanese + cost, Surface = kana, LoneNs = loneNs });
+        {
+            var node = Rent();
+            node.Begin = start; node.End = stop; node.Kind = SpanKind.Japanese;
+            node.Lid = _words.Noun; node.Rid = _words.Noun; node.Cost = ChosenJapanese + cost;
+            node.Surface = kana; node.LoneNs = loneNs;
+            Add(node);
+        }
         return _begin[start].Count > count;
     }
 
@@ -694,8 +897,9 @@ internal sealed class KeyLattice
             {
                 // not ch, nor the first c of cch
                 'c' when i + 1 < _raw.Length => _lower[i + 1] switch { 'a' or 'i' or 'u' or 'e' or 'o' => _cForK, 'y' => CForT, _ => 0 },
-                // ディ is typed dexi
-                'x' when i >= 2 && i + 1 < _raw.Length && _lower[(i - 2)..(i + 2)] is "texi" or "dexi" => 0,
+                // ディ・ティ are typed dexi/texi; deli/teli is only exempted after a doubled consonant (bureddeli) so English "deli" stays English
+                'x' when i >= 2 && i + 1 < _raw.Length && _lower[i - 2] is 't' or 'd' && _lower[i - 1] == 'e' && _lower[i + 1] == 'i' => 0,
+                'l' when i >= 3 && i + 1 < _raw.Length && _lower[i - 3] == _lower[i - 2] && _lower[i - 2] is 't' or 'd' && _lower[i - 1] == 'e' && _lower[i + 1] == 'i' => 0,
                 'x' or 'l' => SmallKana,
                 'v' => V,
                 '\'' when i + 1 < _raw.Length && _lower[i + 1] is not ('a' or 'i' or 'u' or 'e' or 'o' or 'y' or 'n') => NeedlessApostrophe,

@@ -84,30 +84,63 @@ public sealed class LanguageDetector
 
     public RomajiConverter Romaji { get; }
 
+    [ThreadStatic]
+    private static KeyLatticeScratch? t_scratch;
+
     /// <summary>The cheapest way to read the keys, word by word.</summary>
     public KeyReading ReadWords(string raw, DetectionOptions? options = null, IDetectionMemory? memory = null)
     {
         if (raw.Length == 0) return new KeyReading([], 0);
-        var (ways, before) = Ways(raw, options, memory, 1);
-        var connections = _words.Connections;
-        return new KeyReading([.. ways[0].Words.Cast<KeyNode>().Where(w => w.Begin >= before).Select(w => new KeyWord(w.Begin - before, w.End - before, w.Kind, w.Surface, w.Cost)
+        var scratch = t_scratch ??= new KeyLatticeScratch();
+        bool borrowed = !scratch.InUse;
+        if (borrowed) scratch.InUse = true;
+        try
         {
-            LoneNs = [.. w.LoneNs.Select(n => n - before)],
-            Reading = w.Reading.Any(char.IsAsciiLetter) ? w.Reading : null,
-            IsHyphen = w.Lid == connections.IdOf(KeyPos.EnglishHyphen),
-            IsLaughter = w.Kind == SpanKind.English && w.Lid == _words.Laugh,
-        })], ways[0].Cost);
+            var (ways, before) = Ways(raw, options, memory, 1, borrowed ? scratch : null);
+            var connections = _words.Connections;
+            int hyphenId = connections.IdOf(KeyPos.EnglishHyphen);
+            var path = ways[0].Words;
+            var words = new List<KeyWord>(path.Count);
+            for (int k = 0; k < path.Count; k++)
+            {
+                var w = (KeyNode)path[k];
+                if (w.Begin < before) continue;
+                IReadOnlyList<int> loneNs;
+                if (w.LoneNs.Count == 0) loneNs = [];
+                else
+                {
+                    var shifted = new int[w.LoneNs.Count];
+                    for (int m = 0; m < shifted.Length; m++) shifted[m] = w.LoneNs[m] - before;
+                    loneNs = shifted;
+                }
+                string? reading = null;
+                for (int m = 0; m < w.Reading.Length; m++)
+                    if (char.IsAsciiLetter(w.Reading[m])) { reading = w.Reading; break; }
+                words.Add(new KeyWord(w.Begin - before, w.End - before, w.Kind, w.Surface, w.Cost)
+                {
+                    LoneNs = loneNs,
+                    Reading = reading,
+                    IsHyphen = w.Lid == hyphenId,
+                    IsLaughter = w.Kind == SpanKind.English && w.Lid == _words.Laugh,
+                });
+            }
+            return new KeyReading(words, ways[0].Cost);
+        }
+        finally
+        {
+            if (borrowed) scratch.Release();
+        }
     }
 
     /// <summary>The cheapest ways to read the keys together with the ASCII text right before them (there is no → no; GitHub no →
     /// GitHub の), and how long that is.</summary>
-    private (List<KanaKanjiConverter.FoundPath> Ways, int Before) Ways(string raw, DetectionOptions? options, IDetectionMemory? memory, int count)
+    private (List<KanaKanjiConverter.FoundPath> Ways, int Before) Ways(string raw, DetectionOptions? options, IDetectionMemory? memory, int count, KeyLatticeScratch? scratch = null)
     {
         options ??= new DetectionOptions();
         string text = options.TextBefore;
         int at = options.Mode == DetectionMode.Auto ? LastTyped(text) : text.Length, before = text.Length - at;
         var follows = _converter.After(text[..at]);
-        var keys = KeyLattice.Build(_words, text[at..] + raw, before, follows.IsNothing, options, memory);
+        var keys = KeyLattice.Build(_words, text[at..] + raw, before, follows.IsNothing, options, memory, scratch);
         return (_converter.Search(keys, follows, count), before);
     }
 

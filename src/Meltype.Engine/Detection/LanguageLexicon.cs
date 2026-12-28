@@ -103,6 +103,13 @@ public sealed class LanguageLexicon
     public string? ProperCase(string lower) =>
         _own.GetValueOrDefault(lower) is { Length: > 0 } own ? own : Listed.Find(lower) is >= 0 and var index ? _dictionary.WrittenEnglish(index) : null;
 
+    /// <summary>Allocation-free overload when the word's index in <see cref="Listed"/> is already known.</summary>
+    internal string? ProperCase(int index, ReadOnlySpan<char> lower)
+    {
+        if (_own.Count > 0 && _own.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(lower, out var own) && own.Length > 0) return own;
+        return index >= 0 ? _dictionary.WrittenEnglish(index) : null;
+    }
+
     /// <summary>How a name typed in small letters is written (GitHub, NEC), or null for other words.</summary>
     public string? Name(string lower)
     {

@@ -51,7 +51,16 @@ internal sealed class LanguageSegments(Prepared units, string pending, LanguageD
             if (!isLiteral)
             {
                 japanese |= HasLetters(_text.AsSpan(start, end - start));
-                AddJapanese(segments, Kana(start, end, [.. words.Take(next).Skip(i).SelectMany(word => word.LoneNs)]), _text[start..end]);
+                IReadOnlyList<int> loneNs = [];
+                List<int>? collected = null;
+                for (int k = i; k < next; k++)
+                {
+                    if (words[k].LoneNs.Count == 0) continue;
+                    collected ??= [];
+                    for (int m = 0; m < words[k].LoneNs.Count; m++) collected.Add(words[k].LoneNs[m]);
+                }
+                if (collected is not null) loneNs = collected;
+                AddJapanese(segments, Kana(start, end, loneNs), _text[start..end]);
                 continue;
             }
             // 記号は、打鍵で 1 つの単位にしたもの (/// → …) ごとに見る

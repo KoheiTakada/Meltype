@@ -76,10 +76,19 @@ internal sealed class CompositionDetector
             return [[new CompositionSegment(true, "", token)]];
         }
         var segments = new LanguageSegments(prepared, pending, Engine.Detector, conditions);
-        var alternatives = new List<IReadOnlyList<CompositionSegment>> { segments.Of(Read(token, conditions)) };
+        var chosen = Read(token, conditions);
+        var alternatives = new List<IReadOnlyList<CompositionSegment>> { segments.Of(chosen) };
         reasons?.Add(recordText => Explain(token, conditions, recordText));
         if (count > 1)
-            foreach (var other in Leans.Select(lean => Leaned(token, conditions, lean)).Where(r => r.Dearer <= AlternativeMargin).OrderBy(r => r.Dearer)) AddNew(segments.Of(other.Reading));
+        {
+            bool hasEnglish = chosen.Words.Any(w => w.Kind == SpanKind.English);
+            bool hasAmbiguousN = HasAmbiguousN(token);
+            foreach (var other in Leans
+                .Where(lean => (lean.English <= 0 || hasEnglish) && (lean.LoneN == 0 || hasAmbiguousN))
+                .Select(lean => Leaned(token, conditions, lean, chosen))
+                .Where(r => r.Dearer <= AlternativeMargin)
+                .OrderBy(r => r.Dearer)) AddNew(segments.Of(other.Reading));
+        }
         // すべてローマ字として読んだ案。入力途中の子音は含めない (日本語の区間と同じく、変換するときに足す)。
         // ローマ字として読めない英字が残る読み (google → ごおgぇ) は、日本語の案にならないので出さない
         if (!(prepared.Kana + Words.Romaji.ConvertLenient(pending.ToLowerInvariant(), final: true)).Any(char.IsAsciiLetter))
@@ -116,8 +125,16 @@ internal sealed class CompositionDetector
 
     // 1 キーごとに、表示・Space の扱いなどで同じものを何度も読む。最近の分だけ持つ。
     // 配列は書き換えずに置き換えるので、テストのように並列に読んでもよい (読み直しになるだけ)
-    private const int Kept = 8;
+    private const int Kept = 32;
     private (ReadKey Key, KeyReading Reading)[] _recent = [];
+
+    /// <summary>KeyLattice.CanBeLoneN が発火し得る並び (nn・ny) を含むか。無ければ LoneNBias を動かしても区切りは変わらない。</summary>
+    private static bool HasAmbiguousN(string raw)
+    {
+        for (int i = 0; i < raw.Length - 1; i++)
+            if (raw[i] is 'n' or 'N' && raw[i + 1] is 'n' or 'N' or 'y' or 'Y') return true;
+        return false;
+    }
 
     private KeyReading Read(string raw, SegmentConditions conditions, Lean lean = default, bool allJapanese = false)
     {
@@ -140,11 +157,11 @@ internal sealed class CompositionDetector
     }
 
     /// <summary>重みに lean を足して選び直した区切りと、それが選んだ区切りより重い量。</summary>
-    private (KeyReading Reading, int Dearer) Leaned(string raw, SegmentConditions conditions, Lean lean)
+    private (KeyReading Reading, int Dearer) Leaned(string raw, SegmentConditions conditions, Lean lean, KeyReading? chosen = null)
     {
         var reading = Read(raw, conditions, lean);
         var added = lean.English * reading.Words.Count(w => w.Kind == SpanKind.English) + lean.LoneN * reading.Words.Sum(w => w.LoneNs.Count);
-        return (reading, reading.Cost - added - Read(raw, conditions).Cost);
+        return (reading, reading.Cost - added - (chosen ?? Read(raw, conditions)).Cost);
     }
 
     /// <summary>選んだ区切りと次点。次点は、英語寄り・日本語寄りにしていって最初に語の言語が変わった区切りのうち、軽い方。</summary>

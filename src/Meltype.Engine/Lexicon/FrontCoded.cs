@@ -80,6 +80,34 @@ internal readonly unsafe struct FrontCoded
         return end;
     }
 
+    /// <summary>The subrange of <paramref name="range"/> whose byte at <paramref name="place"/> equals <paramref name="value"/>.
+    /// Avoids a second block search when the range fits inside one block.</summary>
+    public (int First, int End) EqualRange((int First, int End) range, int place, int value)
+    {
+        if (range.First >= range.End) return (range.First, range.First);
+        int startBlock = range.First >> BlockBits, endBlock = (range.End - 1) >> BlockBits;
+        if (startBlock == endBlock)
+        {
+            var words = From(startBlock << BlockBits);
+            int first = range.End, found = 0;
+            for (int i = startBlock << BlockBits; i < range.End; i++)
+            {
+                words.MoveNext();
+                found = words.At(place, found);
+                if (i < range.First) continue;
+                if (first == range.End)
+                {
+                    if (found == value) first = i;
+                    else if (found > value) return (i, i);
+                }
+                else if (found > value) return (first, i);
+            }
+            return first == range.End ? (range.End, range.End) : (first, range.End);
+        }
+        int firstIdx = After(range, place, value - 1);
+        return (firstIdx, After((firstIdx, range.End), place, value));
+    }
+
     private Reader From(int first)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)first, (uint)Count, nameof(first));

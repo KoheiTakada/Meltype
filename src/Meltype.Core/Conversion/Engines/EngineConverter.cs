@@ -15,6 +15,11 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
 {
     /// <summary>1 つの文節に出す候補の数。</summary>
     private const int Candidates = 30;
+    private const int CacheCapacity = 256;
+
+    private readonly record struct CacheKey(string Reading, string Before, string? Answer, int UserWordsVersion);
+    private readonly object _cacheGate = new();
+    private readonly Dictionary<CacheKey, ConversionClause[]> _cache = [];
 
     private ZenzaiConverter? _subscribed;
 
@@ -27,7 +32,7 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
     /// <summary>漢字かな交じりの文の読み。再変換で使う。</summary>
     public string? Reading(string text) => string.IsNullOrWhiteSpace(text) ? null : engine.Converter.ReadingOf(text);
 
-    private List<ConversionClause>? Convert(ConversionRequest request, Func<ZenzaiConverter, ConversionRequest, string?> ask)
+    private IReadOnlyList<ConversionClause>? Convert(ConversionRequest request, Func<ZenzaiConverter, ConversionRequest, string?> ask)
     {
         var before = request.Before ?? "";
         // 聞かない読みでも、Zenzai は起動しておく (次の文の答えに間に合うように)
@@ -69,18 +74,33 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
         yield return request with { Before = converter.InJapanese(before), Sentence = null };
     }
 
-    private List<ConversionClause> Convert(string reading, string before, string? answer)
+    private ConversionClause[] Convert(string reading, string before, string? answer)
     {
+        var key = new CacheKey(reading, before, answer, engine.UserWords.Version);
+        lock (_cacheGate)
+            if (_cache.TryGetValue(key, out var cached)) return cached;
+
         var (converter, words) = (engine.Converter, engine.UserWords.For(reading));
         var written = answer is null ? null : converter.Read(answer, reading, before, words);
         var segments = converter.Convert(reading, words, Candidates, converter.After(before), written: written);
         var agrees = answer is not null && string.Concat(segments.Select(s => s.Current.Surface)) == answer;
-        return segments.ConvertAll(s => new ConversionClause(s.Reading, s.Current.Surface, Zenzai: agrees || s.Current.Source == WordSource.Zenzai)
+        var built = new ConversionClause[segments.Count];
+        for (int i = 0; i < segments.Count; i++)
         {
-            UserWord = s.Current.Source == WordSource.UserDictionary,
-            // 入力中は 1 キーごとに変換し直すが、候補を見るのは変換したときだけ。作るのは変換より何倍も時間がかかる
-            Candidates = new ListOnDemand<string>(() => [.. s.Candidates.Select(c => c.Surface)]),
-        });
+            var s = segments[i];
+            built[i] = new ConversionClause(s.Reading, s.Current.Surface, Zenzai: agrees || s.Current.Source == WordSource.Zenzai)
+            {
+                UserWord = s.Current.Source == WordSource.UserDictionary,
+                // 入力中は 1 キーごとに変換し直すが、候補を見るのは変換したときだけ。作るのは変換より何倍も時間がかかる
+                Candidates = new ListOnDemand<string>(() => [.. s.Candidates.Select(c => c.Surface)]),
+            };
+        }
+        lock (_cacheGate)
+        {
+            if (_cache.Count >= CacheCapacity) _cache.Clear();
+            _cache[key] = built;
+        }
+        return built;
     }
 
     // 持ち主 (ZenzaiHolder) が Zenzai を作り直すので、今の Zenzai にだけつなぐ

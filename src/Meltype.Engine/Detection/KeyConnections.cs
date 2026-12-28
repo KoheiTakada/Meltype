@@ -10,6 +10,8 @@ internal enum KeyPos
 {
     /// <summary>An English word in Japanese text.</summary>
     English,
+    /// <summary>A bound English prefix (proto, kilo, mega, omni) that only joins another English word or hyphen.</summary>
+    EnglishPrefix,
     /// <summary>A word of English text.</summary>
     EnglishText,
     /// <summary>The left side of an English word after a hyphen (the take of re-take): the first word tells as much about it as English
@@ -99,7 +101,7 @@ internal sealed class KeyConnections
             return (KeyPos)(left - count) switch
             {
                 KeyPos.LastModel when _dict.Pos.Kind(right) is not (PosKind.BosEos or PosKind.Symbol or PosKind.Number) => Never,
-                KeyPos.English or KeyPos.Model or KeyPos.LastModel => _english.Before(right),
+                KeyPos.English or KeyPos.EnglishPrefix or KeyPos.Model or KeyPos.LastModel => _english.Before(right),
                 KeyPos.EnglishText => _english.Before(right) + EnterText,
                 KeyPos.FileName => _english.Before(right) + (_dict.Pos.Kind(right) is PosKind.Noun or PosKind.ProperNoun or PosKind.Number ? NameAfterNoun : NameInside),
                 KeyPos.SpaceAfterJapanese => SpaceAfterJapanese,
@@ -135,6 +137,7 @@ internal sealed class KeyConnections
         (KeyPos.SpaceAfterJapanese, KeyPos.English) => _english.Before(0),
         (KeyPos.SpaceAfterJapanese, KeyPos.EnglishText) => _english.Before(0) + EnterText,
         (KeyPos.English or KeyPos.EnglishText, KeyPos.EnglishHyphen) => Hyphenated,
+        (KeyPos.EnglishPrefix, KeyPos.English or KeyPos.EnglishHyphen) => 0,
         (KeyPos.EnglishHyphen, KeyPos.Hyphened or KeyPos.EnglishText) => 0,
         (KeyPos.English, KeyPos.English) => _glued,
         // the words of a text have spaces between them, and what is no kana yet begins Japanese
