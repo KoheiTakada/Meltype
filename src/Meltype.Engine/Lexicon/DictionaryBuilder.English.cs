@@ -38,15 +38,22 @@ public sealed partial class DictionaryBuilder
         var tables = Path.Combine(dictionariesDir, "tables");
         string? Find(params string[] paths) => paths.FirstOrDefault(File.Exists);
         string Require(params string[] paths) => Find(paths) ?? throw new FileNotFoundException($"Could not find dictionary table: {paths[0]}", paths[0]);
-        var list = EnglishList.Common;
-        foreach (var line in File.ReadLines(Require(Path.Combine(special, "treat-as-english.txt"), Path.Combine(tables, "english.txt"), Path.Combine(dictionariesDir, "english.txt"))))
+        foreach (var englishPath in (string?[])[
+            Find(Path.Combine(engine, "english.txt"), Path.Combine(tables, "english.txt"), Path.Combine(dictionariesDir, "english.txt")),
+            Find(Path.Combine(special, "treat-as-english.txt")),
+        ])
         {
-            if (line.StartsWith("# ---", StringComparison.Ordinal))
-                list = line.Contains("日本語由来") || line.Contains("前後が英語のときだけ") || line.Contains("ローマ字としても読めてしまう一般的な英単語") ? EnglishList.Ambiguous : EnglishList.Common;
-            // many of the words listed as ambiguous do not read as romaji to the end (app);
-            // "no" (の) is the most common Japanese particle and stays Ambiguous in Japanese text (still cheap in EnglishText via english-frequent.txt).
-            else foreach (var word in ListedWords(line))
-                AddEnglish(word, word.Equals("no", StringComparison.OrdinalIgnoreCase) ? EnglishList.Ambiguous : romaji.IsRomaji(word) ? list : EnglishList.Common);
+            if (englishPath is null) continue;
+            var list = EnglishList.Common;
+            foreach (var line in File.ReadLines(englishPath))
+            {
+                if (line.StartsWith("# ---", StringComparison.Ordinal))
+                    list = line.Contains("日本語由来") || line.Contains("前後が英語のときだけ") || line.Contains("ローマ字としても読めてしまう一般的な英単語") ? EnglishList.Ambiguous : EnglishList.Common;
+                // many of the words listed as ambiguous do not read as romaji to the end (app);
+                // "no" (の) is the most common Japanese particle and stays Ambiguous in Japanese text (still cheap in EnglishText via english-frequent.txt).
+                else foreach (var word in ListedWords(line))
+                    AddEnglish(word, word.Equals("no", StringComparison.OrdinalIgnoreCase) ? EnglishList.Ambiguous : romaji.IsRomaji(word) ? list : EnglishList.Common);
+            }
         }
         // "dot" is a frequent tech/English word (dotとnet) alongside "net", "bit", "bot"
         AddEnglish("dot", EnglishList.Common);
@@ -65,7 +72,7 @@ public sealed partial class DictionaryBuilder
             }
         }
         // few write countries in Latin letters among Japanese: not どっかの Verde は for どっかの ver では, and Togo reads as とご to the end
-        if (Find(Path.Combine(tables, "countries.txt"), Path.Combine(dictionariesDir, "countries.txt")) is { } countriesPath)
+        if (Find(Path.Combine(engine, "countries.generated.txt"), Path.Combine(engine, "countries.txt"), Path.Combine(tables, "countries.txt"), Path.Combine(dictionariesDir, "countries.txt")) is { } countriesPath)
             foreach (var word in ListedWords(countriesPath, File.ReadLines).Where(w => !romaji.IsRomaji(w))) AddEnglish(word, EnglishList.Rare);
         foreach (var name in (string[])["english-in-japanese.txt", "english-in-japanese-more.txt"])
             if (Find(Path.Combine(engine, name), Path.Combine(tables, name), Path.Combine(dictionariesDir, name)) is { } seenPath)
@@ -79,7 +86,12 @@ public sealed partial class DictionaryBuilder
             foreach (var word in ListedWords(unitsPath, File.ReadLines)) EnglishRow(word).Marks |= EnglishMarks.Unit;
         // Mathematical constant pi after digits (1pi, 2pi)
         EnglishRow("pi").Marks |= EnglishMarks.Unit;
-        foreach (var word in ListedWords(Require(Path.Combine(special, "english-prefixes.txt"), Path.Combine(tables, "english-prefixes.txt"), Path.Combine(dictionariesDir, "english-prefixes.txt")), File.ReadLines)) EnglishRow(word).Marks |= EnglishMarks.Prefix;
+        foreach (var prefixPath in (string?[])[
+            Find(Path.Combine(engine, "english-prefixes.txt"), Path.Combine(tables, "english-prefixes.txt"), Path.Combine(dictionariesDir, "english-prefixes.txt")),
+            Find(Path.Combine(special, "english-prefixes.txt")),
+        ])
+            if (prefixPath is not null)
+                foreach (var word in ListedWords(prefixPath, File.ReadLines)) EnglishRow(word).Marks |= EnglishMarks.Prefix;
         foreach (var (spelling, surface, flags) in _spellings)
         {
             // a spelling of something else (a shortcut, a transliteration) is no English word, and the letters of a word of a narrow

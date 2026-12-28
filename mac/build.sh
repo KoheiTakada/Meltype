@@ -164,8 +164,8 @@ done < <(find "$APP/Contents" "$SETTINGS_APP/Contents" -type f -print0)
 if [[ $too_new -ne 0 ]]; then exit 1; fi
 # 署名: 環境変数 MELTYPE_MAC_IDENTITY (Developer ID Application の証明書の名前) があれば配布用に署名する
 # (Hardened Runtime・タイムスタンプ付き。公証 (notarization) は mac.yml で行う)。無ければ自分の Mac で使うための署名。
-# Contents/Resources の実行ファイル・ライブラリ (Mozc (mozc_server)・llama-server) は --deep では署名されないので、1 つずつ署名する
-nested=("$APP/Contents/Frameworks/"* "$APP/Contents/Resources/mozc/mozc_server" "$SETTINGS_APP/Contents/MacOS/"*.dylib)
+# Contents/Resources の実行ファイル・ライブラリ (llama-server) は --deep では署名されないので、1 つずつ署名する
+nested=("$APP/Contents/Frameworks/"* "$SETTINGS_APP/Contents/MacOS/"*.dylib)
 for item in "$ZENZAI"/llama-server "$ZENZAI"/*.dylib; do
     if [[ -e "$item" ]]; then nested+=("$item"); fi
 done

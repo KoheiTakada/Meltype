@@ -96,6 +96,9 @@ public sealed class MeltypeRuntime : IDisposable
         }, null, SettingsFile.CheckInterval, SettingsFile.CheckInterval);
     }
 
+    /// <summary>同梱の meltype.dic を置いたフォルダーを伝える (<see cref="OpenDefault"/> より前に呼ぶ)。</summary>
+    public static void SetDictionaryDirectory(string directory) => Detection.LanguageEngine.SetDictionaryDirectory(directory);
+
     /// <summary>既定の保存場所 (<see cref="AppPaths.DataDirectory"/>) で作る。旧名 (AutoIME) の保存場所があれば、先に移す。</summary>
     public static MeltypeRuntime OpenDefault(LearningSaves? saves = null)
     {

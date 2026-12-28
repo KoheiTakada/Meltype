@@ -33,12 +33,14 @@ public static unsafe class Exports
         {
             var directory = FromUtf8(appDirectory);
             if (string.IsNullOrEmpty(directory)) throw new ArgumentException("appDirectory が空です");
+            MeltypeRuntime.SetDictionaryDirectory(directory);
             Runtime.StartConverter(directory);
             return 1;
         }
         catch (Exception ex)
         {
             Diagnostics.Log.Error($"変換エンジンを用意できませんでした: {ex}");
+            Console.Error.WriteLine($"Meltype: 変換エンジンを用意できませんでした: {ex}");
             return 0;
         }
     }
