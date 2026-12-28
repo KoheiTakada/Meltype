@@ -285,10 +285,12 @@ public sealed partial class DictionaryBuilder
                     added++;
                 }
             }
+            var isCountries = Path.GetFileName(path).Equals("countries.generated.txt", StringComparison.OrdinalIgnoreCase);
             if (w.Readings.Count == 0) _unread.Add(w.Surface);
-            if (w.Class == WordClass.ProperNoun && w.Spellings.Any(s => !s.IsRare)) _spelledNames.Add(w.Surface);
-            foreach (var s in w.Spellings)
-                _spellings.Add((s.Text.ToLowerInvariant(), w.Surface, w.Readings.Count > 0 && w.Readings.All(r => (r.Flags & WordFlags.Rare) != 0) ? baseFlags | WordFlags.Rare : baseFlags));
+            if (w.Class == WordClass.ProperNoun && !isCountries && w.Spellings.Any(s => !s.IsRare)) _spelledNames.Add(w.Surface);
+            if (!isCountries)
+                foreach (var s in w.Spellings)
+                    _spellings.Add((s.Text.ToLowerInvariant(), w.Surface, w.Readings.Count > 0 && w.Readings.All(r => (r.Flags & WordFlags.Rare) != 0) ? baseFlags | WordFlags.Rare : baseFlags));
         }
         Log?.Invoke($"{Path.GetFileName(path)}: {added}");
         return added;
@@ -642,6 +644,9 @@ public sealed partial class DictionaryBuilder
             b.AddWordDictionary(f);
         var special = Path.Combine(dictionariesDir, "special");
         var engine = Path.Combine(dictionariesDir, "engine");
+        foreach (var name in (string[])["latin-compounds.txt", "modern.txt"])
+            if (Path.Combine(engine, name) is var extra && File.Exists(extra))
+                b.AddWordDictionary(extra);
         b.AddWordDictionary(Path.Combine(special, "cheap-zenzai-clone.txt"), cost: First);
         b.AddWordDictionary(Path.Combine(special, "zenzai-guesses-wrong.txt"));
         b.AddWordDictionary(Path.Combine(special, "emoji.txt"), WordFlags.Emoji);
