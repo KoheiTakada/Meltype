@@ -95,6 +95,6 @@ public static class MozcServerTests
         Assert.SkipWhen(Engines.Unsupported is not null, Engines.Unsupported ?? "");
         using var directory = new TempDirectory();
         using var mozc = new MozcConverter(new MozcServer(Engines.Current.Mozc, directory.File("mozc")));
-        Assert.Equal("F1", mozc.ConvertClauses("えふわん", null)?[0].Text);
+        Assert.Equal("F1", mozc.Convert("えふわん", null)?[0].Text);
     }
 }
