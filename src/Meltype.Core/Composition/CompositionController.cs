@@ -28,20 +28,11 @@ internal static class CompositionController
         return CompositionOutput.Result(env, consumed);
     }
 
-    /// <summary>かなを読みとして入れる (かなの配列で打ったかな)。</summary>
-    public static SessionResult TypeKana(CompositionState state, CompositionEnv env, string kana)
+    /// <summary>かなの配列で打ったかな。最後の未確定の読みの 1 文字 (無ければ null) を rewrite で書き換える (か + ゛ → が・な + か → なか)。</summary>
+    public static SessionResult TypeKana(CompositionState state, CompositionEnv env, Func<char?, string> rewrite)
     {
         env = env.WaitingForInput();
-        CompositionKeys.TypeKana(state, env, kana);
-        CompositionPresentation.UpdateView(state, env);
-        return CompositionOutput.Result(env, consumed: true);
-    }
-
-    /// <summary>最後の未確定の読みの 1 文字を書き換える (か + ゛ → が)。無ければ rewrite(null) を入れる。</summary>
-    public static SessionResult ReplaceLast(CompositionState state, CompositionEnv env, Func<char?, string> rewrite)
-    {
-        env = env.WaitingForInput();
-        CompositionKeys.ReplaceLast(state, env, rewrite);
+        CompositionKeys.TypeKana(state, env, rewrite);
         CompositionPresentation.UpdateView(state, env);
         return CompositionOutput.Result(env, consumed: true);
     }

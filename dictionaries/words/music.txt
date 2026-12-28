@@ -55,5 +55,7 @@ Steinway	CLASS PROPER_NOUN	SPELLING steinway	READING すたいんうぇい
 DTM	CLASS PROPER_NOUN	SPELLING dtm
 DTMer	CLASS PROPER_NOUN	SPELLING dtmer
 BPM	CLASS PROPER_NOUN	SPELLING bpm
+VST	CLASS PROPER_NOUN	SPELLING vst
+VSTi	CLASS PROPER_NOUN	SPELLING vsti
 # Zenzai の答えで置き換わらないように、dictionaries/special/zenzai-guesses-wrong.txt にも入れる
 五度圏図	CLASS NOUN	READING ごどけんず
