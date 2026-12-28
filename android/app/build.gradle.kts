@@ -22,12 +22,14 @@ android {
             path = file("src/main/cpp/CMakeLists.txt")
         }
     }
+    androidResources {
+        noCompress += "dic"
+    }
     buildTypes {
         getByName("debug") {
             applicationIdSuffix = ".debug"
         }
         release {
-            // 使わないコードを落として小さくする。残すものは mozc/consumer-rules.pro に書いてある。
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // 配布用の署名は、ビルド後に android-release.yml の apksigner で行う。
@@ -53,8 +55,12 @@ abstract class CopyNotices : DefaultTask() {
 
 androidComponents {
     onVariants { variant ->
+        val dictPath = System.getenv("MELTYPE_DIC")?.takeIf { it.isNotEmpty() }
+            ?: rootProject.file("../native/dictionary/meltype.dic").absolutePath
+        val dictFile = file(dictPath)
         val task = tasks.register<CopyNotices>("copyNotices${variant.name.replaceFirstChar { it.uppercase() }}") {
             sources.from(rootProject.file("../LICENSE"), rootProject.file("THIRD-PARTY-NOTICES.md"))
+            if (dictFile.exists()) sources.from(dictFile)
         }
         variant.sources.assets?.addGeneratedSourceDirectory(task, CopyNotices::outputDir)
     }
@@ -65,8 +71,6 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":mozc"))
-
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test)
 }

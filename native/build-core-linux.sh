@@ -14,7 +14,7 @@ set -euo pipefail
 out="$1"
 work="$2"
 root="$(cd "$(dirname "$0")/.." && pwd)"
-mozc="$root/native/mozc/bin/linux"
+dic="${MELTYPE_DIC:-$root/native/dictionary/meltype.dic}"
 # shellcheck source=SCRIPTDIR/zenzai/zenzai.env
 source "$root/native/zenzai/zenzai.env"
 llama="$root/native/zenzai/bin/linux-$LLAMA_BUILD"
@@ -33,8 +33,8 @@ case "$(uname -m)" in
     aarch64) rid=linux-arm64 ;;
     *) echo "対応していない CPU です: $(uname -m)" >&2; exit 1 ;;
 esac
-if [[ ! -x "$mozc/mozc_server" || ! -f "$mozc/mozc.data" ]]; then
-    echo "Mozc (mozc_server と mozc.data) がありません。先に native/mozc/build-mozc.sh を実行してください。" >&2
+if [[ ! -f "$dic" ]]; then
+    echo "変換の辞書 (meltype.dic) がありません ($dic)。MELTYPE_DIC を指定するか native/dictionary/meltype.dic に生成してください。" >&2
     exit 1
 fi
 if [[ ! -x "$llama/llama-server" ]]; then
@@ -42,17 +42,16 @@ if [[ ! -x "$llama/llama-server" ]]; then
     exit 1
 fi
 
-mkdir -p "$out/mozc"
+mkdir -p "$out"
 
 echo "== 本体 (C#, NativeAOT) をビルド"
 dotnet publish "$root/src/Meltype.Core.CApi/Meltype.Core.CApi.csproj" -c Release -r "$rid" \
     -p:PublishAot=true -p:NativeLib=Shared -p:StripSymbols=true -p:TreatWarningsAsErrors=true -o "$work/native"
 cp "$work/native/libMeltypeNative.so" "$out/libMeltypeNative.so"
-cp "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$out/"
+cp "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$root/native/mozc/MOZC-UT-NOTICE.txt" "$out/"
 
-echo "== Mozc"
-cp "$mozc/mozc_server" "$mozc/mozc.data" "$mozc/MOZC-LICENSE.txt" "$mozc/MOZC-CREDITS.html" "$mozc/MOZC-UT-NOTICE.txt" "$out/mozc/"
-chmod +x "$out/mozc/mozc_server"
+echo "== 変換の辞書 (meltype.dic)"
+cp "$dic" "$out/meltype.dic"
 
 echo "== Zenzai"
 # llama.cpp の llama-server (MIT) と zenz-v3.2-small (CC BY-SA 4.0) を zenzai/ に同梱する (Windows の zenzai\・Mac と同じ)。

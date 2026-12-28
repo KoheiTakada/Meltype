@@ -17,6 +17,14 @@ internal sealed class LanguageEngine
     private const string DictionaryVariable = "MELTYPE_DIC";
     private const string DictionaryName = "meltype.dic";
 
+    /// <summary>同梱の meltype.dic を置いたフォルダーを伝える (macOS の Contents/Resources など、実行ファイルと別の場所にあるとき)。</summary>
+    internal static void SetDictionaryDirectory(string directory)
+    {
+        if (string.IsNullOrEmpty(directory) || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(DictionaryVariable))) return;
+        var path = Path.Combine(directory, DictionaryName);
+        if (File.Exists(path)) Environment.SetEnvironmentVariable(DictionaryVariable, path);
+    }
+
     // 辞書はファイルをメモリに割り当てて読むだけで、書き換えない。プロセスで 1 つを共有する
     private static readonly Lazy<KanaKanjiConverter> Shared = new(() => new KanaKanjiConverter(SystemDictionary.Load(DictionaryPath())));
 

@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Frozen;
-using Mozc.UserDictionary;
 
 namespace Meltype.Conversion.Engines;
 
@@ -22,14 +21,6 @@ internal static class MozcPos
         foreach (var columns in Rows("third_party_pos_map.def")) names.TryAdd(columns[0], columns.Length > 1 ? columns[1] : null);
         return names.ToFrozenDictionary(StringComparer.Ordinal);
     });
-
-    private static readonly Lazy<FrozenDictionary<string, UserDictionary.Types.PosType>> s_types = new(() =>
-        Rows("user_pos.def").DistinctBy(columns => columns[0]).ToFrozenDictionary(columns => columns[0], columns =>
-            (UserDictionary.Types.PosType)(UserDictionary.Descriptor.EnumTypes.Single(e => e.Name == "PosType").FindValueByName(columns[1])
-                ?? throw new InvalidDataException($"user_pos.def の {columns[1]} は Mozc の品詞にありません")).Number, StringComparer.Ordinal));
-
-    /// <summary>品詞名の Mozc の品詞。Mozc で使わない品詞 (表で捨てる品詞) は null。</summary>
-    public static UserDictionary.Types.PosType? Of(string pos) => NameOf(pos) is { } name ? s_types.Value[name] : null;
 
     /// <summary>品詞名の Mozc の品詞名。Mozc で使わない品詞 (表で捨てる品詞) は null、知らない品詞名は名詞 (語を落とさない)。</summary>
     public static string? NameOf(string pos)

@@ -95,7 +95,7 @@ public static class SelfCheck
             listener.Start();
             var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
             var server = Task.Run(() => AnswerOnce(listener, """{"content":"今"}"""));
-            using var zenzai = new ZenzaiConverter(new Uri($"http://127.0.0.1:{port}/"), mozc: null, timeoutMs: 10000);
+            using var zenzai = new ZenzaiConverter(new Uri($"http://127.0.0.1:{port}/"), timeoutMs: 10000);
             var text = zenzai.Answer(new ConversionRequest("いま", null));
             // 偽のサーバーの側で例外になったときは、その例外を出す (Wait が投げる)
             server.Wait(TimeSpan.FromSeconds(10));

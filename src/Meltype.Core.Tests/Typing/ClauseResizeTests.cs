@@ -102,15 +102,13 @@ public static class ClauseResizeTests
     {
         // 区切りを変えた文節の候補の一覧にも、Mozc の 2 番目からの候補を出す。
         // Mozc は 読みだけで頼んだ をとる を を|とる の 2 文節に分けて答える
-        var fake = new FakeMozc((_, reading) => reading switch
+        var converter = new SplitConverter(new()
         {
-            "たんいをとる" => "たんいを\x1f単位を\x1f担意を" + '\x1e' + "とる\x1f取る\x1f撮る",
-            "たんい" => "たんい\x1f単位\x1f担意",
-            "をとる" => "を\x1fを" + '\x1e' + "とる\x1f取る\x1f撮る",
-            _ => reading + '\x1f' + reading,
+            ["たんいをとる"] = [new("たんいを", "単位を") { Candidates = ["単位を", "担意を"] }, new("とる", "取る") { Candidates = ["取る", "撮る"] }],
+            ["たんい"] = [new("たんい", "単位") { Candidates = ["単位", "担意"] }],
+            ["をとる"] = [new("を", "を") { Candidates = ["を"] }, new("とる", "取る") { Candidates = ["取る", "撮る"] }],
         });
-        using var mozc = new MozcConverter(fake);
-        var k = new Keyboard(converter: mozc);
+        var k = new Keyboard(converter: converter);
         k.Type("tanniwotoru ");
         k.Press(VirtualKeys.Left);
         Assert.Equal("単位を|取る", string.Join("|", k.Host.View!.Clauses!));
@@ -230,17 +228,15 @@ public static class ClauseResizeTests
     {
         // 報告 (issue #2679): 文全体の候補で ken の案 (今日のkenでした) を選んでから区切りを動かして文節に分けると、ken の文節に英字の候補しか出ない。
         // ken の文節の区切りを動かして読み直すまで、日本語の候補 (件) が出なかった。語だけでは最後の n が ん か決まらないが、続けて打った d で けん に決まる
-        var fake = new FakeMozc((_, reading) => reading switch
+        var converter = new SplitConverter(new()
         {
-            "きょうのけんでした" => "きょうの\x1f今日の" + '\x1e' + "けん\x1f件\x1f県" + '\x1e' + "でした\x1fでした",
-            "きょうの" => "きょうの\x1f今日の",
-            "きょう" => "きょう\x1f今日",
-            "けん" => "けん\x1f件\x1f県",
-            "でした" => "でした\x1fでした",
-            _ => reading + '\x1f' + reading,
+            ["きょうのけんでした"] = [new("きょうの", "今日の") { Candidates = ["今日の"] }, new("けん", "件") { Candidates = ["件", "県"] }, new("でした", "でした") { Candidates = ["でした"] }],
+            ["きょうの"] = [new("きょうの", "今日の") { Candidates = ["今日の"] }],
+            ["きょう"] = [new("きょう", "今日") { Candidates = ["今日"] }],
+            ["けん"] = [new("けん", "件") { Candidates = ["件", "県"] }],
+            ["でした"] = [new("でした", "でした") { Candidates = ["でした"] }],
         });
-        using var mozc = new MozcConverter(fake);
-        var k = new Keyboard(converter: mozc);
+        var k = new Keyboard(converter: converter);
         k.Type("kyounokendesita ");
         Assert.Equal("今日のkenでした", k.Host.View!.Candidates[1]);
         k.Press(VirtualKeys.Down);

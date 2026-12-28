@@ -97,10 +97,6 @@ internal static class Program
                 // --build-dictionary Mozc のデータのフォルダー 辞書のフォルダー 出力ファイル [Mozc UT のフォルダー]: 変換と日英の判定に使う meltype.dic を作る
                 Engine.Lexicon.DictionaryBuilder.BuildStandard(args[1], args[2], args[3], Console.Error.WriteLine, args.ElementAtOrDefault(4));
                 return 0;
-            case "--mozc-convert":
-                // 標準入力を Mozc だけで変換する。--reverse は入力から読みを逆変換する。
-                MozcConvert.Run(args.ElementAtOrDefault(1) == "--reverse");
-                return 0;
             default:
                 // テストはここに無い (dotnet test src/Meltype.Core.Tests)
                 Console.Error.WriteLine($"コマンドが分かりません: {string.Join(" ", args)} (使えるコマンドは src/Meltype.Core.DevTools/Program.cs)");

@@ -27,7 +27,7 @@ namespace Meltype.Conversion.Engines;
 /// 作れない答え (モデルが読みに無いものを続けた・読みを英字に書き換えた: はーどうぇ → ハードウェアウェア、ざい → Zei) は使わない。
 /// Mozc が無ければ (<see cref="EngineConverter"/>)、書いた文字と確からしさをそのまま返し (<see cref="Answer"/>)、どこを使うかは変換エンジンが辞書と比べて決める。
 /// </summary>
-internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
+internal sealed partial class ZenzaiConverter : IDisposable
 {
     private const char InputMark = '';
     private const char OutputMark = '';
@@ -57,12 +57,9 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     // 同じ失敗 (温度 0 なので、捨てる答え (Clean) は毎回同じ) が続いて諦めてしまう。一時的な失敗でも、その読みは Mozc の答えを使う
     private readonly Dictionary<string, Reply?> _cache = new(StringComparer.Ordinal);
 
-    /// <summary>答え。Mozc があれば Mozc の候補で作った文節の並び (Clauses)、無ければ書いた文字 (Written)。</summary>
-    private sealed record Reply(IReadOnlyList<ConversionClause>? Clauses = null, string? Written = null);
+    /// <summary>答え。Zenzai が書いた文字 (Written)。</summary>
+    private sealed record Reply(string? Written = null);
 
-    // 読み (文脈つき) → Mozc が答えなかったので文節に分けられなかった llama-server の答え。次に頼まれたら推論せずに文節に分け直す
-    // (控えないと、Mozc が答えない間 (起動の途中・失敗が続いて休む 1 分間)、知らせるたびの再描画が同じ読みを推論させ続ける)
-    private readonly Dictionary<string, string> _unbuilt = new(StringComparer.Ordinal);
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private AuthenticationHeaderValue? _authorization;
     private Process? _process;
@@ -73,7 +70,6 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     private volatile int _failures;
     private volatile bool _hasAnswered;
     private readonly LatestRequestWorker<LiveRequest> _worker;
-    private readonly MozcConverter? _mozc;
 
     private readonly TimeProvider _time;
     // 応答が遅かった (CPU の負荷が高いなど) ときは、しばらく使わず Mozc に任せる。
@@ -93,12 +89,9 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <param name="modelPath">zenz の GGUF ファイル。</param>
     /// <param name="serverRecords">起動した llama-server の記録を置くフォルダー (<see cref="ServerRecords"/>)。</param>
     /// <param name="timeoutMs">1 回の変換を待つ時間。</param>
-    /// <param name="mozc">答えを確かめて文節に分ける Mozc (<see cref="DropUntypedReading"/>・<see cref="MozcConverter.BuildNow"/>)。止めるのは持ち主。
-    /// null なら、答えを文節に分けずに返す (<see cref="Answer"/>)。</param>
-    public ZenzaiConverter(string serverPath, string modelPath, string serverRecords, MozcConverter? mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null)
+    public ZenzaiConverter(string serverPath, string modelPath, string serverRecords, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null)
     {
         _serverRecords = serverRecords;
-        _mozc = mozc;
         _time = time ?? TimeProvider.System;
         _serverPath = serverPath;
         _modelPath = modelPath;
@@ -126,7 +119,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     }
 
     /// <summary>すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。</summary>
-    internal ZenzaiConverter(Uri endpoint, MozcConverter? mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", "", mozc, timeoutMs, time)
+    internal ZenzaiConverter(Uri endpoint, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", "", timeoutMs, time)
     {
         _fixedEndpoint = endpoint;
         _endpoint = endpoint;
@@ -160,9 +153,6 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         lock (_gate) EnsureStarting();
     }
 
-    /// <summary>文脈は、文をまたぐ文章 (<see cref="EngineContext.Passage"/>)。無ければ「。」(文の始まり)。</summary>
-    public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => Ask(request)?.Clauses;
-
     /// <summary>Zenzai が書いた文字。読みと合うかは <see cref="EngineConverter"/> が辞書で確かめる。答えが無ければ null。</summary>
     public string? Answer(ConversionRequest request) => Ask(request)?.Written;
 
@@ -185,11 +175,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         lock (_gate)
         {
             _cache.Clear();
-            _unbuilt.Clear();
         }
     }
-
-    public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Known(request)?.Clauses;
 
     /// <summary><see cref="Answer"/> のうち、控えにあるもの。</summary>
     public string? CachedAnswer(ConversionRequest request) => Known(request)?.Written;
@@ -215,9 +202,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     {
         var (hiragana, before) = (request.Hiragana, request.Before);
         if (string.IsNullOrEmpty(hiragana) || hiragana.Length > MaxReading || !IsAvailable || IsResting) return null;
-        var context = _mozc is null ? EngineContext.Tail(before) : EngineContext.Passage(before) ?? NeutralContext;
-        // Zenzai の答えだけを使うときは、頼む文が同じなら (記号の全角と半角が違うだけなら) 頼み直さない
-        return new LiveRequest(hiragana, context, _mozc is null ? Prompt(hiragana, context) : context + "\u0000" + hiragana);
+        var context = EngineContext.Tail(before);
+        return new LiveRequest(hiragana, context, Prompt(hiragana, context));
     }
 
     private readonly record struct LiveRequest(string Hiragana, string Context, string Key);
@@ -226,16 +212,10 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     {
         try
         {
-            // 答えが無くても知らせる。ライブ変換の表示 (ZenzaiUse.Require) は Zenzai の答えを待って Mozc の答えを見せていないので、
-            // 時間切れで休む・続けて失敗して諦めると、Mozc の答えに替える。知らせないと、次の打鍵まで表示がかなのまま。
-            // 知らせて再描画しても、休む間は頼まず、答えが無かった読みは頼み直さない (_cache) ので、同じ読みを頼み続けない。
-            // Mozc が答えなかったときは知らせない。表示が変わる答えが無く、知らせると Mozc が休む間、再描画が同じ読みを頼み続ける
-            if (_mozc is null ? AnswerNow(request) : ConvertNow(_mozc, request.Hiragana, request.Context, request.Key)) ResultReady?.Invoke();
+            if (AnswerNow(request)) ResultReady?.Invoke();
         }
         catch
         {
-            // 失敗は ConvertNow の中で null にするので、ここに来るのはコードの誤り。使い続けると要求のたびに同じ例外になるので諦め
-            // (ZenzaiHolder が止めて作り直す)、例外は背景の処理の一番外 (LatestRequestWorker) に投げてログに 1 回書く
             Fail();
             throw;
         }
@@ -267,66 +247,6 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         }
         else if (!answered) _failures++;
         else { _failures = 0; _timingOutSince = 0; _hasAnswered = true; }
-    }
-
-    // Mozc が答えなかったので答えを文節に分けられなかった (Mozc が戻るまで結果が決まらない) なら false
-    private bool ConvertNow(MozcConverter mozc, string hiragana, string context, string key)
-    {
-        string? completed;
-        lock (_gate) _unbuilt.Remove(key, out completed);
-        var slow = false;
-        if (completed is null)
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(_timeoutMs), _time);
-            completed = Complete(hiragana, context, timeout.Token);
-            // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも _timeoutMs より短く測れて、失敗に数えてしまう
-            slow = timeout.IsCancellationRequested;
-        }
-        var answer = completed is null ? null : DropUntypedReading(mozc, hiragana, completed);
-        // 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も、Mozc の候補 (かなのまま) で作れれば使う (#1975)。
-        // Mozc の候補で作れない答えは使わない。llama-server は答えたので、失敗には数えない
-        var built = answer is null ? null : mozc.BuildNow(hiragana, answer);
-        var clauses = (built as ClauseBuild.Built)?.Clauses.Select(DropUntypedSentenceEnd).ToList();
-        lock (_gate)
-        {
-            Count(answered: answer is not null, slow);
-            if (_cache.Count >= MaxCache) _cache.Clear();
-            if (_unbuilt.Count >= MaxCache) _unbuilt.Clear();
-            // 遅いときは覚えない (休み明けにまた頼む)。答えが無かったことは覚える (_cache)
-            if (built is ClauseBuild.Unanswered) _unbuilt[key] = completed!;
-            else if (!slow) _cache[key] = clauses is null ? null : new Reply(clauses);
-        }
-        return built is not ClauseBuild.Unanswered;
-    }
-
-    /// <summary>
-    /// Zenzai が選んだ候補の終わりに打っていない文末の記号があり、それを除いた候補もあれば、除いた候補にする (どうする → どうする？ は どうする に)。
-    /// Mozc の辞書には、同じ読みで文末の記号の付いた語 (どうする？・東京!) もある。語の途中の記号と . - は、表記の一部 (ジョン・レノン、ワシントンD.C.、RPG-7) なので除かない。
-    /// Mozc の 1 番目の候補は、辞書でいちばん使われる表記なのでそのまま。
-    /// </summary>
-    private static ConversionClause DropUntypedSentenceEnd(ConversionClause clause)
-    {
-        if (SentenceEnds.Contains(clause.Reading[^1])) return clause;
-        var candidates = (clause.Candidates ?? []).Select(c => TextChars.NormalizeHalfWidth(c, clause.Reading)).ToList();
-        var plain = clause.Text.AsSpan().TrimEnd(SentenceEnds).ToString();
-        return candidates.FirstOrDefault() != clause.Text && candidates.Contains(plain) ? clause with { Text = plain } : clause;
-    }
-
-    private const string SentenceEnds = "？?！!。、…";
-
-    /// <summary>
-    /// Zenzai の答えが、まだ打っていない読みまで補っていれば (にゅうりょ → 入力、せっていをへんこ → 設定を変更)、最後の漢字の並びを打った読みのかなに戻す (issue #1511)。
-    /// 漢字は読みの何文字にも当たるので、<see cref="IsPlausible"/> では分からない。
-    /// Mozc の候補で作れる答えは、逆変換の読みが打った読みより長くても正しい (ぶんぴ → 分泌 の逆変換は ぶんぴつ)。
-    /// Mozc が答えるまで待つので、ワーカーから呼ぶ。
-    /// </summary>
-    internal static string DropUntypedReading(MozcConverter mozc, string hiragana, string answer)
-    {
-        // かなが読みと合わない答えは、ここでは直さない (Mozc の候補で作れなければ使わない: MozcConverter.BuildNow)
-        if (!IsPlausible(hiragana, answer) || mozc.IsBuiltFromCandidatesNow(hiragana, answer) != false || mozc.Reading(answer) is not { } reading
-            || reading.Length <= hiragana.Length || !reading.StartsWith(hiragana, StringComparison.Ordinal)) return answer;
-        var head = answer[..(answer.AsSpan().LastIndexOfAnyInRange('ぁ', 'ヿ') + 1)];
-        return mozc.Reading(head) is { } typed && hiragana.StartsWith(typed, StringComparison.Ordinal) ? head + hiragana[typed.Length..] : hiragana;
     }
 
     /// <summary>zenz v3 系に渡す文は、文脈を先に置く。v2 の順序では前の文章が変換結果に混ざることがある。</summary>

@@ -134,7 +134,11 @@ public sealed class MeltypeRuntime : IDisposable
     /// 入力欄の本体が使う変換エンジン (同梱の辞書と、設定で ON なら Zenzai) を用意する。<see cref="CreateHost"/> の前に 1 回呼ぶ。止めるのは <see cref="Dispose"/>。
     /// appDirectory は、同梱の Zenzai (zenzai/) を置いたフォルダー。
     /// </summary>
-    public void StartConverter(string appDirectory) => _converter = CreateConverter(appDirectory);
+    public void StartConverter(string appDirectory)
+    {
+        Detection.LanguageEngine.SetDictionaryDirectory(appDirectory);
+        _converter = CreateConverter(appDirectory);
+    }
 
     private EngineConverter? _converter;
 

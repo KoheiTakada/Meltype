@@ -22,8 +22,7 @@
     <InternalsVisibleTo Include="Meltype.Windows.DevTools" />
     <EmbeddedResource Include="..\..\dictionaries\words\*.txt" LogicalName="Meltype.dictionaries.words.%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\dictionaries\special\*.txt" LogicalName="Meltype.dictionaries.special.%(Filename)%(Extension)" />
-    <!-- Mozc の命令と品詞の定義 (native/mozc/src は Mozc の src/ の写し。Conversion/Engines/MozcServer.cs) -->
-    <Protobuf Include="..\..\native\mozc\src\**\*.proto" ProtoRoot="..\..\native\mozc\src" GrpcServices="None" Access="Internal" />
+    <!-- 品詞の定義 (native/mozc/src/data/rules/*.def: Conversion/Engines/MozcPos.cs・UserWordForms.cs) -->
     <EmbeddedResource Include="..\..\native\mozc\src\data\rules\*.def" LogicalName="Meltype.mozc.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
@@ -31,7 +30,5 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.IO.Hashing" Version="11.0.1" />
-    <PackageReference Include="Google.Protobuf" Version="3.36.2" />
-    <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="all" />
   </ItemGroup>
 </Project>

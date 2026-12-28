@@ -22,7 +22,7 @@ internal static class EmojiGenerator
 
     public static void Run(string annotations, string derived, string output)
     {
-        using var converter = new Conversion.Engines.MozcConverter(new Conversion.Engines.MozcServer(MozcServerPath.Find(), Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
+        var converter = new Conversion.Engines.EngineConverter(Detection.CompositionDetector.CreateDefault().Engine);
         var readingCache = new Dictionary<string, string?>();
         string? ReadingOf(string term)
         {

@@ -24,7 +24,7 @@ namespace Meltype.CApi;
 public static unsafe class Exports
 {
     /// <summary>
-    /// 最初に 1 回呼ぶ。appDirectory は同梱の Zenzai (zenzai/) を置いたフォルダー。変換エンジンを用意できれば 1。
+    /// 最初に 1 回呼ぶ。appDirectory は同梱の meltype.dic・Zenzai (zenzai/) を置いたフォルダー。変換エンジンを用意できれば 1。
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_init")]
     public static int Init(byte* appDirectory)
@@ -52,10 +52,10 @@ public static unsafe class Exports
     private static bool s_lateResults;
 
     /// <summary>
-    /// Android 版の meltype_init。mozcRequest は、前の変換エンジン (アプリのプロセスの Mozc) に頼む関数で、今は呼ばない。
+    /// Android 版の meltype_init。変換辞書 (meltype.dic) は環境変数 MELTYPE_DIC で渡す。
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_android_init")]
-    public static int AndroidInit(delegate* unmanaged<byte*, byte*> mozcRequest)
+    public static int AndroidInit()
     {
         try
         {

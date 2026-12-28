@@ -102,8 +102,6 @@ internal static class Repro
             var result = Run(Create, typed, "enter", hasMozc);
             Console.WriteLine($"  Enter: {result.Committed}");
             if (result.Converted is { } converted) Console.WriteLine($"  Space: {converted}");
-            // 前の行の控えを次の行に持ち越さない
-            henkan.Reset();
         }
         henkan.Shutdown();
     }
@@ -304,9 +302,6 @@ internal sealed class Henkan
         if (_zenzai.IsValueCreated) _zenzai.Value?.Dispose();
     }
 
-    /// <summary>対話モードで前の行の状態を持ち越さないための区切り (V2 エンジンは行ごとに新しい変換器を作るため何もしない)。</summary>
-    public void Reset() { }
-
     private readonly bool _judgeOnly;
     private readonly Lazy<Detection.CompositionDetector> _detector = new(() => Detection.CompositionDetector.CreateDefault());
     private readonly Lazy<Conversion.Engines.ZenzaiConverter?> _zenzai;
@@ -319,7 +314,7 @@ internal sealed class Henkan
         _zenzai = new(() => !judgeOnly &&
             Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is { Length: > 0 } server &&
             Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is { Length: > 0 } model
-                ? new Conversion.Engines.ZenzaiConverter(server, model, Conversion.Engines.ZenzaiConverter.ServerRecords(Meltype.Config.AppPaths.DataDirectory), mozc: null, ZenzaiTimeoutMs)
+                ? new Conversion.Engines.ZenzaiConverter(server, model, Conversion.Engines.ZenzaiConverter.ServerRecords(Meltype.Config.AppPaths.DataDirectory), ZenzaiTimeoutMs)
                 : null);
     }
 

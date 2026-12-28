@@ -32,7 +32,7 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
     /// <summary>漢字かな交じりの文の読み。再変換で使う。</summary>
     public string? Reading(string text) => string.IsNullOrWhiteSpace(text) ? null : engine.Converter.ReadingOf(text);
 
-    private IReadOnlyList<ConversionClause>? Convert(ConversionRequest request, Func<ZenzaiConverter, ConversionRequest, string?> ask)
+    private ConversionClause[]? Convert(ConversionRequest request, Func<ZenzaiConverter, ConversionRequest, string?> ask)
     {
         var before = request.Before ?? "";
         // 聞かない読みでも、Zenzai は起動しておく (次の文の答えに間に合うように)
