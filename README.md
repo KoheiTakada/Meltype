@@ -41,7 +41,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/demo.svg" alt="kyouhagoogledekensaku と打つと、今日はgoogleで検索 になる" width="640">
+  <img src="docs/images/demo.svg" alt="kyouhagoogledekensaku と打つと、今日はGoogleで検索 になる" width="640">
 </p>
 
 <br><br>
@@ -57,7 +57,7 @@
 
 
 ```
-kyouhagoogledekensaku    →  今日はgoogleで検索
+kyouhagoogledekensaku    →  今日はGoogleで検索
 ashitanomeetingwotsuika  →  明日のmeetingを追加
 I want to go to the park →  I want to go to the park
 ```
