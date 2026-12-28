@@ -8,7 +8,6 @@ using Meltype.Conversion.Engines;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
-using Meltype.Rewriting;
 
 namespace Meltype.Composition;
 
@@ -66,8 +65,8 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
         }
     }
 
-    /// <summary>学習を見ずに、書き換えの規則 (<see cref="ProperNounCase"/>) が raw を直す形。直さないなら null。</summary>
-    private string? AutoRecased(string raw) => properNouns is { } nouns ? ProperNounCase.Recase(raw, new TypedContext(word => nouns.Canonical(word), word => DictionarySource.CommonEnglishWords.Contains(word))) : null;
+    /// <summary>学習を見ずに、<see cref="ProperNounCase"/> が raw を直す形。直さないなら null。</summary>
+    private string? AutoRecased(string raw) => properNouns is { } nouns ? ProperNounCase.Recase(raw, new TypedEnglishContext(word => nouns.Canonical(word), word => DictionarySource.CommonEnglishWords.Contains(word))) : null;
 
     private void LearnTranslationsAndFormats(IReadOnlyList<ChosenClause> clauses)
     {
@@ -87,12 +86,15 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     private void LearnConversions(IReadOnlyList<ChosenClause> clauses, string precedingText, string followingText)
     {
         if (services.History is not { } history) return;
+        var input = string.Concat(clauses.Select(c => c.Reading));
         var before = new System.Text.StringBuilder(precedingText);
         for (var i = 0; i < clauses.Count; i++)
         {
             var clause = clauses[i];
             if (!clause.IsEnglish && ConversionHistory.IsLearnableReading(clause.Reading)
-                && clause.Text != clause.Raw && !clause.Translations.Contains(clause.Text) && Learnable(clause))
+                && !(clause.Text == clause.Raw && clause.Raw != clause.Reading)
+                && !ConversionHistory.IsPartOfWord(clause.Reading, input)
+                && !clause.Translations.Contains(clause.Text) && Learnable(clause))
             {
                 var after = string.Concat(clauses.Skip(i + 1).Select(c => c.Text)) + followingText;
                 history.Remember(clause.Reading, clause.Text, before.ToString(), clause.Changed, after);

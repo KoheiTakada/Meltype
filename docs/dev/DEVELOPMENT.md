@@ -23,7 +23,7 @@
 | `src/Meltype.Core.DevTools/` | 共通部分の調査・計測の CLI (`--repro`・`--perf`・`--accuracy` など) と、テストと共有する打鍵の土台 |
 | `src/Meltype.Windows.Tests/` | Windows 版のテスト (xUnit) |
 | `src/Meltype.Windows.DevTools/` | Windows 版の調査・パッケージ作成の CLI (`--tip-e2e`・`--runtime-closure` など) |
-| `dictionaries/words/` | 組み込みの語の辞書 (`表記<Tab>CLASS …<Tab>READING …`)。どのファイルも同じに扱う。形式は `src/Meltype.Core/Libraries/Lexicon/WordDictionary.cs` |
+| `dictionaries/words/` | 組み込みの語の辞書 (`表記<Tab>CLASS …<Tab>READING …`)。どのファイルも同じに扱う。形式は `src/Meltype.Core/Libraries/Lexicon/WordDictionary.cs`、読み・綴りの印 (`RARE`・`SHORTENED`・`MISSPELLED`) の付け方は [dictionaries/words/AGENTS.md](../../dictionaries/words/AGENTS.md) |
 | `dictionaries/special/` | ファイルごとに使い道と形式の違う組み込みの辞書 (読みの一覧・英単語・Mozc と Zenzai が誤変換する語・絵文字など)。使う側がファイルの名前で読む。語の辞書の形式のファイル (`WordDictionary.SpecialNames`) は `WordDictionaryTests`、ほかは `tools/check-dictionaries.ts` が検査する |
 | `tools/` | 辞書の生成と検査 |
 | `packaging/` | 配布用のファイル (インストーラー・自動更新・Meltype IME の登録) |
@@ -103,13 +103,15 @@ MELTYPE_MOZC="$PWD/native/mozc/bin/linux/mozc_server" dotnet test --project src/
 dotnet run --project src/Meltype.Core.DevTools -- --eval        # 品質テストの正解率と外れた例
 dotnet run --project src/Meltype.Core.DevTools -- --version     # 版 (Meltype.Core)
 dotnet run --project src/Meltype.Core.DevTools -- --repro kyouhagoogle enter   # 打ったときの見え方と確定の結果
+dotnet run --project src/Meltype.Core.DevTools -- --repro                       # 打つキーを 1 行ずつ入れて、Enter で確定した結果と Space で変換した結果を続けて見る (空の行で終わり。Mozc だけで打つ)
+(echo kyouhagoogle; echo exit node) | dotnet run --project src/Meltype.Core.DevTools -- --repro  # 標準入力から何語もまとめて試す
 dotnet run --project src/Meltype.Core.DevTools -- --repro 26niti space --learn "niti → （日）"  # 先に niti を （日） と確定して学習させてから打つ (--learn は 5 つまで)
 dotnet run --project src/Meltype.Core.DevTools -- --mixed-context  # 英単語が決め手になる変換の、種類ごとの正解率
 dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  # 遅延 (p95 / p99)・候補の数・控え・メモリ
 ```
 
-打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`・`--expect`) は、Mozc の `mozc_server` で漢字に変換します。`mozc_server` は `node tools/fetch-mozc.ts` で公開版の zip から取得します (`native/mozc/MOZC_RELEASE` の版)。環境変数 `MELTYPE_MOZC` を指定すれば、その `mozc_server` を使います。どちらも無ければエラーになります。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。
-`mozc_server` は、隣の `mozc.data` (語の辞書 `dictionaries/words/` の語と、変換エンジンの補正の語句 (`dictionaries/special/` の `cheap-zenzai-clone.txt`・`zenzai-guesses-wrong.txt`) を足した Mozc のデータ) を読みます。`mozc.data` が無ければ、語の辞書の語は Mozc の変換に出ません。公開版の `mozc.data` は、その版のときの辞書で作ったものです。`dictionaries/words/` や変換エンジンの補正の語句を変えたときと、`native/mozc/mozc.patch` や `MOZC_COMMIT` を変えたときは、[手元でビルド](../../native/mozc/README.md) した `mozc_server` (隣に `mozc.data` を置いたもの) を `MELTYPE_MOZC` に指定します。CI の `core` のステップ「精度の比較」と、チェック「報告の再現」も、ブランチでビルドした `mozc_server` と `mozc.data` を使います。
+打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`) は、Mozc の `mozc_server` で漢字に変換します。`mozc_server` は `node tools/fetch-mozc.ts` で公開版の zip から取得します (`native/mozc/MOZC_RELEASE` の版)。環境変数 `MELTYPE_MOZC` を指定すれば、その `mozc_server` を使います。どちらも無ければエラーになります。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。
+`mozc_server` は、隣の `mozc.data` (語の辞書 `dictionaries/words/` の語と、変換エンジンの補正の語句 (`dictionaries/special/` の `cheap-zenzai-clone.txt`・`zenzai-guesses-wrong.txt`) を足した Mozc のデータ) を読みます。`mozc.data` が無ければ、語の辞書の語は Mozc の変換に出ません。公開版の `mozc.data` は、その版のときの辞書で作ったものです。`dictionaries/words/` や変換エンジンの補正の語句を変えたときと、`native/mozc/mozc.patch` や `MOZC_COMMIT` を変えたときは、[手元でビルド](../../native/mozc/README.md) した `mozc_server` (隣に `mozc.data` を置いたもの) を `MELTYPE_MOZC` に指定します。CI の `core` も、ブランチでビルドした `mozc_server` と `mozc.data` で「精度の比較」と `ConversionCases/` の例を確かめます。
 
 `--repro`・`--jht` で Zenzai も比べるには、`MELTYPE_ZENZAI_SERVER` に llama-server、`MELTYPE_ZENZAI_MODEL` に zenz の GGUF を指定します (Mozc だけの結果と並べて `zenzai` に出ます)。
 

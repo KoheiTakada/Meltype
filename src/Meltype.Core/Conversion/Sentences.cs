@@ -5,7 +5,6 @@ using System.Text;
 using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Libraries.Chars;
-using Meltype.Rewriting;
 
 namespace Meltype.Conversion;
 
@@ -126,9 +125,9 @@ internal static class Sentences
         if (texts.Count < 2) return null;
         // どちらも日本語 1 文節の読み分け (tanni の 単に/単位 など) で、別案の読みが学習済みなら先頭にする
         var keys = texts.Keys.ToList();
-        if (alternatives[0] is [var first] && !first.IsEnglish && env.LearnedConversion(first.Reading) != first.First)
+        if (alternatives[0] is [var first] && !first.IsEnglish && env.LearnedConversion(first.Reading, text) != first.First)
         {
-            var learned = keys.FindIndex(1, k => texts[k] is [var alt] && !alt.IsEnglish && env.LearnedConversion(alt.Reading) == alt.First);
+            var learned = keys.FindIndex(1, k => texts[k] is [var alt] && !alt.IsEnglish && env.LearnedConversion(alt.Reading, text) == alt.First);
             if (learned > 0)
             {
                 var chosen = keys[learned];
@@ -176,6 +175,7 @@ internal static class Sentences
         var at = utility.Placement switch
         {
             UtilityPlacement.Prepend => 0,
+            UtilityPlacement.AfterFirst when reading is null => Math.Min(1, built.Count),
             // 最初の候補がかな (いう) でも、その後ろに足す
             UtilityPlacement.AfterFirst => kana.Select(c => built.Count > 1 ? built.IndexOf(c, 1) : -1).Where(i => i >= 0).DefaultIfEmpty(built.Count).Min(),
             _ => kana.Select(c => built.IndexOf(c)).DefaultIfEmpty(-1).Max() + 1 is var after && after > 0 ? after : built.Count,
@@ -211,7 +211,7 @@ internal static class Sentences
         var raw = TypedText.Of(text, env).Raw;
         var reading = ClauseCandidates.RomajiReading(env, raw);
         List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, EngineClauses.SegmentBefore(env, ""), ConversionUse.Sentence);
-        var english = ClauseCandidates.EnglishCandidates(env, RewriteRules.Word(raw, env.Rewriting));
+        var english = ClauseCandidates.EnglishCandidates(env, raw, TypedEnglish.Word(raw, env.TypedEnglish));
         return new Clause.English(raw, preferJapanese ? ClauseCandidates.Distinct([.. romaji, .. english]) : ClauseCandidates.Distinct([.. english, .. romaji]))
         {
             Raw = raw,
@@ -224,8 +224,11 @@ internal static class Sentences
         Clause clause = new Clause.Japanese(reading, ClauseCandidates.JapaneseCandidates(env, reading, string.Concat(clauses.Select(c => c.First)), null, ConversionUse.Sentence)) { Raw = TypedText.Of(text, env).Raw };
         // 文の中の文節と同じく、文脈の手がかりか、前に選び直した語を最初の候補にする (ConvertWithEngine)
         var before = EngineClauses.CueBefore(env) + EngineClauses.EnglishInComposition(text, env);
-        var surrounding = before + (env.Context().FollowingText ?? "");
-        if ((env.Sources.ContextRules?.Choose(reading, surrounding, clause.First) ?? env.LearnedConversion(reading, before, clause.First)) is { } preferred)
+        var following = env.Context().FollowingText ?? "";
+        var surrounding = before + following;
+        if ((env.Sources.ContextRules?.Choose(reading, surrounding, clause.First)
+            ?? env.ContextualLearnedConversion(reading, before, clause.First, following)
+            ?? env.LearnedConversion(reading, text)) is { } preferred)
             clause = ClauseCandidates.Prefer(clause, preferred);
         return ClauseCandidates.WithTypedCandidates(text, env, EngineClauses.KeepTypedSymbols(text, clause, reading));
     }

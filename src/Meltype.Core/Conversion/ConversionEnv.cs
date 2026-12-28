@@ -5,6 +5,7 @@ using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Learning;
+using Meltype.Rewriting;
 
 namespace Meltype.Conversion;
 
@@ -20,6 +21,9 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// false なら答えるまで待つ (--repro・--self-test)。
     /// </summary>
     public bool LateResults { get; init; }
+
+    /// <summary>変換した文を書き換える規則。null なら書き換えない。</summary>
+    public IRewriter? Rewriter => Settings.KeigoMode ? KeigoRewriter.Instance : null;
 
     /// <summary>変換エンジンの答えを待ってよい時刻。</summary>
     public Engines.Deadline Deadline { get; init; } = Engines.Deadline.Unbounded;
@@ -49,8 +53,12 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// <summary>Windows に登録されている、別のビルドの Meltype IME の版 (Ime の IImeEnvironment.OtherTipVersion。「ばーじょん」の候補に出す)。</summary>
     public Func<string?> OtherTipVersion { get; init; } = () => null;
 
-    /// <summary>ユーザーが選び直して覚えた、読み reading の変換 (次から最初の候補にする)。無ければ null。</summary>
-    public string? LearnedConversion(string reading) => Sources.History?.Get(reading);
+    /// <summary>
+    /// ユーザーが選び直して覚えた、読み reading の変換 (次から最初の候補にする)。無ければ null。
+    /// text は reading を含む入力。語の一部の数字には使わない (<see cref="ConversionHistory.IsPartOfWord"/>)。
+    /// </summary>
+    public string? LearnedConversion(string reading, CompositionTextState text) =>
+        ConversionHistory.IsPartOfWord(reading, text.TypedRaw) ? null : Sources.History?.Get(reading);
 
     /// <summary>直前の文脈 (preceding) と直後の文脈 (following) に合う文脈学習の変換。無ければ null。</summary>
     public string? ContextualLearnedConversion(string reading, string preceding, string? engineText = null, string? following = null) =>
@@ -67,7 +75,7 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     private int? SurfaceCost(string word) => Detector.Engine.Converter.Dictionary.MinSurfaceCost(word);
 
     /// <inheritdoc/>
-    protected override string? ProperNounCanonical(string word) => LearnedConversion(word) == word ? null : base.ProperNounCanonical(word);
+    protected override string? ProperNounCanonical(string word) => Sources.History?.Get(word) == word ? null : base.ProperNounCanonical(word);
 }
 
 /// <summary>文節を作る処理が使う辞書・学習データと、設定でない外の入力。Composition の CompositionServices がこれを継ぐ。</summary>

@@ -34,7 +34,7 @@ internal static class LiveConversion
     private static List<TypingClause.Converted> ConvertLive(CompositionTextState text, ConversionEnv env, string kana, string before)
     {
         var clauses = EngineClauses.PostProcessJapaneseClauses(EngineClauses.ConvertJapaneseSegment(text, env, kana, before, ConversionUse.Sentence), env, before);
-        return [.. clauses.Select(clause => LiveClause(clause, env))];
+        return [.. clauses.Select(LiveClause)];
     }
 
     /// <summary>
@@ -78,7 +78,7 @@ internal static class LiveConversion
         return null;
     }
 
-    private static TypingClause.Converted LiveClause(Clause clause, ConversionEnv env)
+    private static TypingClause.Converted LiveClause(Clause clause)
     {
         // ライブ変換は、かなで打った部分を英字にしない (#2604)。英字表記にするかは変換エンジンの辞書でなく打ち方で決まり、
         // 英字は Space の候補で選ぶ。英字になるのは、打った英字と、変換エンジンが登録した語にした変換だけ。

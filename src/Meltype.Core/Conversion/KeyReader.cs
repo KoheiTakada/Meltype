@@ -41,6 +41,7 @@ internal sealed class TextReading(CompositionTextState state)
 /// <summary>
 /// 打ったもの (<see cref="TypedKey"/>) を 1 要素ずつ読みに足す処理と、確定・変換に使う読みの仕上げ (数字の後ろの単位・笑いの w)。
 /// 作っている途中の読み (<see cref="TextReading"/>) を書き換えるだけで、キャッシュは持たない。
+/// キーの位置による配列 (SKY 配列・かなの配列) は <see cref="Input.KeyLayer"/> が受け持つ。
 /// </summary>
 internal static class KeyReader
 {
@@ -231,7 +232,7 @@ internal static class KeyReader
     private static void SplitLoneNs(TextReading state, TextEnv env)
     {
         // SKY 配列は ん のキーがあるので、打ったとおりに読む (うんあ を うんな にしない)
-        if (env.Settings.RomajiLayout == Input.RomajiLayout.Sky) return;
+        if (env.Settings.InputLayout == Input.InputLayout.Sky) return;
         var typed = TypedText.Of(state, env);
         var loneNs = env.Detector.LoneNs(typed.Raw, typed.Conditions(), allJapanese: state.Mode != DisplayMode.Auto);
         if (loneNs.Count == 0) return;

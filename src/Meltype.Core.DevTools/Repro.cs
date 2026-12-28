@@ -72,8 +72,40 @@ internal static class Repro
 
     public static void Type(Henkan henkan, IReadOnlyList<string> args)
     {
+        if (args.Count == 0)
+        {
+            Interactive(henkan);
+            return;
+        }
         var request = Request.Parse(args);
         Type(henkan, request.Keys, request.Last, request.Lessons, request.Context);
+    }
+
+    /// <summary>1 行に 1 つ打ったキーを読み、Enter で確定した結果と Space で変換した結果を出す (起動は 1 回。空の行で終わる)。Mozc だけで打つ。</summary>
+    private static void Interactive(Henkan henkan)
+    {
+        Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+        var hasMozc = henkan.Engine is not null;
+        TypingHarness.Keyboard Create() => hasMozc ? henkan.Keyboard() : new() { Private = true };
+        Console.WriteLine($"打つキーを 1 行ずつ入れてください (変換エンジン: {henkan.EngineName}。空の行で終わり)");
+        while (true)
+        {
+            Console.Write("> ");
+            if (Console.ReadLine() is not { } line || string.IsNullOrWhiteSpace(line)) break;
+            // キーとして打てない文字 (かな・全角の英字) だけの行は、空の行と違って終わりにせず飛ばす
+            var typed = Keys(line);
+            if (typed.Length == 0)
+            {
+                Console.WriteLine("  打てるキー (英字・数字・記号と空白) がありません");
+                continue;
+            }
+            var result = Run(Create, typed, "enter", hasMozc);
+            Console.WriteLine($"  Enter: {result.Committed}");
+            if (result.Converted is { } converted) Console.WriteLine($"  Space: {converted}");
+            // 前の行の控えを次の行に持ち越さない
+            henkan.Reset();
+        }
+        henkan.Shutdown();
     }
 
     // 英字・数字・記号と空白だけ (それ以外の文字はキーとして打てない)
@@ -186,7 +218,7 @@ internal static class Repro
     }
 }
 
-/// <summary>Pull Request のチェック (.github/workflows/core.yml・pr-expectations.yml) で使う結果の出力。</summary>
+/// <summary>Pull Request のチェック (.github/workflows/core.yml) で使う結果の出力と、例の確かめ方。</summary>
 internal static class Checks
 {
     private static readonly JsonSerializerOptions Json = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true };
@@ -210,18 +242,6 @@ internal static class Checks
         Console.WriteLine($"正解した例: {cases.Count(c => c.ok == true)}/{cases.Count(c => c.ok is not null)}、期待の無い例: {cases.Count(c => c.ok is null)}");
     }
 
-    /// <summary>「入力 → 期待」の一覧を確かめた結果を JSON で出す (チェック「報告の再現」が Pull Request の本文の例に使う)。</summary>
-    public static void Expect(Henkan henkan, string input, string output) =>
-        File.WriteAllText(output, JsonSerializer.Serialize(Expectations(henkan, ReadCases(input)).Select(e => new { typed = e.Typed, expected = e.Expected, kind = e.Kind, actual = e.Actual, ok = e.Ok }), Json));
-
-    /// <summary>1 行に「入力&lt;Tab&gt;期待」の一覧。</summary>
-    private static List<(string Typed, string Expected)> ReadCases(string file) => File.ReadAllLines(file).Select(line =>
-    {
-        var parts = line.Split('\t');
-        if (parts.Length != 2) throw new FormatException($"Expected exactly two tab-separated columns in {file}: {line}");
-        return (parts[0].Trim(), parts[1].Trim());
-    }).Where(c => c.Item1.Length > 0 && c.Item2.Length > 0).ToList();
-
     /// <summary>例の入力。かなだけなら読み、ほかは打つキー。</summary>
     private abstract record Input
     {
@@ -238,7 +258,8 @@ internal static class Checks
 
     internal sealed record Expectation(string Typed, string Expected, string Kind, string Actual, bool Ok);
 
-    /// <summary>1 つの例を、アプリと同じ Meltype キーボード (--judge-only でなければ Mozc で変換) で確かめる。前に確かめた例の影響は受けない。</summary>
+    /// <summary>1 つの例を、アプリと同じ Meltype キーボード (--judge-only でなければ Mozc で変換) で確かめる。前に確かめた例の影響は受けない。
+    /// 呼ぶのは ConversionCaseTests (Typing/ConversionCases/ の TSV)。</summary>
     internal static Expectation Verify(Henkan henkan, string typed, string expected)
     {
         switch (Input.Parse(typed))
@@ -265,11 +286,6 @@ internal static class Checks
         }
     }
 
-    private static List<Expectation> Expectations(Henkan henkan, IEnumerable<(string Typed, string Expected)> list)
-    {
-        var results = list.Select(c => Verify(henkan, c.Typed, c.Expected)).ToList();
-        return results;
-    }
 }
 
 /// <summary>
@@ -287,6 +303,9 @@ internal sealed class Henkan
     {
         if (_zenzai.IsValueCreated) _zenzai.Value?.Dispose();
     }
+
+    /// <summary>対話モードで前の行の状態を持ち越さないための区切り (V2 エンジンは行ごとに新しい変換器を作るため何もしない)。</summary>
+    public void Reset() { }
 
     private readonly bool _judgeOnly;
     private readonly Lazy<Detection.CompositionDetector> _detector = new(() => Detection.CompositionDetector.CreateDefault());

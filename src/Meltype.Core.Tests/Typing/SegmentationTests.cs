@@ -131,7 +131,7 @@ public static class SegmentationTests
         ("greedflation", "greedflation"), // #692
         ("englishtojapanesewomazeteuteru", "englishとjapaneseをまぜてうてる"), // #712
         ("binge-watch", "binge-watch"), // #724
-        ("openstreetmap", "openstreetmap"), // #725
+        ("openstreetmap", "OpenStreetMap"), // #725
         ("malvertising", "malvertising"), // #726
         ("ad-blocker", "ad-blocker"), // #727
         ("adtech", "adtech"), // #730
@@ -141,7 +141,7 @@ public static class SegmentationTests
         ("tver", "TVer"), // #735。TVer は語の辞書の固有名詞なので、小文字で打っても TVer の大文字小文字になる
         ("changesuru", "changeする"), // #411
         ("imaopenno", "いまopenの"), // #485
-        ("mozcgamiteirutohaie", "mozcがみているとはいえ"), // #249
+        ("mozcgamiteirutohaie", "Mozcがみているとはいえ"), // #249
         ("DeVitode", "DeVitoで"), // #268
         ("kachiwodefinesuru", "かちをdefineする"), // #421
         ("mondaiwodefusesuru", "もんだいをdefuseする"), // #419
@@ -172,7 +172,7 @@ public static class SegmentationTests
         k.Type("dena ");
         Assert.Equal("でな", string.Concat(k.Host.View!.Clauses!));
         Assert.True(k.Host.View.Candidates.Contains("DeNA"), string.Join(" ", k.Host.View.Candidates));
-        // 読みがどれも RARE の語 (domain-medical.generated.txt の NOUN の sepsis・vancomycin) は固有名詞でないので、知っている英単語のまま
+        // 読みがどれも RARE の語 (medical.generated.txt の NOUN の sepsis・vancomycin) は固有名詞でないので、知っている英単語のまま
         foreach (var word in new[] { "sepsis", "vancomycin" })
         {
             var m = new Keyboard();
@@ -192,7 +192,7 @@ public static class SegmentationTests
         {
             var k = new Keyboard();
             k.Type(word + "\n");
-            // 大文字小文字は固有名詞の表記の規則 (RewriteTests) で決まる。ここは英字のまま確定するかを確かめる
+            // 大文字小文字は固有名詞の表記の規則 (ProperNounCaseTests) で決まる。ここは英字のまま確定するかを確かめる
             Assert.True(string.Equals(word, k.Host.Document, StringComparison.OrdinalIgnoreCase), $"{word} → {k.Host.Document}");
         }
 
@@ -201,7 +201,7 @@ public static class SegmentationTests
         {
             var k = new Keyboard();
             k.Type(word + "\n");
-            Assert.Equal(word, k.Host.Document);
+            Assert.Equal(word, k.Host.Document, ignoreCase: true);
         }
 
         // 逆向き: 語の後ろに続く日本語は日本語のまま
@@ -1010,12 +1010,12 @@ public static class SegmentationTests
     [Fact]
     public static void Dictionary_JapaneseWords()
     {
-        // 語の辞書の語 (general.txt の パッチ・一目惚れ)。pat + ち・ひとめ + bore にしない
+        // 語の辞書の語 (software.txt の パッチ・general.txt の 一目惚れ)。pat + ち・ひとめ + bore にしない
         CheckEnterCommits(("patti", "ぱっち"), ("hitomebore", "ひとめぼれ"));
-        // 語の辞書の語 (general.txt の トグる・ビルド・マージ・ありゃ・磐越・ラプラタ・犬神家)。と + guru・びる + doha・ar + や にしない
+        // 語の辞書の語 (software.txt の トグる・ビルド・マージ、spoken.txt の ありゃ、general.txt の 磐越・ラプラタ、works.txt の 犬神家)。と + guru・びる + doha・ar + や にしない
         CheckEnterCommits(("toguru", "とぐる"), ("birudoha", "びるどは"), ("datte.ma-ji", "だって。まーじ"), ("arya", "ありゃ"), ("bannetu", "ばんえつ"),
             ("rapuratagawa", "らぷらたがわ"), ("inugamikenoitizoku", "いぬがみけのいちぞく"));
-        // 語の辞書の語 (general.txt の 地学)。chi + がく にしない。英単語の chi は今までどおり
+        // 語の辞書の語 (school-subjects.txt の 地学)。chi + がく にしない。英単語の chi は今までどおり
         CheckEnterCommits(("chigaku", "ちがく"), ("chigakunobenkyou", "ちがくのべんきょう"), ("chi", "chi"), ("chi squared", "chi squared"), ("chiwotukau", "chiをつかう"));
         // どっとえ (ドット絵) を 1 語にする: dot + とえ にしない (issue #2390)。辞書の語でない同じ形 (cut + として・bot + とえ) は今までどおり
         CheckEnterCommits(("dottoe", "どっとえ"), ("dottoha", "どっとは"), ("cuttosite", "cutとして"), ("cuttosuru", "cutとする"), ("bottoe", "botとえ"),
@@ -1033,7 +1033,7 @@ public static class SegmentationTests
     [Fact]
     public static void Dictionary_WordDictionaryReadings()
     {
-        // 分野の辞書の読み (domain-names.generated.txt の いたくらひでのり・えがみあやの)。hide・mia を英語にしない
+        // 分野の辞書の読み (person-names.generated.txt の いたくらひでのり・えがみあやの)。hide・mia を英語にしない
         CheckEnterCommits(("itakurahidenori", "いたくらひでのり"), ("egamiayano", "えがみあやの"), ("kinouhagazounoharidukewositta", "きのうはがぞうのはりづけをしった"),
             // 分野の辞書の読みは重い日本語の語なので、英単語は今までどおり (she を しぇ・babe を ばべ にしない)
             ("she", "she"), ("babe", "babe"), ("awaken", "awaken"),
@@ -1058,7 +1058,7 @@ public static class SegmentationTests
     [Fact]
     public static void Dictionary_EnglishWordsOfIssue2389()
     {
-        // treat-as-english.txt (assignee・sideload・linpeas・ver)・英語の固有名詞 (Mergify・Antigravity・Obsidian・KonomiTV)
+        // treat-as-english.txt (assignee・sideload・ver)・英語の固有名詞 (linpeas・Mergify・Antigravity・Obsidian・KonomiTV)
         CheckEnterCommits(("assignee", "assignee"), ("mergify", "Mergify"), ("sideload", "sideload"), ("antigravity", "antigravity"), ("linpeas", "linpeas"),
             ("obsidian", "obsidian"), ("konomitv", "KonomiTV"), ("verageru", "verあげる"));
     }

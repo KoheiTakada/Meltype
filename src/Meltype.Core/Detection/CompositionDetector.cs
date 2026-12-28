@@ -29,7 +29,7 @@ internal sealed class CompositionDetector
 
     private CompositionDetector(DetectorParts parts, IEnumerable<string> userJapaneseWords, LinkWeights weights, Action<string>? latticeTrace)
     {
-        Words = new WordJudge(parts.Romaji, parts.English, parts.Proper, parts.JapaneseKana, userJapaneseWords);
+        Words = new WordJudge(parts.Romaji, parts.English, parts.Proper, userJapaneseWords);
         Lattice = new ReadingLattice(Words, weights) { LatticeTrace = latticeTrace };
         Engine = new LanguageEngine(parts.Lexicon, parts.Keys);
     }
