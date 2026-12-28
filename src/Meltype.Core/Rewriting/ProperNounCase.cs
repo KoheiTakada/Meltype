@@ -16,11 +16,15 @@ internal static class ProperNounCase
         for (var i = 0; i < clauses.Count; i++)
         {
             if (clauses[i].Kind != RewriteClauseKind.English || Recase(clauses[i].Text, context) is not { } recased) continue;
-            if (!Separated(Outward(clauses, i, -1, context)) || !Separated(Outward(clauses, i, 1, context))) continue;
-            if (context.Quoted?.Invoke(string.Concat(clauses.Take(i).Select(c => c.Text))) == true) continue;
+            if (!StandsAlone(clauses, i, context)) continue;
             yield return new Rewrite(i, 1, [recased], RewriteClauseKind.English);
         }
     }
+
+    /// <summary>文節 i が、単独で書いた語か (ASCII の英数字につながらず、引用符・コードの中でもない)。</summary>
+    internal static bool StandsAlone(IReadOnlyList<RewriteClause> clauses, int i, TypedContext context) =>
+        Separated(Outward(clauses, i, -1, context)) && Separated(Outward(clauses, i, 1, context)) &&
+        context.Quoted?.Invoke(string.Concat(clauses.Take(i).Select(c => c.Text))) != true;
 
     /// <summary>打った語 raw を一覧の表記にした形 (iphone → iPhone、iphone's → iPhone's)。直さないなら null。</summary>
     internal static string? Recase(string raw, TypedContext context)
@@ -38,7 +42,7 @@ internal static class ProperNounCase
     /// 文節 i の前 (step = -1) か後ろ (step = 1) の文字を、近い順に。隣の文節の打った文字の後に、文節の並びの外の確定済みの文字 (キャレットの前・後ろ) が続く。
     /// Kana は日本語の文節の文字か (英字をかなで見せる)。
     /// </summary>
-    private static IEnumerable<(char Char, bool Kana)> Outward(IReadOnlyList<RewriteClause> clauses, int i, int step, TypedContext context)
+    internal static IEnumerable<(char Char, bool Kana)> Outward(IReadOnlyList<RewriteClause> clauses, int i, int step, TypedContext context)
     {
         for (var j = i + step; j >= 0 && j < clauses.Count; j += step)
         {
@@ -62,5 +66,5 @@ internal static class ProperNounCase
     }
 
     /// <summary>空白でない ASCII の文字として見せるか (日本語の文節の英字は含めない)。</summary>
-    private static bool IsAscii((char Char, bool Kana) c) => !(c.Kana && char.IsAsciiLetter(c.Char)) && char.IsAscii(c.Char) && !char.IsWhiteSpace(c.Char);
+    internal static bool IsAscii((char Char, bool Kana) c) => !(c.Kana && char.IsAsciiLetter(c.Char)) && char.IsAscii(c.Char) && !char.IsWhiteSpace(c.Char);
 }
