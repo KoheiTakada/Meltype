@@ -35,3 +35,5 @@
 小鳥遊ホシノ	CLASS PROPER_NOUN	READING たかなしほしの
 # Mozc の辞書にも無い (五度圏ず・ゴドケンズ になっていた)
 五度圏図	CLASS NOUN	READING ごどけんず
+# Zenzai が 神崎伊織 にする (Mozc だけなら カンザキイオリ)
+カンザキイオリ	CLASS PROPER_NOUN	READING かんざきいおり

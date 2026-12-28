@@ -134,11 +134,9 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
             AlphanumericModeSelected = _ => active ? core.Switch(false, toggle: false) : core.Unchanged(),
             CommitRequested = _ => core.CommitPending(),
             CommittedByApp = _ => core.CommittedOutside(),
-            // 番号は前の応答の一覧 (変換の候補か、予測変換の候補とその後ろに並べた入力中の文節の候補か) で読む
             CandidateClicked = clicked => clicked.CommitThroughClause && !active ? core.Unchanged()
-                : core.State.ListedPredictions ? core.SelectPrediction(clicked.Index)
-                : core.SelectCandidate(clicked.Index, clicked.CommitThroughClause),
-            CandidateHighlighted = highlighted => core.State.ListedPredictions ? core.Unchanged() : core.SelectCandidate(highlighted.Index),
+                : core.Candidate(clicked.Index, clicked.CommitThroughClause ? new CandidateAction.ChooseAndCommit() : new CandidateAction.Choose()),
+            CandidateHighlighted = highlighted => core.Candidate(highlighted.Index, new CandidateAction.Highlight()),
             ConversionFinished = _ => active && core.RefreshConversion() is { } refreshed ? refreshed : core.Unchanged(),
             CaretMoved = _ => core.Unchanged(),
             StateRequested = _ => core.Unchanged(),
@@ -154,7 +152,6 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         var japanese = ShowsJapanese();
         // 入力モードを明示的に切り替えて、表示するモードが変わったか
         var switched = output.SwitchedFromJapanese is { } wasJapanese && japanese != wasJapanese;
-        State.ListedPredictions = result.View is { } shown && SessionResult.ListsPredictions(shown) == true;
         var indicate = switched && settings.EffectiveModeIndicator != ModeIndicatorTiming.Never ||
             ImeFields.AnnouncesFocus(e) && settings.EffectiveModeIndicator == ModeIndicatorTiming.OnSwitchAndFocus;
         return new ImeState
@@ -268,12 +265,8 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     /// <summary>背景の変換の結果が届いたとき (変換エンジンの ResultReady を入力スレッドに移して呼ぶ)。表示が変わらないなら null (入力していない・候補を開いている)。</summary>
     public SessionResult? RefreshConversion() => Call(CompositionEnvFor(), c => CompositionController.RefreshConversion(State.Composition, c));
 
-    /// <summary>候補ウィンドウで候補をクリックしたとき。</summary>
-    public SessionResult SelectCandidate(int index, bool commitThroughClause = false) =>
-        Call(CompositionEnvFor(), c => CompositionController.SelectCandidate(State.Composition, c, index, commitThroughClause));
-
-    /// <summary>候補の一覧で予測変換の候補をクリックしたとき。その候補を確定する。後ろに並べた入力中の文節の候補なら、その文節までを確定する。</summary>
-    public SessionResult SelectPrediction(int index) => Call(CompositionEnvFor(), c => CompositionController.CommitPredictionAt(State.Composition, c, index));
+    /// <summary>候補の一覧の index 番目をクリックした・選択を動かしたとき。</summary>
+    public SessionResult Candidate(int index, CandidateAction action) => Call(CompositionEnvFor(), c => CompositionController.Candidate(State.Composition, c, index, action));
 
     /// <summary>入力欄を作り直さないフロント (Meltype キーボード) でも、外で変えたユーザー辞書を使う。</summary>
     private void RefreshUserDictionary(long now)

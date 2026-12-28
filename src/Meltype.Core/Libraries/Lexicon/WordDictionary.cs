@@ -199,7 +199,7 @@ internal static class WordDictionary
             {
                 var text = line[reading.Text];
                 if (!reading.Rare) wholeReadings.Add(text.ToString());
-                else if (ReachesMozcData(facts.Class, surface, facts.Variant, text, reading.Shortened, reading.Misspelled)) continue;
+                else if (ReachesMozcData(facts.Class, facts.Variant, text)) continue;
                 table.Append(text).Append('\t').Append(surface).Append('\n');
             }
         });
@@ -207,13 +207,12 @@ internal static class WordDictionary
 
     /// <summary>
     /// native/mozc/make-meltype-dictionary.py が Mozc のデータ (mozc.data) に入れる読みか (words_for_mozc と同じ条件)。
-    /// 入れるのは、活用しない日本語の語の読み。英字の語・VARIANT と SHORTENED と MISSPELLED の読み・記号は、
-    /// かなで打っても最初の候補にしないので入れない。ASCII とかなが混ざる読み (<see cref="IsAsciiKana"/>) は、英字の語も入れる。
+    /// 入れるのは、活用しない語の読み。VARIANT の読みは、かなで打っても最初の候補にしないので入れない。ASCII とかなが混ざる読み (<see cref="IsAsciiKana"/>) も入れる。
     /// </summary>
-    internal static bool ReachesMozcData(WordClass wordClass, ReadOnlySpan<char> surface, bool variant, ReadOnlySpan<char> reading, bool shortened, bool misspelled) =>
-        wordClass is WordClass.Noun or WordClass.ProperNoun or WordClass.SuruNoun or WordClass.Number or WordClass.Interjection &&
-        !variant && !shortened && !misspelled && !reading.IsEmpty &&
-        (IsAsciiKana(reading) || !surface.ContainsAny(AsciiLetters) && !reading.ContainsAnyExcept(MozcHiragana));
+    internal static bool ReachesMozcData(WordClass wordClass, bool variant, ReadOnlySpan<char> reading) =>
+        wordClass is WordClass.Noun or WordClass.ProperNoun or WordClass.SuruNoun or WordClass.Number or WordClass.Interjection or WordClass.Symbol &&
+        !variant && !reading.IsEmpty &&
+        (IsAsciiKana(reading) || !reading.ContainsAnyExcept(MozcHiragana));
 
     /// <summary>
     /// ASCII とかなが混ざる読み (IgGそがいやく・みとうjr・ぎんろう999・み=ご)。ASCII の部分は打った文字と照らす (Detection の ReadingLattice)。
