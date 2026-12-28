@@ -11,6 +11,7 @@
 #   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py skk SKK-JISYO.jinmei SKK-JISYO.fullname | node tools/to-word-dictionary.ts > dictionaries/words/person-names.generated.txt
 #   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> | node tools/to-word-dictionary.ts > dictionaries/words/laws.generated.txt
 #   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py wikidata railways.tsv | node tools/to-word-dictionary.ts > dictionaries/words/railways.generated.txt
+#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py academic mecab_thesaurus.zip | node tools/to-word-dictionary.ts > dictionaries/words/academic.generated.txt
 #
 # どの辞書も、Mozc (環境変数 MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せない語だけを入れる (DevTools の --mozc-convert)。
 #
@@ -23,7 +24,10 @@
 #     curl -G https://query.wikidata.org/sparql -H 'Accept: text/tab-separated-values' --data-urlencode query@railways.rq > railways.tsv
 #     railways.rq: SELECT DISTINCT ?item ?label ?kana WHERE { VALUES ?class { wd:Q728937 wd:Q249556 wd:Q15141321 }
 #                  ?item wdt:P31/wdt:P279* ?class; wdt:P17 wd:Q17; wdt:P1814 ?kana; rdfs:label ?label. FILTER(LANG(?label) = "ja") }
+#   科学技術用語形態素解析辞書 (JSTシソーラス 2015年版): https://dbarchive.biosciencedbc.jp/jp/mecab/desc.html (mecab_thesaurus.zip または展開した mecab_thesaurus.csv)
 # 標準ライブラリだけで動く (.xlsx は zip の中の XML を直接読む)。
+import csv
+import io
 import json
 import os
 import re
@@ -437,9 +441,37 @@ def wikidata(path):
     return header, entries, [], set()
 
 
+def academic(path):
+    entries = {}
+    p = Path(path)
+    if p.suffix.lower() == '.zip':
+        with zipfile.ZipFile(p) as z:
+            csv_name = next(name for name in z.namelist() if name.endswith('.csv'))
+            text = z.read(csv_name).decode('cp932', errors='replace')
+    else:
+        text = p.read_bytes().decode('cp932', errors='replace')
+    for row in csv.DictReader(io.StringIO(text)):
+        # 見出し語フラグが V (同義語) の行は、表層形ではなく見出し語の読みが入っている場合があるため C (見出し語) だけを使う
+        if row.get('Headword Flag') != 'C':
+            continue
+        word = row.get('Surface form', '')
+        reading = row.get("Reading('Furigana')", '')
+        if '?' in word or '\ufffd' in word or '\ufffd' in reading:
+            continue
+        add(entries, reading, word)
+    header = [
+        '# Meltype 分野の辞書: 学術・科学技術用語 (JSTシソーラス見出し語)',
+        '# 元データ: 科学技術用語形態素解析辞書 (JSTシソーラス 2015年版) https://dbarchive.biosciencedbc.jp/jp/mecab/desc.html',
+        '# クレジット: 科学技術用語形態素解析辞書 © バイオサイエンスデータベースセンター licensed under CC表示-継承4.0 国際',
+        '# ライセンス: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。この派生データも CC BY-SA 4.0。',
+        '# 加工: mecab_thesaurus.csv から見出し語フラグが C の行の表層形と読みを取り出し、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.generated.txt) は除いた。',
+    ]
+    return header, entries, [], set()
+
+
 def main():
     kind, *args = sys.argv[1:]
-    generated = {'medical': medical, 'it': it, 'skk': skk, 'laws': laws, 'wikidata': wikidata}[kind](*args)
+    generated = {'medical': medical, 'it': it, 'skk': skk, 'laws': laws, 'wikidata': wikidata, 'academic': academic}[kind](*args)
     header, entries, shortened, preserve = generated
     out = sys.stdout
     out.reconfigure(encoding='utf-8', newline='\n')
@@ -460,7 +492,7 @@ def main():
 
 
 # 分野ごとの語の品詞。元データの品詞は使わず、分野で決める (SKK 辞書の station・propernoun・jinmei は固有名詞)
-CLASSES = {'medical': 'NOUN', 'it': 'NOUN', 'skk': 'PROPER_NOUN', 'laws': 'PROPER_NOUN', 'wikidata': 'PROPER_NOUN'}
+CLASSES = {'medical': 'NOUN', 'it': 'NOUN', 'skk': 'PROPER_NOUN', 'laws': 'PROPER_NOUN', 'wikidata': 'PROPER_NOUN', 'academic': 'NOUN'}
 
 
 main()
