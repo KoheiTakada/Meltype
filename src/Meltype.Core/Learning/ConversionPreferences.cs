@@ -252,6 +252,27 @@ internal sealed class ConversionHistory
         if (removed) _saver.WriteNow();
     }
 
+    /// <summary>一覧の 1 行 (文脈学習の "表記 (文脈)"、または通常の変換学習の表記) だけを削除する。</summary>
+    public void Forget(string reading, string text)
+    {
+        if (Contextual.ForgetEntry(reading, text))
+        {
+            lock (_gate) Version++;
+            return;
+        }
+        var removed = false;
+        lock (_gate)
+        {
+            if (_entries.TryGetValue(reading, out var entry) && entry.Text == text)
+            {
+                _entries.Remove(reading);
+                removed = true;
+                Version++;
+            }
+        }
+        if (removed) _saver.WriteNow();
+    }
+
     /// <summary>読みが prefix で始まり prefix より長い、学習した変換の語 (新しく使ったものから。Entries() から探すのと同じ順)。</summary>
     public IEnumerable<string> TextsStartingWith(string prefix)
     {

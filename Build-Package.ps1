@@ -138,7 +138,9 @@ if (-not (Test-Path -LiteralPath $dicPath)) {
     throw "変換の辞書 (meltype.dic) がありません ($dicPath)。MELTYPE_DIC を指定するか native\dictionary\meltype.dic に生成してください。"
 }
 Copy-Item -LiteralPath $dicPath -Destination (Join-Path $app 'meltype.dic') -Force
-Write-Host "変換の辞書 (meltype.dic) を同梱しました。"
+Copy-Item -LiteralPath (Join-Path $root 'native\mozc\MOZC-LICENSE.txt') -Destination (Join-Path $app 'MOZC-LICENSE.txt') -Force
+Copy-Item -LiteralPath (Join-Path $root 'native\mozc\MOZC-UT-NOTICE.txt') -Destination (Join-Path $app 'MOZC-UT-NOTICE.txt') -Force
+Write-Host "変換の辞書 (meltype.dic) とライセンス通知を同梱しました。"
 
 # Zenzai (llama-server / zenz-v3.2-small) を取得して同梱する。
 # ハッシュが一致する場合は native\zenzai\cache を再利用する。
@@ -257,7 +259,7 @@ if ($Step -eq 'Build') {
 
 # アプリ本体・設定アプリ・Mozc・IME DLL・インストーラーエンジンに署名する。
 if ($Step -in 'All', 'Sign') {
-    Invoke-Sign (@(@('Meltype.exe', 'Meltype.dll', 'Meltype.Core.dll', 'MeltypeSettings.exe', 'mozc\mozc_server.exe') | ForEach-Object { Join-Path $app $_ }) +
+    Invoke-Sign (@(@('Meltype.exe', 'Meltype.dll', 'Meltype.Core.dll', 'MeltypeSettings.exe') | ForEach-Object { Join-Path $app $_ }) +
         @(Get-MeltypeImeDlls) + @($engine) | Where-Object { Test-Path -LiteralPath $_ })
 }
 if ($Step -eq 'Sign') {
@@ -272,12 +274,8 @@ if ($Portable) {
     Copy-Item -Path (Join-Path $app '*') -Destination $stage -Recurse -Force
     Remove-Item -LiteralPath $app -Recurse -Force
     Copy-Item -LiteralPath (Join-Path $root 'packaging\README-portable.txt') -Destination (Join-Path $stage 'README.txt')
-    if (Test-Path -LiteralPath (Join-Path $mozcBin 'mozc_server.exe')) {
-        Copy-Item -LiteralPath (Join-Path $mozcBin 'MOZC-LICENSE.txt') -Destination $stage
-        Copy-Item -LiteralPath (Join-Path $mozcBin 'MOZC-CREDITS.html') -Destination $stage
-        Copy-Item -LiteralPath (Join-Path $mozcBin 'MOZC-UT-NOTICE.txt') -Destination $stage
-        Copy-Item -LiteralPath (Join-Path $mozcBin 'VC-RUNTIME.txt') -Destination $stage
-    }
+    Copy-Item -LiteralPath (Join-Path $root 'native\mozc\MOZC-LICENSE.txt') -Destination (Join-Path $stage 'MOZC-LICENSE.txt') -Force
+    Copy-Item -LiteralPath (Join-Path $root 'native\mozc\MOZC-UT-NOTICE.txt') -Destination (Join-Path $stage 'MOZC-UT-NOTICE.txt') -Force
     Copy-Item -LiteralPath (Join-Path $dotnetRoot 'LICENSE.txt') -Destination (Join-Path $stage 'DOTNET-LICENSE.txt')
     Copy-Item -LiteralPath (Join-Path $dotnetRoot 'ThirdPartyNotices.txt') -Destination (Join-Path $stage 'DOTNET-THIRD-PARTY-NOTICES.txt')
 }

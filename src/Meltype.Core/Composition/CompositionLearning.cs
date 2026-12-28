@@ -17,7 +17,7 @@ namespace Meltype.Composition;
 /// 学習しない候補は <see cref="Learnable"/> の 1 か所で決める。
 /// </summary>
 /// <param name="recordText">覚えた語をログに出すか (設定「ログに入力した文字を残す」)。</param>
-internal sealed partial class CompositionLearning(CompositionServices services, bool recordText, ProperNouns? properNouns = null)
+internal sealed partial class CompositionLearning(CompositionServices services, bool recordText, ProperNouns? properNouns = null, Func<string, int?>? surfaceCost = null)
 {
     /// <summary>計算の言葉 (かける・わる …) の文節の読み。前後に数字が付いていてもよい (変換エンジンが 3かける を 1 つの文節にする)。</summary>
     [GeneratedRegex("^[0-9０-９]*(?:かける|わる|たす|ひく|ぷらす|まいなす|いこーる)[0-9０-９]*$")]
@@ -97,7 +97,7 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
                 && !clause.Translations.Contains(clause.Text) && Learnable(clause))
             {
                 var after = string.Concat(clauses.Skip(i + 1).Select(c => c.Text)) + followingText;
-                history.Remember(clause.Reading, clause.Text, before.ToString(), clause.Changed, after);
+                history.Remember(clause.Reading, clause.Text, before.ToString(), clause.Changed, after, surfaceCost);
             }
             before.Append(clause.Text);
         }

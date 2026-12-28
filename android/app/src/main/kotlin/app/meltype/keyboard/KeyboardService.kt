@@ -19,6 +19,7 @@ import android.graphics.Color
 import android.graphics.Region
 import android.content.Intent
 import android.widget.TextView
+import java.io.IOException
 import java.lang.ref.WeakReference
 import kotlin.math.abs
 import android.inputmethodservice.InputMethodService
@@ -141,6 +142,9 @@ class KeyboardService : InputMethodService(), KeyListener {
             enterEmergencyMode(error)
             null
         } catch (error: LinkageError) {
+            enterEmergencyMode(error)
+            null
+        } catch (error: IOException) {
             enterEmergencyMode(error)
             null
         }
@@ -487,7 +491,13 @@ class KeyboardService : InputMethodService(), KeyListener {
         ClipboardCleanupJob.ensureScheduled(this)
         updateLatestClipboard()
         Settings(this).registerChangeListener(settingsListener)
-        worker.execute { ensureDictionaryFile(this) }
+        worker.execute {
+            try {
+                ensureDictionaryFile(this)
+            } catch (error: IOException) {
+                Log.w(TAG, "meltype.dic の展開に失敗しました", error)
+            }
+        }
     }
 
     // 設定が変わったら、開いているキーボードにもすぐ効かせる。弱い参照で持たれるので、フィールドで握る。
@@ -2039,22 +2049,54 @@ class KeyboardService : InputMethodService(), KeyListener {
                 active?.get()?.let { service -> service.mainHandler.post(service::coreConversionFinished) }
             }.also { callbacks = it }
 
-        /** APK アセットの meltype.dic をアプリ専用領域に展開してパスを返す。 */
+        /** APK アセットの meltype.dic をアプリ専用領域に展開してパスを返す。アプリ更新時は再展開する。 */
         @Synchronized
         private fun ensureDictionaryFile(context: Context): File {
+            val appContext = context.applicationContext ?: context
             val dir = coreDataDirectory(context)
             dir.mkdirs()
             val target = File(dir, "meltype.dic")
-            if (target.isFile && target.length() > 0L) return target
-            val temp = File(dir, "meltype.dic.tmp")
-            context.applicationContext.assets.open("meltype.dic").use { input ->
-                temp.outputStream().use { output -> input.copyTo(output) }
+            val stampFile = File(dir, "meltype.dic.stamp")
+            val currentStamp = dictionaryStamp(appContext)
+            if (currentStamp != null && target.isFile && target.length() > 0L &&
+                stampFile.isFile && runCatching { stampFile.readText() }.getOrNull() == currentStamp
+            ) {
+                return target
             }
-            if (!temp.renameTo(target)) {
-                temp.copyTo(target, overwrite = true)
-                temp.delete()
+            val temp = File(dir, "meltype.dic.tmp")
+            try {
+                appContext.assets.open("meltype.dic").use { input ->
+                    temp.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (!temp.renameTo(target)) {
+                    temp.copyTo(target, overwrite = true)
+                    temp.delete()
+                }
+            } finally {
+                if (temp.exists()) temp.delete()
+            }
+            if (currentStamp != null) {
+                runCatching { stampFile.writeText(currentStamp) }
+            } else {
+                stampFile.delete()
             }
             return target
+        }
+
+        private fun dictionaryStamp(context: Context): String? = try {
+            val pm = context.packageManager ?: return null
+            val name = context.packageName ?: return null
+            @Suppress("DEPRECATION")
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(name, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+            } else {
+                pm.getPackageInfo(name, 0)
+            }
+            if (info.lastUpdateTime <= 0L) null else "${info.longVersionCode}:${info.lastUpdateTime}"
+        } catch (_: RuntimeException) {
+            null
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+            null
         }
     }
 }

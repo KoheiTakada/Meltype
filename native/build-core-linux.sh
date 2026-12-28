@@ -48,7 +48,7 @@ echo "== 本体 (C#, NativeAOT) をビルド"
 dotnet publish "$root/src/Meltype.Core.CApi/Meltype.Core.CApi.csproj" -c Release -r "$rid" \
     -p:PublishAot=true -p:NativeLib=Shared -p:StripSymbols=true -p:TreatWarningsAsErrors=true -o "$work/native"
 cp "$work/native/libMeltypeNative.so" "$out/libMeltypeNative.so"
-cp "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$root/native/mozc/MOZC-UT-NOTICE.txt" "$out/"
+cp "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$root/native/mozc/MOZC-LICENSE.txt" "$root/native/mozc/MOZC-UT-NOTICE.txt" "$out/"
 
 echo "== 変換の辞書 (meltype.dic)"
 cp "$dic" "$out/meltype.dic"

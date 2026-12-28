@@ -238,4 +238,55 @@ public static class ContextualLearningTests
         var safe = new ConversionHistory(path, time: time);
         Assert.Null(safe.Get("おとす", preceding: "VRCに彼女を", engineText: "落とす"));
     }
+
+    [Fact]
+    public static void ForgettingOneContextualRow_KeepsOtherRowsForSameReading()
+    {
+        using var directory = new TempDirectory();
+        var data = new Meltype.Ime.LearningData(directory.Path);
+        data.History.Remember("はし", "箸", preceding: "昼食に");
+        data.History.Remember("はし", "橋", preceding: "公園に");
+
+        var target = data.Conversions().Single(e => e.Text == "箸 (昼食に)");
+        data.ForgetConversion(target.Reading, target.Text);
+
+        Assert.Equal(["橋", "橋 (公園に)"], data.Conversions().Select(e => e.Text).Order().ToArray());
+
+        // グローバル行だけ消しても文脈学習の行は残る
+        data.ForgetConversion("はし", "橋");
+        Assert.Equal(["橋 (公園に)"], data.Conversions().Select(e => e.Text).ToArray());
+    }
+
+    [Fact]
+    public static void CompositionLearning_PassesDictionarySurfaceCostToContextualLearning()
+    {
+        var detector = Meltype.Detection.CompositionDetector.CreateDefault();
+        var dict = detector.Engine.Converter.Dictionary;
+        var converter = new EngineConverter(detector.Engine);
+        var history = new ConversionHistory(null);
+
+        // 一般名詞「料理に」は辞書コストが低いため 1 回の選び直しでは文脈単体で 1 位に発火しない (0.35 < 0.85)
+        var kCommon = new Keyboard(history: history, converter: converter);
+        kCommon.Host.PrecedingText = "料理に";
+        kCommon.Type("hasi ");
+        for (var i = 0; i < 20 && kCommon.Showing != "箸"; i++) kCommon.Press(VirtualKeys.Space);
+        Assert.Equal("箸", kCommon.Showing);
+        kCommon.Press(VirtualKeys.Return);
+
+        Assert.Null(history.GetContextual("はし", "料理に", surfaceCost: dict.MinSurfaceCost));
+        var ranked = history.RankContextual("はし", "料理に", surfaceCost: dict.MinSurfaceCost);
+        Assert.Single(ranked);
+        Assert.Equal("箸", ranked[0].Text);
+        Assert.True(ranked[0].Score < 0.85);
+
+        // 希少語「VRCに」は 1 回で発火する (1.0 >= 0.85)
+        var kRare = new Keyboard(history: history, converter: converter);
+        kRare.Host.PrecedingText = "VRCに";
+        kRare.Type("otosu ");
+        for (var i = 0; i < 20 && kRare.Showing != "墜とす"; i++) kRare.Press(VirtualKeys.Space);
+        Assert.Equal("墜とす", kRare.Showing);
+        kRare.Press(VirtualKeys.Return);
+
+        Assert.Equal("墜とす", history.GetContextual("おとす", "VRCに", surfaceCost: dict.MinSurfaceCost));
+    }
 }

@@ -38,7 +38,7 @@ fi
 src="$1"
 destdir="$2"
 
-for f in libMeltypeNative.so meltype.dic ibus-engine-meltype meltype-settings libSkiaSharp.so libHarfBuzzSharp.so ibus-setup-meltype.desktop meltype.xml icon.png LICENSE THIRD-PARTY-NOTICES.md MOZC-UT-NOTICE.txt zenzai/llama-server; do
+for f in libMeltypeNative.so meltype.dic ibus-engine-meltype meltype-settings libSkiaSharp.so libHarfBuzzSharp.so ibus-setup-meltype.desktop meltype.xml icon.png LICENSE THIRD-PARTY-NOTICES.md MOZC-LICENSE.txt MOZC-UT-NOTICE.txt zenzai/llama-server; do
     if [[ ! -e "$src/$f" ]]; then
         echo "必要なファイルがありません: $src/$f (先に linux/build.sh を実行してください)" >&2
         exit 1
@@ -54,7 +54,7 @@ fi
 
 root="$destdir$meltype_dir"
 install -d -m 755 "$root" "$destdir$prefix/share/ibus/component" "$destdir$prefix/share/applications" "$destdir$prefix/bin"
-install -m 644 "$src/libMeltypeNative.so" "$src/meltype.dic" "$src/libSkiaSharp.so" "$src/libHarfBuzzSharp.so" "$src/icon.png" "$src/LICENSE" "$src/THIRD-PARTY-NOTICES.md" "$src/MOZC-UT-NOTICE.txt" "$root/"
+install -m 644 "$src/libMeltypeNative.so" "$src/meltype.dic" "$src/libSkiaSharp.so" "$src/libHarfBuzzSharp.so" "$src/icon.png" "$src/LICENSE" "$src/THIRD-PARTY-NOTICES.md" "$src/MOZC-LICENSE.txt" "$src/MOZC-UT-NOTICE.txt" "$root/"
 install -m 755 "$src/ibus-engine-meltype" "$src/meltype-settings" "$root/"
 # -L: Nix は組み立てたフォルダーを読み取り専用のファイルへのシンボリックリンクで渡す。実体をコピーし、下の chmod をコピーにかける
 cp -RL "$src/zenzai" "$root/"

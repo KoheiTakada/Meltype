@@ -41,6 +41,7 @@ let
     "libSkiaSharp.so" = "${meltype-settings}/lib/meltype-settings/libSkiaSharp.so";
     "libHarfBuzzSharp.so" = "${meltype-settings}/lib/meltype-settings/libHarfBuzzSharp.so";
     "meltype.dic" = "${meltype-dic}/meltype.dic";
+    "MOZC-LICENSE.txt" = ../../native/mozc/MOZC-LICENSE.txt;
     "MOZC-UT-NOTICE.txt" = ../../native/mozc/MOZC-UT-NOTICE.txt;
     "zenzai/llama-server" = lib.getExe' llama-server "llama-server";
     "zenzai/${zenzaiEnv.ZENZ_NAME}" = zenz-model;

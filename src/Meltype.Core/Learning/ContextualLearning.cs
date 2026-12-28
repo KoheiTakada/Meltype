@@ -220,6 +220,28 @@ internal sealed class ContextualLearning
         return removed;
     }
 
+    /// <summary>設定アプリの「学習した語」に表示される 1 行 ("表記 (文脈)") だけを削除する。</summary>
+    public bool ForgetEntry(string reading, string displayText)
+    {
+        var removed = false;
+        lock (_gate)
+        {
+            foreach (var key in _exact.Keys.Where(k => k.Reading == reading).ToList())
+            {
+                var candidates = _exact[key];
+                foreach (var text in candidates.Keys.Where(t => $"{t} ({key.Cue})" == displayText).ToList())
+                {
+                    candidates.Remove(text);
+                    removed = true;
+                }
+                if (candidates.Count == 0) _exact.Remove(key);
+            }
+            if (removed) Version++;
+        }
+        if (removed) _saver.WriteNow();
+        return removed;
+    }
+
     public int ForgetSince(DateTime sinceUtc)
     {
         int removed;

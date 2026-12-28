@@ -81,6 +81,7 @@ cp Resources/icon.tiff "$APP/Contents/Resources/icon.tiff"
 cp -R Resources/ja.lproj Resources/en.lproj "$APP/Contents/Resources/"
 # 変換の辞書 (meltype.dic。本体が Contents/Resources/meltype.dic を読む)
 cp "$DIC" "$APP/Contents/Resources/meltype.dic"
+cp ../native/mozc/MOZC-LICENSE.txt "$APP/Contents/Resources/MOZC-LICENSE.txt"
 cp ../native/mozc/MOZC-UT-NOTICE.txt "$APP/Contents/Resources/MOZC-UT-NOTICE.txt"
 # Zenzai: llama.cpp の llama-server (MIT) と zenz-v3.2-small (CC BY-SA 4.0) を Contents/Resources/zenzai/ に同梱する (Windows の zenzai\ と同じ)。
 # 版とハッシュは native/zenzai/zenzai.env (Windows と共通)。
