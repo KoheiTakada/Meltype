@@ -8,7 +8,6 @@ using Meltype.Conversion;
 using Meltype.Conversion.Engines;
 using Meltype.Learning;
 using Meltype.Notation;
-using Meltype.Rewriting;
 using System.Collections.Immutable;
 
 namespace Meltype.Composition;

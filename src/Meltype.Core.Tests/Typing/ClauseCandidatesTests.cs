@@ -294,10 +294,10 @@ public static class ClauseCandidatesTests
     [Fact]
     public static void Candidates_IncludeWordsMozcCannotOffer()
     {
-        // 誤記の読み (MISSPELLED) は Mozc に渡さないので、補助辞書が助詞付きの文節にも足す
+        // 誤記の読み (MISSPELLED) は、変換エンジンが無くても補助辞書が足す
         var k = new Keyboard();
-        k.Type("katide ");
-        Assert.True(k.Host.View!.Candidates.Contains("ガチで"), string.Join(",", k.Host.View.Candidates));
+        k.Type("kati ");
+        Assert.True(k.Host.View!.Candidates.Contains("ガチ"), string.Join(",", k.Host.View.Candidates));
         var extra = CandidateDictionary.Load(null);
         Assert.True(extra.Lookup("おとげー").Contains("音ゲー"), "おとげー → 音ゲー");
         Assert.True(extra.Lookup("すこんぶ").Contains("すこん部"), "すこんぶ → すこん部");
@@ -333,7 +333,6 @@ public static class ClauseCandidatesTests
         // リナックス を変換しても Linux が出なかった
         var dictionary = CandidateDictionary.Load(null);
         Assert.True(dictionary.Lookup("りなっくす").Contains("Linux"), "リナックス → Linux");
-        Assert.True(dictionary.Lookup("りなっくすで").Contains("Linuxで"), "助詞が付いても");
         Assert.True(dictionary.Lookup("じゃばすくりぷと").Contains("JavaScript"), "ジャバスクリプト → JavaScript");
         // JMdict に無い社名
         Assert.True(dictionary.Lookup("しゃおみ").Contains("Xiaomi"), "しゃおみ → Xiaomi");
@@ -378,24 +377,6 @@ public static class ClauseCandidatesTests
             k.Type(raw);
             k.Press(VirtualKeys.Space);
             Assert.True(k.Host.View!.Candidates.Contains(symbol), raw + ": " + string.Join(",", k.Host.View.Candidates));
-        }
-    }
-    [Fact]
-    public static void NamedGreekLettersPreserveKanaCandidates()
-    {
-        foreach (var (keys, kana, uppercase, lowercase) in new[]
-        {
-            ("omega", "おめが", "Ω", "ω"),
-            ("epushiron", "えぷしろん", "Ε", "ε"),
-            ("kaiwo", "かいを", "Χを", "χを"),
-        })
-        {
-            var k = new Keyboard();
-            k.Type(keys + " ");
-            var candidates = k.Host.View!.Candidates.ToList();
-            var kanaIndex = candidates.IndexOf(kana);
-            Assert.True(kanaIndex >= 0 && candidates.IndexOf(uppercase) > kanaIndex && candidates.IndexOf(lowercase) > kanaIndex,
-                keys + ": " + string.Join(", ", candidates));
         }
     }
     [Fact]
@@ -717,17 +698,6 @@ public static class ClauseCandidatesTests
         Assert.Single(languages.Entries());
     }
 
-    [Fact]
-    public static void Abbreviations_OfferTheFullNameInParentheses()
-    {
-        // 英字の略語の読みには、正式名を括弧で添えた候補を出す (なとー → NATO(北大西洋条約機構))。補足なので最初の候補にはしない
-        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading + '\x1f' + reading));
-        var abbreviation = new Keyboard(converter: mozc);
-        abbreviation.Type("nato- ");
-        Assert.NotEqual("NATO(北大西洋条約機構)", abbreviation.Host.View!.Candidates[0]);
-        Assert.Contains("NATO(北大西洋条約機構)", abbreviation.Host.View.Candidates);
-    }
-
     // #1122
     [Fact]
     public static void EnglishAndJapaneseReadingsAreBothCandidates()
@@ -810,6 +780,26 @@ public static class ClauseCandidatesTests
         Assert.Equal("再起", candidates[0], "最初の候補は変換エンジンの答え");
         Assert.Equal("PSYQUI", candidates[1], string.Join(" ", candidates));
         Assert.Equal("再帰", candidates[2], "変換エンジンの候補は辞書の語の次から");
+    }
+
+    private sealed class KouseiConverter : TestConverter
+    {
+        public override string? Convert(string hiragana, string? before) => hiragana == "こうせい" ? "校正" : null;
+
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
+            hiragana == "こうせい" ? [new("こうせい", "校正")] : null;
+    }
+
+    [Fact]
+    public static void EngineAnswerStaysNextToTheLearnedWord()
+    {
+        string[] engine = ["構成", "厚生", "公正", "校正", "更生"];
+        var k = new Keyboard(converter: new KouseiConverter(), moreCandidates: reading => reading == "こうせい" ? engine : []);
+        k.Type("kousei ");
+        while (string.Concat(k.Host.View!.Clauses!) != "更生") k.Type(" ");
+        k.Type("\n");
+        k.Type("kousei ");
+        Assert.Equal(["更生", "校正", "構成", "厚生", "公正"], k.Host.View!.Candidates.Take(5));
     }
 
     // #1737

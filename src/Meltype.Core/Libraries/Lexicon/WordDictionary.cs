@@ -199,13 +199,16 @@ internal static class WordDictionary
             {
                 var text = line[reading.Text];
                 if (!reading.Rare) wholeReadings.Add(text.ToString());
-                else if (ReachesMozcData(facts.Class, surface, facts.Variant, text, reading.Shortened, reading.Misspelled)) continue;
+                else if (ReachesMozcData(facts.Class, facts.Variant, text)) continue;
                 table.Append(text).Append('\t').Append(surface).Append('\n');
             }
         });
     }
 
-    /// <summary>語の辞書の、Mozc のデータに入る読み (<see cref="ReachesMozcData"/>) のうち RARE でないものと、その表記。</summary>
+    /// <summary>
+    /// 語の辞書の、Mozc のデータに入る読み (<see cref="ReachesMozcData"/>) のうち、make-meltype-dictionary.py が COST で入れるものと、その表記。
+    /// RARE・SHORTENED・MISSPELLED の読みと、記号・英字の語は、別の語に譲るコストなので除く。
+    /// </summary>
     public static List<(string Text, string Surface)> CommonMozcDataReadings()
     {
         var words = new List<(string, string)>();
@@ -213,9 +216,10 @@ internal static class WordDictionary
         {
             Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
             {
+                if (facts.Class == WordClass.Symbol || line[facts.Surface].ContainsAny(AsciiLetters)) return;
                 foreach (var reading in readings)
                 {
-                    if (reading.Rare || !ReachesMozcData(facts.Class, line[facts.Surface], facts.Variant, line[reading.Text], reading.Shortened, reading.Misspelled)) continue;
+                    if (reading.Rare || reading.Shortened || reading.Misspelled || !ReachesMozcData(facts.Class, facts.Variant, line[reading.Text])) continue;
                     foreach (var text in MozcReadings(line[reading.Text].ToString())) words.Add((text, line[facts.Surface].ToString()));
                 }
             });
@@ -225,13 +229,12 @@ internal static class WordDictionary
 
     /// <summary>
     /// native/mozc/make-meltype-dictionary.py が Mozc のデータ (mozc.data) に入れる読みか (words_for_mozc と同じ条件)。
-    /// 入れるのは、活用しない日本語の語の読み。英字の語・VARIANT と SHORTENED と MISSPELLED の読み・記号は、
-    /// かなで打っても最初の候補にしないので入れない。ASCII とかなが混ざる読み (<see cref="IsAsciiKana"/>) は、英字の語も入れる。
+    /// 入れるのは、活用しない語の読み。VARIANT の読みは、かなで打っても最初の候補にしないので入れない。ASCII とかなが混ざる読み (<see cref="IsAsciiKana"/>) も入れる。
     /// </summary>
-    internal static bool ReachesMozcData(WordClass wordClass, ReadOnlySpan<char> surface, bool variant, ReadOnlySpan<char> reading, bool shortened, bool misspelled) =>
-        wordClass is WordClass.Noun or WordClass.ProperNoun or WordClass.SuruNoun or WordClass.Number or WordClass.Interjection &&
-        !variant && !shortened && !misspelled && !reading.IsEmpty &&
-        (IsAsciiKana(reading) || !surface.ContainsAny(AsciiLetters) && !reading.ContainsAnyExcept(MozcHiragana));
+    internal static bool ReachesMozcData(WordClass wordClass, bool variant, ReadOnlySpan<char> reading) =>
+        wordClass is WordClass.Noun or WordClass.ProperNoun or WordClass.SuruNoun or WordClass.Number or WordClass.Interjection or WordClass.Symbol &&
+        !variant && !reading.IsEmpty &&
+        (IsAsciiKana(reading) || !reading.ContainsAnyExcept(MozcHiragana));
 
     /// <summary>
     /// ASCII とかなが混ざる読み (IgGそがいやく・みとうjr・ぎんろう999・み=ご)。ASCII の部分は打った文字と照らす (Detection の ReadingLattice)。
