@@ -90,7 +90,44 @@ jobs:
         shell: powershell
         run: .\packaging\Test-WindowsPackageScan.ps1
 
-      - uses: ./.github/actions/build-dictionary
+      - name: Build meltype.dic
+        shell: bash
+        run: |
+          set -euo pipefail
+          src_root="$RUNNER_TEMP/meltype-dic-sources"
+          mozc_commit="$(tr -d ' \r\n' < native/mozc/MOZC_COMMIT)"
+          mozc_dir="$src_root/mozc-data/$mozc_commit"
+          mkdir -p "$mozc_dir"
+          git -C "$mozc_dir" init -q
+          git -C "$mozc_dir" remote add origin https://github.com/google/mozc.git
+          git -C "$mozc_dir" config core.sparseCheckout true
+          printf 'src/data/\n' > "$mozc_dir/.git/info/sparse-checkout"
+          git -C "$mozc_dir" fetch --depth 1 origin "$mozc_commit"
+          git -C "$mozc_dir" checkout -q FETCH_HEAD
+          ut_dir="$src_root/ut"
+          mkdir -p "$ut_dir"
+          python - "$ut_dir" <<'PY'
+          import bz2, hashlib, pathlib, sys, urllib.request
+          ut_dir = pathlib.Path(sys.argv[1])
+          for raw in pathlib.Path("native/mozc/UT_DICTIONARIES").read_text(encoding="utf-8").splitlines():
+              line = raw.strip()
+              if not line or line.startswith("#"):
+                  continue
+              name, commit, expected = line.split("\t")
+              txt = ut_dir / f"mozcdic-ut-{name}.txt"
+              bz = ut_dir / f"mozcdic-ut-{name}.txt.bz2"
+              url = f"https://raw.githubusercontent.com/utuhiro78/mozcdic-ut-{name}/{commit}/mozcdic-ut-{name}.txt.bz2"
+              urllib.request.urlretrieve(url, bz)
+              actual = hashlib.sha256(bz.read_bytes()).hexdigest()
+              if actual != expected:
+                  bz.unlink(missing_ok=True)
+                  raise SystemExit(f"SHA-256 mismatch for {name}: {actual} != {expected}")
+              with bz2.open(bz, "rb") as src, open(txt, "wb") as dst:
+                  dst.write(src.read())
+          PY
+          mkdir -p native/dictionary
+          dotnet run -c Release --no-build --project src/Meltype.Core.DevTools -- --build-dictionary "$mozc_dir/src/data" dictionaries native/dictionary/meltype.dic "$ut_dir"
+          echo "MELTYPE_DIC=$(cygpath -w "$PWD/native/dictionary/meltype.dic")" >> "$GITHUB_ENV"
 
       - name: Test
         run: dotnet test --solution Meltype.sln -c Release --no-build
@@ -128,7 +165,44 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - uses: ./.github/actions/build-dictionary
+      - name: Build meltype.dic
+        shell: bash
+        run: |
+          set -euo pipefail
+          src_root="$RUNNER_TEMP/meltype-dic-sources"
+          mozc_commit="$(tr -d ' \r\n' < native/mozc/MOZC_COMMIT)"
+          mozc_dir="$src_root/mozc-data/$mozc_commit"
+          mkdir -p "$mozc_dir"
+          git -C "$mozc_dir" init -q
+          git -C "$mozc_dir" remote add origin https://github.com/google/mozc.git
+          git -C "$mozc_dir" config core.sparseCheckout true
+          printf 'src/data/\n' > "$mozc_dir/.git/info/sparse-checkout"
+          git -C "$mozc_dir" fetch --depth 1 origin "$mozc_commit"
+          git -C "$mozc_dir" checkout -q FETCH_HEAD
+          ut_dir="$src_root/ut"
+          mkdir -p "$ut_dir"
+          python - "$ut_dir" <<'PY'
+          import bz2, hashlib, pathlib, sys, urllib.request
+          ut_dir = pathlib.Path(sys.argv[1])
+          for raw in pathlib.Path("native/mozc/UT_DICTIONARIES").read_text(encoding="utf-8").splitlines():
+              line = raw.strip()
+              if not line or line.startswith("#"):
+                  continue
+              name, commit, expected = line.split("\t")
+              txt = ut_dir / f"mozcdic-ut-{name}.txt"
+              bz = ut_dir / f"mozcdic-ut-{name}.txt.bz2"
+              url = f"https://raw.githubusercontent.com/utuhiro78/mozcdic-ut-{name}/{commit}/mozcdic-ut-{name}.txt.bz2"
+              urllib.request.urlretrieve(url, bz)
+              actual = hashlib.sha256(bz.read_bytes()).hexdigest()
+              if actual != expected:
+                  bz.unlink(missing_ok=True)
+                  raise SystemExit(f"SHA-256 mismatch for {name}: {actual} != {expected}")
+              with bz2.open(bz, "rb") as src, open(txt, "wb") as dst:
+                  dst.write(src.read())
+          PY
+          mkdir -p native/dictionary
+          dotnet run -c Release --project src/Meltype.Core.DevTools -- --build-dictionary "$mozc_dir/src/data" dictionaries native/dictionary/meltype.dic "$ut_dir"
+          echo "MELTYPE_DIC=$(cygpath -w "$PWD/native/dictionary/meltype.dic")" >> "$GITHUB_ENV"
       # Meltype IME の impl (Rust) の版は native/tip/impl/rust-toolchain.toml で固定している
       - name: Rust
         working-directory: native/tip/impl

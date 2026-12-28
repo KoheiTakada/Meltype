@@ -10,9 +10,6 @@
   buildDotnetModule,
   dotnetCorePackages,
   meltypeVersion,
-  mozc-server,
-  llama-server,
-  zenz-model,
 }:
 buildDotnetModule {
   pname = "meltype-devtools";
@@ -26,10 +23,10 @@ buildDotnetModule {
       ../../nuget.config
       ../../src/Directory.Build.props
       ../../src/Meltype.Core
+      ../../src/Meltype.Engine
       ../../src/Meltype.Core.DevTools
       ../../dictionaries/words
       ../../dictionaries/special
-      ../../native/mozc/src
     ];
   };
 
@@ -40,18 +37,6 @@ buildDotnetModule {
   dotnetFlags = [ "-p:TreatWarningsAsErrors=true" ];
   executables = [ "Meltype.Core.DevTools" ];
 
-  makeWrapperArgs = [
-    "--set-default"
-    "MELTYPE_MOZC"
-    "${mozc-server}/mozc_server"
-    "--set-default"
-    "MELTYPE_ZENZAI_SERVER"
-    (lib.getExe' llama-server "llama-server")
-    "--set-default"
-    "MELTYPE_ZENZAI_MODEL"
-    "${zenz-model}"
-  ];
-
   postFixup = ''
     mv $out/bin/Meltype.Core.DevTools $out/bin/meltype-devtools
   '';
@@ -61,6 +46,9 @@ buildDotnetModule {
     homepage = "https://github.com/meltype/Meltype";
     license = lib.licenses.gpl3Plus;
     mainProgram = "meltype-devtools";
-    platforms = mozc-server.meta.platforms;
+    platforms = [
+      "x86_64-linux"
+      "aarch64-linux"
+    ];
   };
 }

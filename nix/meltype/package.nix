@@ -21,7 +21,7 @@
   meltypeVersion,
   meltype-core,
   meltype-settings,
-  mozc-server,
+  meltype-dic,
   llama-server,
   zenz-model,
   zenzaiEnv,
@@ -40,7 +40,8 @@ let
     "meltype-settings" = "${meltype-settings}/lib/meltype-settings/MeltypeSettings";
     "libSkiaSharp.so" = "${meltype-settings}/lib/meltype-settings/libSkiaSharp.so";
     "libHarfBuzzSharp.so" = "${meltype-settings}/lib/meltype-settings/libHarfBuzzSharp.so";
-    "mozc" = mozc-server;
+    "meltype.dic" = "${meltype-dic}/meltype.dic";
+    "MOZC-UT-NOTICE.txt" = ../../native/mozc/MOZC-UT-NOTICE.txt;
     "zenzai/llama-server" = lib.getExe' llama-server "llama-server";
     "zenzai/${zenzaiEnv.ZENZ_NAME}" = zenz-model;
     "meltype.xml" = replaceVars ../../linux/meltype.xml {
@@ -142,6 +143,9 @@ stdenv.mkDerivation {
     # NixOS の i18n.inputMethod.ibus.engines は、これが無いパッケージを型の検査で弾く
     isIbusEngine = true;
     mainProgram = "meltype-settings";
-    platforms = mozc-server.meta.platforms;
+    platforms = [
+      "x86_64-linux"
+      "aarch64-linux"
+    ];
   };
 }

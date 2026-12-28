@@ -28,14 +28,18 @@ public sealed partial class DictionaryBuilder
     // the word in small letters
     private readonly Dictionary<string, English> _english = new(StringComparer.Ordinal);
 
-    /// <summary>Adds the lists of English words in <paramref name="tables"/> (dictionaries/tables).</summary>
-    public void AddEnglishLists(string tables)
+    /// <summary>Adds the lists of English words from <paramref name="dictionariesDir"/> (special/, engine/, or legacy tables/).</summary>
+    public void AddEnglishLists(string dictionariesDir)
     {
         var romaji = new RomajiConverter(RomajiTable.CreateStandard());
         var readings = _items.Select(i => i.Reading).ToHashSet(StringComparer.Ordinal);
-        string T(string name) => Path.Combine(tables, name);
+        var special = Path.Combine(dictionariesDir, "special");
+        var engine = Path.Combine(dictionariesDir, "engine");
+        var tables = Path.Combine(dictionariesDir, "tables");
+        string? Find(params string[] paths) => paths.FirstOrDefault(File.Exists);
+        string Require(params string[] paths) => Find(paths) ?? throw new FileNotFoundException($"Could not find dictionary table: {paths[0]}", paths[0]);
         var list = EnglishList.Common;
-        foreach (var line in File.ReadLines(T("english.txt")))
+        foreach (var line in File.ReadLines(Require(Path.Combine(special, "treat-as-english.txt"), Path.Combine(tables, "english.txt"), Path.Combine(dictionariesDir, "english.txt"))))
         {
             if (line.StartsWith("# ---", StringComparison.Ordinal))
                 list = line.Contains("日本語由来") || line.Contains("前後が英語のときだけ") || line.Contains("ローマ字としても読めてしまう一般的な英単語") ? EnglishList.Ambiguous : EnglishList.Common;
@@ -46,29 +50,36 @@ public sealed partial class DictionaryBuilder
         }
         // "dot" is a frequent tech/English word (dotとnet) alongside "net", "bit", "bot"
         AddEnglish("dot", EnglishList.Common);
-        foreach (var word in ListedWords(T("english-readable.txt"), File.ReadLines)) AddEnglish(word, EnglishList.Common);
-        foreach (var word in ListedWords(T("english-words.txt"), File.ReadLines))
+        foreach (var word in ListedWords(Require(Path.Combine(special, "english-even-if-romaji.txt"), Path.Combine(tables, "english-readable.txt"), Path.Combine(dictionariesDir, "english-readable.txt")), File.ReadLines)) AddEnglish(word, EnglishList.Common);
+        foreach (var word in ListedWords(Require(Path.Combine(special, "english-words.generated.txt"), Path.Combine(tables, "english-words.txt"), Path.Combine(dictionariesDir, "english-words.txt")), File.ReadLines))
         {
             AddEnglish(word, EnglishList.Rare);
             EnglishRow(word).IsOrdinary = true;
         }
-        foreach (var word in ListedWords(T("propernouns.txt"), File.ReadLines))
+        if (Find(Path.Combine(engine, "propernouns.txt"), Path.Combine(tables, "propernouns.txt"), Path.Combine(dictionariesDir, "propernouns.txt")) is { } propernounsPath)
         {
-            AddEnglish(word, romaji.IsRomaji(word) ? EnglishList.Ambiguous : EnglishList.Common);
-            Write(_english[word.ToLowerInvariant()], word);
+            foreach (var word in ListedWords(propernounsPath, File.ReadLines))
+            {
+                AddEnglish(word, romaji.IsRomaji(word) ? EnglishList.Ambiguous : EnglishList.Common);
+                Write(_english[word.ToLowerInvariant()], word);
+            }
         }
         // few write countries in Latin letters among Japanese: not どっかの Verde は for どっかの ver では, and Togo reads as とご to the end
-        foreach (var word in ListedWords(T("countries.txt"), File.ReadLines).Where(w => !romaji.IsRomaji(w))) AddEnglish(word, EnglishList.Rare);
+        if (Find(Path.Combine(tables, "countries.txt"), Path.Combine(dictionariesDir, "countries.txt")) is { } countriesPath)
+            foreach (var word in ListedWords(countriesPath, File.ReadLines).Where(w => !romaji.IsRomaji(w))) AddEnglish(word, EnglishList.Rare);
         foreach (var name in (string[])["english-in-japanese.txt", "english-in-japanese-more.txt"])
-            foreach (var line in File.ReadLines(T(name)))
-                if (ListedWords(line).ToArray() is [var word, var cost]) EnglishRow(word).SeenCost = int.Parse(cost, CultureInfo.InvariantCulture);
-        foreach (var function in ListedWords(T("math-functions.txt"), File.ReadLines)) AddEnglish(function + "(", EnglishList.Common);
+            if (Find(Path.Combine(engine, name), Path.Combine(tables, name), Path.Combine(dictionariesDir, name)) is { } seenPath)
+                foreach (var line in File.ReadLines(seenPath))
+                    if (ListedWords(line).ToArray() is [var word, var cost]) EnglishRow(word).SeenCost = int.Parse(cost, CultureInfo.InvariantCulture);
+        foreach (var function in ListedWords(Require(Path.Combine(special, "math-functions.txt"), Path.Combine(tables, "math-functions.txt"), Path.Combine(dictionariesDir, "math-functions.txt")), File.ReadLines)) AddEnglish(function + "(", EnglishList.Common);
         // the nth word of a language is about every 10nth word of its texts
-        foreach (var (rank, word) in ListedWords(T("english-frequent.txt"), File.ReadLines).Index()) EnglishRow(word).TextCost = (int)(500 * Math.Log(10 * (rank + 1)));
-        foreach (var word in ListedWords(T("units.txt"), File.ReadLines)) EnglishRow(word).Marks |= EnglishMarks.Unit;
+        if (Find(Path.Combine(engine, "english-frequent.txt"), Path.Combine(tables, "english-frequent.txt"), Path.Combine(dictionariesDir, "english-frequent.txt")) is { } freqPath)
+            foreach (var (rank, word) in ListedWords(freqPath, File.ReadLines).Index()) EnglishRow(word).TextCost = (int)(500 * Math.Log(10 * (rank + 1)));
+        if (Find(Path.Combine(engine, "units.txt"), Path.Combine(tables, "units.txt"), Path.Combine(dictionariesDir, "units.txt")) is { } unitsPath)
+            foreach (var word in ListedWords(unitsPath, File.ReadLines)) EnglishRow(word).Marks |= EnglishMarks.Unit;
         // Mathematical constant pi after digits (1pi, 2pi)
         EnglishRow("pi").Marks |= EnglishMarks.Unit;
-        foreach (var word in ListedWords(T("english-prefixes.txt"), File.ReadLines)) EnglishRow(word).Marks |= EnglishMarks.Prefix;
+        foreach (var word in ListedWords(Require(Path.Combine(special, "english-prefixes.txt"), Path.Combine(tables, "english-prefixes.txt"), Path.Combine(dictionariesDir, "english-prefixes.txt")), File.ReadLines)) EnglishRow(word).Marks |= EnglishMarks.Prefix;
         foreach (var (spelling, surface, flags) in _spellings)
         {
             // a spelling of something else (a shortcut, a transliteration) is no English word, and the letters of a word of a narrow
@@ -80,22 +91,28 @@ public sealed partial class DictionaryBuilder
                 AddEnglish(surface, surface.Length >= 4 && !romaji.IsRomaji(surface) ? EnglishList.Common : _spelledNames.Contains(surface) ? EnglishList.Ambiguous : EnglishList.None);
             if (_spelledNames.Contains(surface) && EnglishRow(surface) is var row && row.Written == surface) Write(row, surface);
         }
-        foreach (var name in (string[])["katakana-spellings.txt", "loanwords.txt"])
-            foreach (var line in File.ReadLines(T(name)))
-                if (ListedWords(line).ToArray() is [var word, .. var katakana])
-                    foreach (var k in katakana) _loanwords.Add((word, k));
+        foreach (var path in (string?[])[
+            Find(Path.Combine(special, "katakana-spellings.generated.txt"), Path.Combine(tables, "katakana-spellings.txt"), Path.Combine(dictionariesDir, "katakana-spellings.txt")),
+            Find(Path.Combine(engine, "loanwords.txt"), Path.Combine(tables, "loanwords.txt"), Path.Combine(dictionariesDir, "loanwords.txt")),
+        ])
+            if (path is not null)
+                foreach (var line in File.ReadLines(path))
+                    if (ListedWords(line).ToArray() is [var word, .. var katakana])
+                        foreach (var k in katakana) _loanwords.Add((word, k));
 
-        foreach (var line in File.ReadLines(T("aliases.txt")))
-            if (!line.StartsWith('#') && line.Split('\t') is [var word, .. var japanese]) _nouns[word] = [.. japanese];
+        if (Find(Path.Combine(engine, "aliases.txt"), Path.Combine(tables, "aliases.txt"), Path.Combine(dictionariesDir, "aliases.txt")) is { } aliasesPath)
+            foreach (var line in File.ReadLines(aliasesPath))
+                if (!line.StartsWith('#') && line.Split('\t') is [var word, .. var japanese]) _nouns[word] = [.. japanese];
+        var translationsPath = Require(Path.Combine(special, "translations.generated.txt"), Path.Combine(tables, "translations.txt"), Path.Combine(dictionariesDir, "translations.txt"));
         // the long list leaves out short words that are rare, of which the translations have many (aster, turbo, reboot)
-        foreach (var word in ListedWords(T("translations.txt"), File.ReadLines).SelectMany(part => part.Split(s_marks)))
+        foreach (var word in ListedWords(translationsPath, File.ReadLines).SelectMany(part => part.Split(s_marks)))
             if (word.Length > 3 && word.All(char.IsAsciiLetter) && !romaji.IsRomaji(word)) AddEnglish(word.ToLowerInvariant(), EnglishList.Rare);
-        foreach (var line in File.ReadLines(T("translations.txt")))
+        foreach (var line in File.ReadLines(translationsPath))
             if (!line.StartsWith('#') && line.Split('\t') is [var noun, "n", var words] && !noun.All(Kana.IsHiragana))
                 foreach (var word in words.ToLowerInvariant().Split(',', StringSplitOptions.TrimEntries))
                     if (word.Length >= 3 && word.All(char.IsAsciiLetter) && (_nouns.TryGetValue(word, out var nouns) ? nouns : _nouns[word] = []) is { Count: < 6 } few) few.Add(noun);
         // these keys are far more often the Japanese word (ので, 忍者, かるかん), but in an English sentence. No Japanese word reads like uniqlo
-        _onlyInEnglish.UnionWith(ListedWords(T("japanese.txt"), File.ReadLines).Where(w => romaji.IsRomaji(w) && readings.Contains(romaji.ToKana(w))));
+        _onlyInEnglish.UnionWith(ListedWords(Require(Path.Combine(special, "romanized-japanese.txt"), Path.Combine(tables, "japanese.txt"), Path.Combine(dictionariesDir, "japanese.txt")), File.ReadLines).Where(w => romaji.IsRomaji(w) && readings.Contains(romaji.ToKana(w))));
         Log?.Invoke($"English words: {_english.Count}");
     }
 

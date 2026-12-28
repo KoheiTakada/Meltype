@@ -3,6 +3,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
 using Meltype.Engine.Text;
@@ -567,7 +568,7 @@ public sealed partial class DictionaryBuilder
     /// the first word itself.</summary>
     public void AddWeights(string path)
     {
-        foreach (var line in File.ReadLines(path))
+        foreach (var line in ReadTextLines(path))
         {
             if (line.StartsWith('#') || line.IndexOf('\t') is not (> 0 and var tab)) continue;
             var word = line.AsSpan(0, tab);
@@ -584,6 +585,19 @@ public sealed partial class DictionaryBuilder
             }
         }
         Log?.Invoke($"{Path.GetFileName(path)}: {_weights.Count} weights");
+    }
+
+    private static IEnumerable<string> ReadTextLines(string path)
+    {
+        if (!path.EndsWith(".br", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var line in File.ReadLines(path)) yield return line;
+            yield break;
+        }
+        using var file = File.OpenRead(path);
+        using var brotli = new BrotliStream(file, CompressionMode.Decompress);
+        using var reader = new StreamReader(brotli, Encoding.UTF8);
+        while (reader.ReadLine() is { } line) yield return line;
     }
 
     private static readonly SearchValues<char> s_number = SearchValues.Create("-0123456789");
@@ -627,12 +641,21 @@ public sealed partial class DictionaryBuilder
         foreach (var f in Directory.GetFiles(Path.Combine(dictionariesDir, "words"), "*.txt").Order(StringComparer.Ordinal))
             b.AddWordDictionary(f);
         var special = Path.Combine(dictionariesDir, "special");
+        var engine = Path.Combine(dictionariesDir, "engine");
         b.AddWordDictionary(Path.Combine(special, "cheap-zenzai-clone.txt"), cost: First);
         b.AddWordDictionary(Path.Combine(special, "zenzai-guesses-wrong.txt"));
         b.AddWordDictionary(Path.Combine(special, "emoji.txt"), WordFlags.Emoji);
-        b.AddWordDictionary(Path.Combine(special, "emoji-cldr.txt"), WordFlags.Rare | WordFlags.Emoji);
-        b.AddEnglishLists(Path.Combine(dictionariesDir, "tables"));
-        b.AddWeights(Path.Combine(special, "weights.txt"));
+        var emojiCldr = Path.Combine(special, "emoji-cldr.generated.txt");
+        if (!File.Exists(emojiCldr)) emojiCldr = Path.Combine(special, "emoji-cldr.txt");
+        b.AddWordDictionary(emojiCldr, WordFlags.Rare | WordFlags.Emoji);
+        b.AddEnglishLists(dictionariesDir);
+        var weightsPath = new[]
+        {
+            Path.Combine(engine, "weights.txt.br"),
+            Path.Combine(engine, "weights.txt"),
+            Path.Combine(special, "weights.txt"),
+        }.FirstOrDefault(File.Exists);
+        if (weightsPath is not null) b.AddWeights(weightsPath);
         b.AddCues(Path.Combine(special, "contexts.txt"));
         b.Write(outputPath);
     }

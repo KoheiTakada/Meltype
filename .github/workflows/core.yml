@@ -181,6 +181,10 @@ jobs:
       - name: 精度を比較する
         if: steps.diff.outputs.core == 'true'
         run: |
+          if [ ! -f "$RUNNER_TEMP/base.json" ]; then
+            echo "::warning::ベース (main) の精度結果が無いため、精度の比較を省略します。"
+            exit 0
+          fi
           mkdir -p "$RUNNER_TEMP/accuracy"
           node bots/github/pr-checks.ts compare "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/accuracy/changes.tsv"
       - if: ${{ !cancelled() && steps.diff.outputs.core == 'true' }}

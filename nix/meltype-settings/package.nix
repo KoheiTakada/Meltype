@@ -34,11 +34,11 @@ buildDotnetModule {
       ../../nuget.config
       ../../src/Directory.Build.props
       ../../src/Meltype.Core
+      ../../src/Meltype.Engine
       ../../src/Meltype.Settings
       ../../src/Meltype.Setup.Core
       ../../dictionaries/words
       ../../dictionaries/special
-      ../../native/mozc/src
       ../../native/tip/meltype.ico
       ../../docs/images/logo.png
       ../../docs/release-notes
