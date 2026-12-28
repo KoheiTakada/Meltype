@@ -39,7 +39,7 @@ buildDotnetModule {
       ../../src/Meltype.Setup.Core
       ../../dictionaries/words
       ../../dictionaries/special
-      ../../native/mozc/src/data/rules/cforms.def
+      ../../native/mozc/src
       ../../native/tip/meltype.ico
       ../../docs/images/logo.png
       ../../docs/release-notes

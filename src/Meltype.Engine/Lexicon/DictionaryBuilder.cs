@@ -288,7 +288,7 @@ public sealed partial class DictionaryBuilder
             if (w.Readings.Count == 0) _unread.Add(w.Surface);
             if (w.Class == WordClass.ProperNoun && w.Spellings.Any(s => !s.IsRare)) _spelledNames.Add(w.Surface);
             foreach (var s in w.Spellings)
-                _spellings.Add((s.Text.ToLowerInvariant(), w.Surface, w.Readings.All(r => (r.Flags & WordFlags.Rare) != 0) ? baseFlags | WordFlags.Rare : baseFlags));
+                _spellings.Add((s.Text.ToLowerInvariant(), w.Surface, w.Readings.Count > 0 && w.Readings.All(r => (r.Flags & WordFlags.Rare) != 0) ? baseFlags | WordFlags.Rare : baseFlags));
         }
         Log?.Invoke($"{Path.GetFileName(path)}: {added}");
         return added;

@@ -50,7 +50,7 @@ public sealed partial class DictionaryBuilder
         }
         if (Find(Path.Combine(special, "english-abbreviations.txt")) is { } abbrPath)
             foreach (var line in File.ReadLines(abbrPath))
-                if (!line.StartsWith('#') && line.Split('\t') is [var abbr, ..] && abbr.Length >= 2 && !romaji.IsRomaji(abbr))
+                if (!line.StartsWith('#') && line.Split('\t') is [var abbr, ..] && abbr.Length >= 2 && abbr is not ("cuz" or "sup") && (!romaji.IsRomaji(abbr) || abbr == "fyi"))
                     AddEnglish(abbr, EnglishList.Common);
         // "dot" is a frequent tech/English word (dotとnet) alongside "net", "bit", "bot"
         AddEnglish("dot", EnglishList.Common);
