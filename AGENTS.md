@@ -50,7 +50,7 @@ CONTRIBUTING.md の原則「打ち方は変えさせない」を守るための�
 
 変換エンジンは別プロセスで実行し、`src/Meltype.MozcZenzaiEngine` が呼ぶ。Mozc は `mozc_server` (Mozc に `native/mozc/mozc.patch` を当ててビルドしたもの。`src/Meltype.MozcZenzaiEngine/MozcServer.cs` が Mozc の IPC で Mozc の命令を送る)、Zenzai は llama.cpp の `llama-server`。Android だけは Mozc をアプリのプロセスで実行し、1 行の要求 (`src/Meltype.MozcZenzaiEngine/LineMozcEngine.cs`) に JNI のコールバック (`core/CoreMozcCallbacks.kt`) で応答する。
 
-`src/Meltype.Base` (変換エンジンとの契約 `Engines.IConversionEngine`・文字の判定 `Libraries.Chars`・ログ `Diagnostics.Log`) と `src/Meltype.MozcZenzaiEngine` (Mozc と Zenzai の変換エンジン) は、Core から分けたプロジェクト。変換エンジンは Base だけを参照し、精度を上げた別の変換エンジンと差し替えられるようにする。Core で変換エンジンを持つのは変換サービス (`Conversion.ConversionService`) だけで、変換・逆変換・ユーザー辞書の入れ替えはすべて変換サービスに頼む。変換エンジンの具体的な型は、作る `MeltypeRuntime.CreateConverter`、Mozc を直接確かめる自己診断 (`Ime/SelfCheck.cs`)、Android の Mozc (`LineMozcEngine`) だけが使う。変換エンジンには判定・辞書などの Meltype の知識を置かず、知識が要る判定は Core から関数で渡す (英単語の判定 `Detection.KnownEnglish`・変換エンジンの補正の語句 `Dictionary.EngineFixes`)。
+`src/Meltype.Base` (変換エンジンとの契約 `Engines.IConversionEngine`・文字の判定 `Libraries.Chars`・ログ `Diagnostics.Log`) と `src/Meltype.MozcZenzaiEngine` (Mozc と Zenzai の変換エンジン) は、Core から分けたプロジェクト。変換エンジンは Base だけを参照し、精度を上げた別の変換エンジンと差し替えられるようにする。Core で変換エンジンを持つのは変換サービス (`Conversion.ConversionService`) だけで、変換・逆変換・ユーザー辞書の入れ替えはすべて変換サービスに頼む。変換エンジンの具体的な型は、作る `MeltypeRuntime.CreateConverter`、Mozc を直接確かめる自己診断 (`Ime/SelfCheck.cs`)、Android の Mozc (`LineMozcEngine`) だけが使う。変換エンジンには判定・辞書などの Meltype の知識を置かず、知識が要る判定は Core から関数で渡す (変換エンジンの補正の語句 `Dictionary.EngineFixes`)。
 
 `src/Meltype.Core` の namespace は `Ime` → `Composition` → `Conversion` (と `Conversion.Utility`) → `Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon`・`Libraries.CodeText` の向きにだけ参照する。`Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。 `ClipboardHistory` は入力の判定・変換から独立し、`Config`・`Diagnostics` だけを参照する。
 
@@ -63,7 +63,8 @@ CONTRIBUTING.md の原則「打ち方は変えさせない」を守るための�
 - Meltype IME の DLL (`native/tip/`) は、読み込んだアプリのプロセスで、そのアプリと同じ権限で動く。管理者として動くアプリに読み込まれた場合も同じ。DLL からはプロセス・シェル・ファイルダイアログ・URL を開かず、言語バーと候補ウィンドウには、その権限で動いても外へ抜けられない操作 (入力モードの切り替え・候補の選択など) だけを置く。設定画面などを開く操作は Meltype.exe 側で行う。
 - 設定と学習データは、前の版が書いたファイルも読む。前の版にあった設定の値は今の値に変換し、前の版が誤って学習したものは読み込むときに破棄する。設定や機能を無くすときは「機能を無くすとき」に従う。
 - Windows の 2 つのフロントエンドは、Meltype.exe の `CompositionService` を共有する。Meltype IME でも、入力モードの表示 (`ModeIndicatorWindow`) は Meltype.exe が出し、DLL が読めない入力欄の情報 (UI Automation の要素) は Meltype.exe の `FocusInspector` が読む。変換中の表示と候補の一覧は別実装で、Meltype キーボードは `CompositionWindow`、Meltype IME は DLL の `native/tip/impl/src/tip/candidates/` が描画するので、見た目を変更するときは両方を修正する。
-- 短縮読み (`SHORTENED`) の語と、カタカナを英語にする候補 (りなっくす → Linux) は、ライブ変換で出さず、Space の候補にだけ出す。Mozc に渡す語から `SHORTENED` の読みと英字の語を除き (`native/mozc/make-meltype-dictionary.py`・`UserDictionary.cs`)、ライブ変換はかなで打った文節の英字の候補を除く (`LiveConversion.cs`)。
+- 略称の読み (`SHORTENED`) の語は、略称そのものの語より後ろの候補に出す (`native/mozc/make-meltype-dictionary.py` の `SHORTENED_COST`)。略称そのもの (民泊法) が Mozc にも語の辞書にも無いと、正式な語 (住宅宿泊事業法) が最初の候補になるので、略称も語として足す。
+- かなで打った語を英字にする (りなっくす → Linux) かは Mozc の順で決め、Zenzai が英字にした文節は、Mozc の最初の候補に英字が無ければその候補に替える (`HybridConverter.VerifiedAnswer`)。
 - ほかの PR に依存する変更は、依存先の PR のブランチに向けた PR にする。依存先をマージすると、GitHub がそのブランチを削除し、base を main に付け替える。
 - 変換・判定のエッジケース
   - 日英の区切りが 2 通り以上ある: `bottoshuuseisita` → botと修正した / ボット修正した

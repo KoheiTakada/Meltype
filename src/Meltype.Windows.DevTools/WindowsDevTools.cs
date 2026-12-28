@@ -39,7 +39,7 @@ internal static class WindowsDevTools
             // 本物の変換エンジンをつないだ変換ボックスに 1 文字ずつ打ち、表示の変化を見る (ライブ変換 ON)。
             // Zenzai は使わない
             using var mozc = new MozcZenzaiEngine.MozcConverter(new MozcZenzaiEngine.MozcServer(MozcServerPath.Find(), Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")), Dictionary.EngineFixes.Contains);
-            var converter = new MozcZenzaiEngine.HybridConverter(mozc, Detection.KnownEnglish.Contains);
+            var converter = new MozcZenzaiEngine.HybridConverter(mozc);
             var translations = Dictionary.TranslationDictionary.Load();
             foreach (var text in args.Skip(1))
             {

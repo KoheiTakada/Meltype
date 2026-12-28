@@ -548,7 +548,7 @@ public static class BackgroundConversionTests
     {
         using var hold = new ManualResetEventSlim();
         using var mozc = FakeMozc.Holding("おそくきた", hold);
-        var hybrid = new HybridConverter(mozc, Detection.KnownEnglish.Contains);
+        var hybrid = new HybridConverter(mozc);
         var session = Session(hybrid);
         Assert.Equal("おそくきた", SessionFacadeTests.Type(session, "osokukita")[^1].View?.Text);
         hold.Set();

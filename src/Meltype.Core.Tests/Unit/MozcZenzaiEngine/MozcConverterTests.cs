@@ -24,7 +24,7 @@ public static class MozcConverterTests
     {
         using var starting = new ManualResetEventSlim();
         using var mozc = FakeMozc.Converter(starting);
-        using var service = new ConversionService(new HybridConverter(mozc, Detection.KnownEnglish.Contains, budget: TimeSpan.FromMilliseconds(50)));
+        using var service = new ConversionService(new HybridConverter(mozc, budget: TimeSpan.FromMilliseconds(50)));
         using var notified = new ManualResetEventSlim();
         service.ResultReady += notified.Set;
 
@@ -50,7 +50,7 @@ public static class MozcConverterTests
         // 起動を待っていた要求が上限の後に答えたら Changed で知らせる。知らせを受けて頼み直した変換が「起動中」で null を返すと、次の打鍵までかなのまま残る
         using var starting = new ManualResetEventSlim();
         using var mozc = FakeMozc.Converter(starting);
-        var hybrid = new HybridConverter(mozc, Detection.KnownEnglish.Contains, budget: TimeSpan.FromMilliseconds(50));
+        var hybrid = new HybridConverter(mozc, budget: TimeSpan.FromMilliseconds(50));
         var redrawn = new TaskCompletionSource<IReadOnlyList<ConversionClause>?>(TaskCreationOptions.RunContinuationsAsynchronously);
         hybrid.Changed += () => redrawn.TrySetResult(hybrid.Convert("い", null));
 
@@ -67,7 +67,7 @@ public static class MozcConverterTests
         // Mozc の起動を待っている間の答え (Mozc で確かめていない Zenzai の答え) は、Mozc が答えたら控えを捨てて作り直させる
         using var starting = new ManualResetEventSlim();
         using var mozc = FakeMozc.Converter(starting);
-        var hybrid = new HybridConverter(mozc, Detection.KnownEnglish.Contains, budget: TimeSpan.FromMilliseconds(50));
+        var hybrid = new HybridConverter(mozc, budget: TimeSpan.FromMilliseconds(50));
         using var answered = new ManualResetEventSlim();
         hybrid.Changed += answered.Set;
 
@@ -87,7 +87,7 @@ public static class MozcConverterTests
         Assert.True(mozc.Reading("読めない") is null, "逆変換できなければ null");
         Assert.True(mozc.IsAvailable, "逆変換できなくても使える");
         // かなだけの文字列は Mozc に聞かずにひらがなにする
-        var hybrid = new HybridConverter(mozc, Detection.KnownEnglish.Contains);
+        var hybrid = new HybridConverter(mozc);
         Assert.Equal("めるたいぷ", hybrid.Reading("メルタイプ"));
         Assert.Equal("かんじ", hybrid.Reading("漢字"));
     }
@@ -116,8 +116,8 @@ public static class MozcConverterTests
         var helper = new FakeMozc((_, reading) => reading + "\x1f漢字");
         using var mozc = FakeMozc.Converter(helper);
         using var zenzai = new ZenzaiConverter("/no/such/llama-server", "/no/such.gguf", "/no/such/zenzai-servers");
-        Assert.Equal("漢字", new HybridConverter(mozc, Detection.KnownEnglish.Contains, () => zenzai).Convert("かんじ", null)?[0].Text);
-        Assert.Equal("漢字", new HybridConverter(mozc, Detection.KnownEnglish.Contains).Convert("かんじ", null)?[0].Text);
+        Assert.Equal("漢字", new HybridConverter(mozc, () => zenzai).Convert("かんじ", null)?[0].Text);
+        Assert.Equal("漢字", new HybridConverter(mozc).Convert("かんじ", null)?[0].Text);
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public static class MozcConverterTests
     }
 
     private static string Drop(MozcConverter mozc, string hiragana, string answer) =>
-        mozc.BuildNow(hiragana, answer, mozc.Segments(hiragana)!) is null ? HybridConverter.DropUntypedReading(mozc, hiragana, answer, Detection.KnownEnglish.Contains) ?? answer : answer;
+        mozc.BuildNow(hiragana, answer, mozc.Segments(hiragana)!) is null ? HybridConverter.DropUntypedReading(mozc, hiragana, answer) ?? answer : answer;
 
     private static IReadOnlyList<ConversionClause>? Ask(ConversionService service, string reading) =>
         service.Convert(reading, null, ConversionUse.Sentence, wait: true);

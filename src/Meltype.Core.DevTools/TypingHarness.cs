@@ -239,6 +239,7 @@ internal static class TypingHarness
         public bool SeparateKeyRoles { get => Settings.SeparateKeyRoles; set => Settings.SeparateKeyRoles = value; }
         public bool NonConvertCyclesKana { get => Settings.NonConvertCyclesKana; set => Settings.NonConvertCyclesKana = value; }
         public bool EnglishFirstInput { get => Settings.EnglishFirstInput; set => Settings.EnglishFirstInput = value; }
+        public bool ExpandEnglishAbbreviations { get => Settings.ExpandEnglishAbbreviations; set => Settings.ExpandEnglishAbbreviations = value; }
         public bool KeigoMode { get => Settings.KeigoMode; set => Settings.KeigoMode = value; }
 
         /// <summary>句読点の組み合わせ (設定)。</summary>

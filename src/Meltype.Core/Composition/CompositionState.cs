@@ -7,7 +7,6 @@ using Meltype.Dictionary;
 using Meltype.Conversion;
 using Meltype.Learning;
 using Meltype.Notation;
-using Meltype.Rewriting;
 using System.Collections.Immutable;
 
 namespace Meltype.Composition;

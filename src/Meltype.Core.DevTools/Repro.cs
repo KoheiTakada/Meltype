@@ -391,7 +391,7 @@ internal sealed class Henkan
     public TypingHarness.Keyboard Keyboard(bool zenzai, Learning.ConversionHistory? history = null, Detection.LanguageMemory? languages = null)
     {
         // アプリと同じく Mozc と Zenzai を合わせた変換エンジンを使う。答えが届くまで待つ (LateResults にしない)
-        var converter = _mozc.Value is { } engine ? new MozcZenzaiEngine.HybridConverter(engine, Detection.KnownEnglish.Contains, zenzai ? () => _zenzai.Value : null, budget: Budget) : null;
+        var converter = _mozc.Value is { } engine ? new MozcZenzaiEngine.HybridConverter(engine, zenzai ? () => _zenzai.Value : null, budget: Budget) : null;
         return new(live: true, history: history, converter: converter,
             userDictionary: new Meltype.Dictionary.UserDictionary(null), languages: languages, translations: _translations.Value)
         { Private = true };
