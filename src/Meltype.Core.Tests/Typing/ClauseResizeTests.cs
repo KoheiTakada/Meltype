@@ -207,21 +207,23 @@ public static class ClauseResizeTests
     [Fact]
     public static void ShiftArrowReadsTheSoundSplitByEnglishTogether()
     {
-        // 報告: pond|足 (pondashi) の pond を縮めると ぽん|dあし になる。da の途中で英語と区切れていても (bed|あき)、打ったとおりの だ に読み直す
+        // 報告: pond|足 (pondashi) の pond を縮めると ぽん|dあし になる。ma の途中で英語と区切れていても (zoom|あそび)、打ったとおりの ま に読み直す
         var k = new Keyboard();
-        k.Type("bedaki ");
-        Assert.Equal("bedあき", k.Host.View!.Candidates[0]);
+        k.Type("zoomasobi ");
+        Assert.Equal("zoomあそび", k.Host.View!.Candidates[0]);
         k.TypeKeys((VirtualKeys.Left, true));
-        Assert.Equal("べ|だき", string.Join("|", k.Host.View.Clauses!), "縮める");
+        Assert.Equal("ぞお|まそび", string.Join("|", k.Host.View.Clauses!), "縮める");
         k.TypeKeys((VirtualKeys.Right, true));
-        Assert.Equal("べだ|き", string.Join("|", k.Host.View.Clauses!), "縮めてから伸ばす");
+        Assert.Equal("ぞおま|そび", string.Join("|", k.Host.View.Clauses!), "縮めてから伸ばす");
         k.TypeKeys((VirtualKeys.Right, true));
-        Assert.Equal("べだき", string.Join("|", k.Host.View.Clauses!), "最後まで伸ばす");
+        Assert.Equal("ぞおまそ|び", string.Join("|", k.Host.View.Clauses!), "さらに伸ばす");
+        k.TypeKeys((VirtualKeys.Right, true));
+        Assert.Equal("ぞおまそび", string.Join("|", k.Host.View.Clauses!), "最後まで伸ばす");
 
         k = new Keyboard();
-        k.Type("bedaki ");
+        k.Type("zoomasobi ");
         k.TypeKeys((VirtualKeys.Right, true));
-        Assert.Equal("べだ|き", string.Join("|", k.Host.View!.Clauses!), "初めから伸ばす");
+        Assert.Equal("ぞおま|そび", string.Join("|", k.Host.View!.Clauses!), "初めから伸ばす");
     }
     [Fact]
     public static void EnglishClauseOfWholeSentence_OffersJapaneseCandidates()

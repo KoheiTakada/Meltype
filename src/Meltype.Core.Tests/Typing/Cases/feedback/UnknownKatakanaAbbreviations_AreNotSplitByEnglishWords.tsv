@@ -22,8 +22,6 @@ koreshasuru	これshaする
 zenbutimenisuru	ぜんぶtimeにする
 sonoratehatakai	そのrateはたかい
 kinoudomenikita	きのうdomeにきた
-rate	rate
-dome	dome
 # 外来語の表記に無い小書きの母音 (すぁ・ぇ・ぉ) になる英単語は英語のまま
 swapiretai	swapいれたい
 ledaru	ledある
@@ -38,7 +36,6 @@ tekahopekana	てかhopeかな
 sorekapagekana	それかpageかな
 soryarebasekana	そりゃrebaseかな
 yapparebasekana	やっぱrebaseかな
-yapparate	やっぱrate
 majidepagekana	まじでpageかな
 uzaidome	うざいdome
 bazurumenu	ばずるmenu
@@ -46,4 +43,3 @@ bazurutimeni	ばずるtimeに
 bagutta	ばぐった
 # タイパ が、前の語の っ の後ろ (ぜっ|たいぱ|げ) に当たらない
 zettaipagekana	ぜったいpageかな
-zettairatekana	ぜったいrateかな

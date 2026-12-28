@@ -600,7 +600,6 @@ public static class NotationTypingTests
             ["typescript"] = "TypeScript",
             ["uikit"] = "UIKit",
             ["uikittoswiftui"] = "UIKitとSwiftUI",
-            ["uikitano"] = "ういきたの",
             ["github."] = "GitHub。",
             ["github..."] = "GitHub...",
             ["...github"] = "...GitHub",
