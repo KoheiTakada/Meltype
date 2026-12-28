@@ -223,8 +223,9 @@ internal static class Sentences
     {
         Clause clause = new Clause.Japanese(reading, ClauseCandidates.JapaneseCandidates(env, reading, string.Concat(clauses.Select(c => c.First)), null, ConversionUse.Sentence)) { Raw = TypedText.Of(text, env).Raw };
         // 文の中の文節と同じく、文脈の手がかりか、前に選び直した語を最初の候補にする (ConvertWithEngine)
-        var surrounding = EngineClauses.CueBefore(env) + EngineClauses.EnglishInComposition(text, env) + (env.Context().FollowingText ?? "");
-        if ((env.Sources.ContextRules?.Choose(reading, surrounding, clause.First) ?? env.LearnedConversion(reading)) is { } preferred)
+        var before = EngineClauses.CueBefore(env) + EngineClauses.EnglishInComposition(text, env);
+        var surrounding = before + (env.Context().FollowingText ?? "");
+        if ((env.Sources.ContextRules?.Choose(reading, surrounding, clause.First) ?? env.LearnedConversion(reading, before, clause.First)) is { } preferred)
             clause = ClauseCandidates.Prefer(clause, preferred);
         return ClauseCandidates.WithTypedCandidates(text, env, EngineClauses.KeepTypedSymbols(text, clause, reading));
     }

@@ -36,8 +36,11 @@ internal static class AnswerFixes
         for (var i = 0; i < clauses.Count; i++)
         {
             var clause = clauses[i];
+            var beforeClauses = string.Concat(clauses.Take(i).Select(c => c.Text));
             var others = string.Concat(clauses.Where((_, k) => k != i).Select(c => c.Text));
-            var preferred = context.ContextRule(clause.Reading, context.Surrounding + others + context.Following, clause.Text) ?? context.Learned(clause.Reading);
+            var preferred = context.ContextRule(clause.Reading, context.Surrounding + others + context.Following, clause.Text)
+                ?? context.ContextualLearned?.Invoke(clause.Reading, beforeClauses, clause.Text)
+                ?? context.Learned(clause.Reading);
             // 変換エンジンは、文節が「から」だけだと記号 (～) にしてしまう。記号だけの変換結果は、ひらがなの後ろに回す。
             // 変換エンジンがユーザー辞書の語にした記号 (なかてん → ・) はそのまま
             preferred ??= IsSymbolOnly(clause.Text) && clause.Reading.All(KanaChars.IsHiragana) && !clause.UserWord ? clause.Reading : null;
@@ -176,4 +179,4 @@ internal sealed record FixedAnswer(string Reading, string Engine, IReadOnlyList<
 internal sealed record AnswerContext(
     string Surrounding, string Following, string PrecedingText, bool TypedLetterOrDigit,
     Func<string, string, string, string?> ContextRule, Func<string, string?> Learned,
-    Func<string, bool> IsListedReading);
+    Func<string, bool> IsListedReading, Func<string, string, string?, string?>? ContextualLearned = null);

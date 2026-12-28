@@ -108,6 +108,9 @@ internal sealed class ConversionHistory
     private readonly FileStamp _stamp;
     private (int Version, (string Reading, string Text, DateTime Used, int Order)[] Items)? _index;
 
+    /// <summary>文脈の手がかり (語 + 助詞) と語のレア度に基づく共起学習テーブル。</summary>
+    internal ContextualLearning Contextual { get; }
+
     internal sealed class Entry
     {
         public string Text { get; set; } = "";
@@ -137,8 +140,12 @@ internal sealed class ConversionHistory
         _path = path;
         _stamp = new FileStamp(path);
         _entries = new(StringComparer.Ordinal);
+        Contextual = new ContextualLearning(ContextualPath(path), saves);
         Reload();
     }
+
+    private static string? ContextualPath(string? path) =>
+        path is null ? null : Path.Combine(Path.GetDirectoryName(path) ?? "", "contextual-conversions.json");
 
     private static Dictionary<string, Entry>? Load(string? path, Config.FileStamp stamp)
     {
@@ -158,6 +165,7 @@ internal sealed class ConversionHistory
     /// <summary>ほかのプロセス (設定アプリ) が conversions.json を書き換えていたら読み直す (<see cref="FileStamp"/>)。</summary>
     internal void Refresh()
     {
+        Contextual.Refresh();
         lock (_fileGate)
         {
             if (_stamp.Changed) Reload();
@@ -190,9 +198,27 @@ internal sealed class ConversionHistory
         lock (_gate) return _entries.TryGetValue(reading, out var entry) ? entry.Text : null;
     }
 
-    public void Remember(string reading, string text)
+    public string? GetContextual(string reading, string preceding, string? engineText = null) =>
+        Contextual.Choose(preceding, reading, engineText);
+
+    public string? Get(string reading, string? preceding, string? engineText = null) =>
+        (!string.IsNullOrEmpty(preceding) ? Contextual.Choose(preceding, reading, engineText) : null) ?? Get(reading);
+
+    public void Remember(string reading, string text, string? preceding = null, bool changed = true)
     {
         if (reading.Length == 0 || text.Length == 0 || StaleWords.IsStale(reading, text)) return;
+        var hasHighCue = !string.IsNullOrEmpty(preceding) && Contextual.Remember(preceding, reading, text, changed);
+        if (!changed)
+        {
+            if (hasHighCue) lock (_gate) Version++;
+            return;
+        }
+        // 強い文脈手がかり (例: VRCに) があるときの選び直しは文脈テーブルに任せ、文脈なしのグローバル学習を汚染しない
+        if (hasHighCue)
+        {
+            lock (_gate) Version++;
+            return;
+        }
         lock (_gate)
         {
             _entries[reading] = new Entry { Text = text, Used = DateTime.UtcNow };
@@ -210,6 +236,7 @@ internal sealed class ConversionHistory
 
     public void Forget(string reading)
     {
+        Contextual.Forget(reading);
         lock (_gate)
         {
             if (!_entries.Remove(reading)) return;
@@ -261,6 +288,7 @@ internal sealed class ConversionHistory
 
     public void Clear()
     {
+        Contextual.Clear();
         lock (_gate)
         {
             _entries.Clear();
@@ -281,6 +309,7 @@ internal sealed class ConversionHistory
     /// <summary>sinceUtc より後に覚えた (使った) 変換を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
     public int ForgetSince(DateTime sinceUtc)
     {
+        Contextual.ForgetSince(sinceUtc);
         var recent = RecentKeys(sinceUtc);
         if (recent.Count == 0) return 0;
         lock (_gate)

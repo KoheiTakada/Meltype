@@ -52,6 +52,14 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// <summary>ユーザーが選び直して覚えた、読み reading の変換 (次から最初の候補にする)。無ければ null。</summary>
     public string? LearnedConversion(string reading) => Sources.History?.Get(reading);
 
+    /// <summary>直前の文脈 (preceding) に合う文脈学習の変換。無ければ null。</summary>
+    public string? ContextualLearnedConversion(string reading, string preceding, string? engineText = null) =>
+        Sources.History?.GetContextual(reading, preceding, engineText);
+
+    /// <summary>文脈学習を優先し、無ければ文脈なしの学習を返す。</summary>
+    public string? LearnedConversion(string reading, string? preceding, string? engineText = null) =>
+        Sources.History?.Get(reading, preceding, engineText);
+
     /// <inheritdoc/>
     protected override string? ProperNounCanonical(string word) => LearnedConversion(word) == word ? null : base.ProperNounCanonical(word);
 }
