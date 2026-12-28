@@ -47,6 +47,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     private readonly string _serverPath;
     private readonly string _modelPath;
+    private readonly ZenzaiDevice _device;
     private readonly int _timeoutMs;
     private readonly Uri? _fixedEndpoint;
     private readonly object _gate = new();
@@ -75,6 +76,10 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     internal static readonly TimeSpan Pause = TimeSpan.FromSeconds(5);
     // 休み始めた時刻 (_time.GetTimestamp。休んだことが無ければ 0)
     private long _pausedAt;
+    // SlowAnswer より遅い答えの続いた回数と、その時間・読みの文字数の合計。_gate の中で読み書きする
+    private (int Count, double Milliseconds, int Characters) _slowRun;
+    private double? _slowPace;
+    private volatile bool _foundNoGpu;
     // 続けて間に合わなくなった最初の時刻 (_time.GetTimestamp。間に合えば 0)。_gate の中で読み書きする
     private long _timingOutSince;
 
@@ -84,28 +89,37 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// </summary>
     internal static readonly TimeSpan GiveUpAfter = TimeSpan.FromMinutes(1);
 
+    /// <summary>これより遅い答えが <see cref="SlowAnswers"/> 回続いたら、デバイスが遅いとみなす。ライブ変換の表示がこのくらい遅れると、入力が重く感じる。</summary>
+    internal static readonly TimeSpan SlowAnswer = TimeSpan.FromMilliseconds(300);
+
+    // 1 回だけ遅い答え (GPU の最初の推論はシェーダーの用意で 300〜500 ms かかる) では、遅いとみなさない
+    internal const int SlowAnswers = 3;
+
     /// <param name="serverPath">llama-server の実行ファイル。</param>
     /// <param name="modelPath">zenz の GGUF ファイル。</param>
+    /// <param name="device">計算に使うデバイス。AnyGpu でも、GPU が無ければ CPU で計算する (<see cref="FoundNoGpu"/>)。</param>
     /// <param name="serverRecords">起動した llama-server の記録を置くフォルダー (<see cref="ServerRecords"/>)。</param>
     /// <param name="timeoutMs">1 回の変換を待つ時間。</param>
     /// <param name="mozc">答えを確かめて文節に分ける Mozc (<see cref="DropUntypedReading"/>・<see cref="MozcConverter.BuildNow"/>)。止めるのは持ち主。</param>
-    public ZenzaiConverter(string serverPath, string modelPath, string serverRecords, MozcConverter mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null)
+    public ZenzaiConverter(string serverPath, string modelPath, ZenzaiDevice device, string serverRecords, MozcConverter mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null)
     {
         _serverRecords = serverRecords;
         _mozc = mozc;
         _time = time ?? TimeProvider.System;
         _serverPath = serverPath;
         _modelPath = modelPath;
+        _device = device;
         _timeoutMs = timeoutMs;
         _worker = new LatestRequestWorker<LiveRequest>(ProcessBackground);
     }
 
     /// <summary>
-    /// llama-server に渡す引数。-ngl 0 で CPU だけで計算する。
+    /// llama-server に渡す引数。
+    /// GPU に載せる層の数は渡さず、llama-server に任せる (空いている VRAM に合わせる)。
     /// ポートは 0 にして llama-server に選ばせ、選んだポートは出力から読む (<see cref="ListeningEndpoint"/>)。Meltype が空きを調べてから渡すと、llama-server が待ち受けるまでにほかのプロセスがそのポートを取れる。
     /// Meltype は /completion しか使わないので、スロットの情報 (/slots) と Web UI は出さない。
     /// </summary>
-    internal static List<string> ServerArguments(string modelPath)
+    internal static List<string> ServerArguments(string modelPath, ZenzaiDevice device)
     {
         // -c (KV キャッシュのトークン数) は、文脈 (EngineContext.Passage の 100 文字。語彙に無い字は 1 文字 3 トークン) と読み (MaxReading の 80 文字)・
         // 特殊トークン・生成 (n_predict の 96) が入る 512 にする。いちばん長い要求 (語彙に無い字 100 文字の文脈と 80 文字の読み) は、b11719 で
@@ -115,12 +129,21 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         var arguments = new List<string> { "-m", modelPath, "--host", "127.0.0.1", "--port", "0", "--no-slots", "--no-webui", "-c", "512", "--parallel", "1",
             "--cache-ram", "0",
             // zenz の前処理 (gpt2-small-japanese-char) は本家の llama.cpp に無く、読み込めない。gpt-2 に差し替えると本家でも動く (#849 で Serugu さんが確かめた)
-            "--override-kv", "tokenizer.ggml.pre=str:gpt-2", "-ngl", "0" };
+            "--override-kv", "tokenizer.ggml.pre=str:gpt-2" };
+        arguments.AddRange(device switch
+        {
+            // -ngl 0 では、GPU 版の llama-server が GPU を初期化して一部の計算に使う
+            ZenzaiDevice.Cpu => ["--device", "none"],
+            // zenz は小さいので、GPU が 2 つ以上あっても 1 つだけに載せる (既定では層を分け、GPU の間のコピーが増える)
+            ZenzaiDevice.AnyGpu => ["--split-mode", "none"],
+            ZenzaiDevice.Named { Name: var name } => ["--device", name],
+            _ => throw new System.Diagnostics.UnreachableException(),
+        });
         return arguments;
     }
 
     /// <summary>すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。</summary>
-    internal ZenzaiConverter(Uri endpoint, MozcConverter mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", "", mozc, timeoutMs, time)
+    internal ZenzaiConverter(Uri endpoint, MozcConverter mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", new ZenzaiDevice.Cpu(), "", mozc, timeoutMs, time)
     {
         _fixedEndpoint = endpoint;
         _endpoint = endpoint;
@@ -141,6 +164,12 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     /// <summary>応答が遅かったので、しばらく使わずに休んでいるか。</summary>
     public bool IsResting => Interlocked.Read(ref _pausedAt) is not 0 and var pausedAt && _time.GetElapsedTime(pausedAt) < Pause;
+
+    /// <summary>デバイスが遅いとき、読み 1 文字あたりの時間 (ms)。時間切れなら無限大。遅くなければ null。</summary>
+    public double? SlowPace { get { lock (_gate) return _slowPace; } }
+
+    /// <summary>AnyGpu で起動しようとしたが GPU が無く、CPU で動かしているか。</summary>
+    public bool FoundNoGpu => _foundNoGpu;
 
     /// <summary>一度でも答えたか (ZenzaiHolder が、使えていたあとの失敗を一時的なものと見るのに使う)。</summary>
     public bool HasAnswered => _hasAnswered;
@@ -234,9 +263,11 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         if (completed is null)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(_timeoutMs), _time);
+            var started = _time.GetTimestamp();
             completed = Complete(Prompt(hiragana, context), timeout.Token);
             // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも _timeoutMs より短く測れて、失敗に数えてしまう
             slow = timeout.IsCancellationRequested;
+            RecordPace(slow, _time.GetElapsedTime(started), hiragana.Length);
         }
         var answer = completed is null ? null : DropUntypedReading(_mozc, hiragana, completed);
         // 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も、Mozc の候補 (かなのまま) で作れれば使う (#1975)。
@@ -260,6 +291,18 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             else if (!slow) _cache[key] = clauses;
         }
         return built is not ClauseBuild.Unanswered;
+    }
+
+    private void RecordPace(bool timedOut, TimeSpan elapsed, int characters)
+    {
+        lock (_gate)
+        {
+            _slowRun = timedOut || elapsed <= SlowAnswer ? default
+                : (_slowRun.Count + 1, _slowRun.Milliseconds + elapsed.TotalMilliseconds, _slowRun.Characters + characters);
+            _slowPace = timedOut ? double.PositiveInfinity
+                : _slowRun.Count >= SlowAnswers ? _slowRun.Milliseconds / _slowRun.Characters
+                : null;
+        }
     }
 
     /// <summary>
@@ -449,6 +492,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         Process? process = null;
         try
         {
+            _foundNoGpu = _device is ZenzaiDevice.AnyGpu && !HasGpu();
             var info = new ProcessStartInfo(_serverPath)
             {
                 UseShellExecute = false,
@@ -456,7 +500,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
-            foreach (var argument in ServerArguments(_modelPath))
+            foreach (var argument in ServerArguments(_modelPath, _foundNoGpu ? new ZenzaiDevice.Cpu() : _device))
                 info.ArgumentList.Add(argument);
             // API キーは llama-server の起動時だけ作る。Android の NativeAOT では乱数生成に APK 未同梱の OpenSSL が必要。
             // ほかのプロセスから変換を頼めないようにし、ほかのユーザーからも読める引数にはキーを入れない。
@@ -530,6 +574,37 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             Fail();
         }
     }
+
+    // GPU のドライバーが応答しないときに、起動を待つ上限
+    private static readonly TimeSpan ListDevicesTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>llama-server が使える GPU があるか。GPU が無くても llama-server は何も言わずに CPU で動くので、起動する前に聞く。</summary>
+    private bool HasGpu()
+    {
+        using var process = Process.Start(new ProcessStartInfo(_serverPath, "--list-devices")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        });
+        if (process is null) return false;
+        BindToThisProcess(process);
+        process.ErrorDataReceived += (_, _) => { };
+        process.BeginErrorReadLine();
+        var output = process.StandardOutput.ReadToEndAsync();
+        var deadline = Environment.TickCount64 + (long)ListDevicesTimeout.TotalMilliseconds;
+        while (Environment.TickCount64 < deadline && !_disposed)
+            if (output.Wait(200)) return ListsGpu(output.Result);
+        Kill(process);
+        return false;
+    }
+
+    /// <summary>--list-devices の出力に GPU の行 (  Vulkan0: Intel(R) Iris(R) Xe Graphics (…)) があるか。CPU は出ない。無いときは (none) か、見出しだけ。</summary>
+    internal static bool ListsGpu(string output) => DeviceLine().IsMatch(output);
+
+    [GeneratedRegex(@"^ +\w+: ", RegexOptions.Multiline)]
+    private static partial Regex DeviceLine();
 
     /// <summary>_process に入れずに諦める llama-server を終わらせ、記録を消す。</summary>
     private void Abandon(Process process)

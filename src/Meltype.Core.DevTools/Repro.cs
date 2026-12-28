@@ -328,7 +328,7 @@ internal sealed class Henkan
             // Zenzai の答えは Mozc の候補で確かめるので、Mozc が無い (--judge-only) なら使わない
             Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is { Length: > 0 } server &&
             Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is { Length: > 0 } model && _mozc.Value is { } mozc
-                ? new Conversion.Engines.ZenzaiConverter(server, model, Conversion.Engines.ZenzaiConverter.ServerRecords(Meltype.Config.AppPaths.DataDirectory), mozc, ZenzaiTimeoutMs)
+                ? new Conversion.Engines.ZenzaiConverter(server, model, new Conversion.Engines.ZenzaiDevice.Cpu(), Conversion.Engines.ZenzaiConverter.ServerRecords(Meltype.Config.AppPaths.DataDirectory), mozc, ZenzaiTimeoutMs)
                 : null);
     }
 

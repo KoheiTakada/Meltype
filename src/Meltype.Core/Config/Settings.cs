@@ -269,6 +269,10 @@ public sealed class Settings
      Description("空なら同梱のもの。")]
     public string ZenzaiModelPath { get; set; } = "";
 
+    [Category("変換"), DisplayName("Zenzai: 計算に使うデバイス"), Platforms(Platform.Windows | Platform.Linux),
+     Description("空なら自動 (GPU と CPU の速い方)。固定する例: CPU、Vulkan0")]
+    public string ZenzaiDevice { get; set; } = "";
+
     [Category("便利変換"), DisplayName("リアルタイム敬語変換"),
      Description("例: りょうかい → 承知いたしました")]
     public bool KeigoMode { get; set; }
@@ -492,13 +496,13 @@ public sealed class Settings
     public IReadOnlyList<Diagnostics.ShortcutExclusion> ShortcutExclusions { get; private set; } = [];
 
     /// <summary>
-    /// この PC で決める項目: 起動する llama-server・読み込むモデル (別の PC では場所が違う) と、
+    /// この PC で決める項目: 起動する llama-server・読み込むモデル・計算に使うデバイス (別の PC では場所も GPU も違う) と、
     /// ログ・打った文字の記録・ほかのアプリが送ったキーの扱い。
     /// バックアップで変わらないように、復元しても今の値のままにする。
     /// </summary>
     private static readonly ImmutableArray<string> LocalKeys =
     [
-        nameof(ZenzaiServerPath), nameof(ZenzaiModelPath),
+        nameof(ZenzaiServerPath), nameof(ZenzaiModelPath), nameof(ZenzaiDevice),
         nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
         // 履歴の許可は、この端末で選んだものを使う。
         nameof(ClipboardHistoryEnabled),
