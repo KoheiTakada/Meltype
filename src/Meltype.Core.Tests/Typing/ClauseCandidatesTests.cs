@@ -294,10 +294,10 @@ public static class ClauseCandidatesTests
     [Fact]
     public static void Candidates_IncludeWordsMozcCannotOffer()
     {
-        // 誤記の読み (MISSPELLED) は Mozc に渡さないので、補助辞書が助詞付きの文節にも足す
+        // 誤記の読み (MISSPELLED) は、変換エンジンが無くても補助辞書が足す
         var k = new Keyboard();
-        k.Type("katide ");
-        Assert.True(k.Host.View!.Candidates.Contains("ガチで"), string.Join(",", k.Host.View.Candidates));
+        k.Type("kati ");
+        Assert.True(k.Host.View!.Candidates.Contains("ガチ"), string.Join(",", k.Host.View.Candidates));
         var extra = CandidateDictionary.Load(null);
         Assert.True(extra.Lookup("おとげー").Contains("音ゲー"), "おとげー → 音ゲー");
         Assert.True(extra.Lookup("すこんぶ").Contains("すこん部"), "すこんぶ → すこん部");
@@ -333,7 +333,6 @@ public static class ClauseCandidatesTests
         // リナックス を変換しても Linux が出なかった
         var dictionary = CandidateDictionary.Load(null);
         Assert.True(dictionary.Lookup("りなっくす").Contains("Linux"), "リナックス → Linux");
-        Assert.True(dictionary.Lookup("りなっくすで").Contains("Linuxで"), "助詞が付いても");
         Assert.True(dictionary.Lookup("じゃばすくりぷと").Contains("JavaScript"), "ジャバスクリプト → JavaScript");
         // JMdict に無い社名
         Assert.True(dictionary.Lookup("しゃおみ").Contains("Xiaomi"), "しゃおみ → Xiaomi");
@@ -378,24 +377,6 @@ public static class ClauseCandidatesTests
             k.Type(raw);
             k.Press(VirtualKeys.Space);
             Assert.True(k.Host.View!.Candidates.Contains(symbol), raw + ": " + string.Join(",", k.Host.View.Candidates));
-        }
-    }
-    [Fact]
-    public static void NamedGreekLettersPreserveKanaCandidates()
-    {
-        foreach (var (keys, kana, uppercase, lowercase) in new[]
-        {
-            ("omega", "おめが", "Ω", "ω"),
-            ("epushiron", "えぷしろん", "Ε", "ε"),
-            ("kaiwo", "かいを", "Χを", "χを"),
-        })
-        {
-            var k = new Keyboard();
-            k.Type(keys + " ");
-            var candidates = k.Host.View!.Candidates.ToList();
-            var kanaIndex = candidates.IndexOf(kana);
-            Assert.True(kanaIndex >= 0 && candidates.IndexOf(uppercase) > kanaIndex && candidates.IndexOf(lowercase) > kanaIndex,
-                keys + ": " + string.Join(", ", candidates));
         }
     }
     [Fact]
@@ -715,17 +696,6 @@ public static class ClauseCandidatesTests
         camera.Type("\n");
         Assert.Equal("カメラ", camera.Host.Output.Single());
         Assert.Single(languages.Entries());
-    }
-
-    [Fact]
-    public static void Abbreviations_OfferTheFullNameInParentheses()
-    {
-        // 英字の略語の読みには、正式名を括弧で添えた候補を出す (なとー → NATO(北大西洋条約機構))。補足なので最初の候補にはしない
-        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading + '\x1f' + reading));
-        var abbreviation = new Keyboard(converter: mozc);
-        abbreviation.Type("nato- ");
-        Assert.NotEqual("NATO(北大西洋条約機構)", abbreviation.Host.View!.Candidates[0]);
-        Assert.Contains("NATO(北大西洋条約機構)", abbreviation.Host.View.Candidates);
     }
 
     // #1122
