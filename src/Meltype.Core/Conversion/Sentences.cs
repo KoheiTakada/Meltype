@@ -153,7 +153,7 @@ internal static class Sentences
     /// </summary>
     internal static UtilityInput UtilityInputOf(CompositionTextState text, ConversionEnv env, string? reading, bool direct, string? selectionAtStart = null)
     {
-        var context = new UtilityContext(env.Settings, env.Sources.Now(), env.Clipboard, env.NowPlaying, env.Sources.GitHubTitles(), env.OtherTipVersion, env.Context().PrecedingText, env.Sources.UserDictionary, selectionAtStart);
+        var context = new UtilityContext(env.Settings, env.Sources.Now(), env.Utility, env.Context().PrecedingText, env.Sources.UserDictionary, selectionAtStart);
         return new UtilityInput(TypedText.Of(text, env), reading, direct, context);
     }
 
