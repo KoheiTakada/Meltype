@@ -120,8 +120,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         return turn.Event.Match(new SessionEvent.Cases<TurnOutput>
         {
             Key = key => active ? core.ComposeKey(key.Pressed) : core.Leave(),
-            Kana = kana => active ? core.ComposeKana(kana.Text) : core.Leave(),
-            ReplaceLast = replace => active ? core.ReplaceLast(replace) : core.Leave(),
+            Kana = kana => active ? core.ComposeKana(kana.Rewrite) : core.Leave(),
             Released = _ => core.Unchanged(),
             Other = other => Dispatch(core, active, other.Event),
         });
@@ -189,18 +188,11 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         return result;
     }
 
-    /// <summary>かなの配列で打ったかな (<see cref="SessionEvent.Kana"/>) を、読みとして変換ボックスに入れる。</summary>
-    public SessionResult ComposeKana(string kana)
+    /// <summary>かなの配列で打ったかな (<see cref="SessionEvent.Kana"/>) で、変換ボックスの最後の未確定の読みを書き換える。</summary>
+    public SessionResult ComposeKana(Func<char?, string> rewrite)
     {
         RefreshUserDictionary(Env.NowMs);
-        return Call(CompositionEnvFor(), c => CompositionController.TypeKana(State.Composition, c, kana));
-    }
-
-    /// <summary>最後に入れた読みの置き換え (<see cref="SessionEvent.ReplaceLast"/>)。</summary>
-    public SessionResult ReplaceLast(SessionEvent.ReplaceLast replace)
-    {
-        RefreshUserDictionary(Env.NowMs);
-        return Call(CompositionEnvFor(), c => CompositionController.ReplaceLast(State.Composition, c, replace.Rewrite));
+        return Call(CompositionEnvFor(), c => CompositionController.TypeKana(State.Composition, c, rewrite));
     }
 
     /// <summary>
