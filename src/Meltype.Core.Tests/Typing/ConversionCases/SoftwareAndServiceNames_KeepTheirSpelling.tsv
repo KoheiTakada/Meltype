@@ -25,7 +25,12 @@ nurohikarinikeiyaku	NURO 光に契約
 honoo	炎
 honobono	ほのぼの
 muginohonoiro	麦の穂の色
+# nico は、後ろが英語なら英字、日本語ならかなで読む
 niconama	ニコ生
+nicodou	ニコ動
+niconicodouga	ニコニコ動画
+nicovideowomiru	nicovideoを見る
+nicolive	nicolive
 dic-nico-intersection-dict	dic-nico-intersection-dict
 # 綴りが RARE の固有名詞は、大文字で始めて打つと英語にする
 Honowotsukau	Honoを使う
