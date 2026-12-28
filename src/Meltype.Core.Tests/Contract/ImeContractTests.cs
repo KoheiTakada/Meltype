@@ -499,6 +499,7 @@ public static class ImeContractTests
         var front = new Front();
         front.Type("ka");
         Assert.True(Consumed(front.Key(VirtualKeys.ImeOn)) && front.Open && front.Document == "", front.Trace);
+        Assert.True(front.Composition["t1"] == "か", "日本語のままなら、変換中の表示を消さない\n" + front.Trace);
         front.Key(VirtualKeys.ImeOff);
         Assert.True(!front.Open && front.Document == "か", front.Trace);
         Assert.True(Consumed(front.Key(VirtualKeys.ImeOff)) && !front.Open, front.Trace);

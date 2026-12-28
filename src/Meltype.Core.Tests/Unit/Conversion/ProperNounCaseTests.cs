@@ -9,7 +9,7 @@ namespace Meltype.Tests;
 /// <summary>固有名詞の表記 (<see cref="ProperNounCase"/>) の表。</summary>
 public static class ProperNounCaseTests
 {
-    private static readonly ProperNounContext Context = new(
+    private static readonly TypedEnglishContext Context = new(
         word => word switch
         {
             "github" => "GitHub",
@@ -32,7 +32,7 @@ public static class ProperNounCaseTests
 
     private static TextSpan P(string text) => new(SpanKind.Protected, text);
 
-    private static string Recase(TextSpan[] clauses, ProperNounContext context) => string.Join(" ", ProperNounCase.Apply(clauses, context).Select(r => r.Text));
+    private static string Recase(TextSpan[] clauses, TypedEnglishContext context) => string.Join(" ", TypedEnglish.Apply(clauses, context).Select(r => r.Text));
 
     [Fact]
     public static void ProperNouns_AreRecasedOnlyInEnglishSpans()
@@ -114,9 +114,9 @@ public static class ProperNounCaseTests
     [Fact]
     public static void Word_IsRecasedLikeASpan()
     {
-        Assert.Equal("GitHub", ProperNounCase.Word("github", Context));
-        Assert.Equal("hello", ProperNounCase.Word("hello", Context));
-        Assert.Equal("apple", ProperNounCase.Word("apple", Context));
-        Assert.Equal("github", ProperNounCase.Word("github", Context with { Preceding = () => "src/" }), "1 語もキャレットの前後の文字を見る");
+        Assert.Equal("GitHub", TypedEnglish.Word("github", Context));
+        Assert.Equal("hello", TypedEnglish.Word("hello", Context));
+        Assert.Equal("apple", TypedEnglish.Word("apple", Context));
+        Assert.Equal("github", TypedEnglish.Word("github", Context with { Preceding = () => "src/" }), "1 語もキャレットの前後の文字を見る");
     }
 }

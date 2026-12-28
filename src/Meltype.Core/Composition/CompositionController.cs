@@ -28,6 +28,15 @@ internal static class CompositionController
         return CompositionOutput.Result(env, consumed);
     }
 
+    /// <summary>かなの配列で打ったかな。最後の未確定の読みの 1 文字 (無ければ null) を rewrite で書き換える (か + ゛ → が・な + か → なか)。</summary>
+    public static SessionResult TypeKana(CompositionState state, CompositionEnv env, Func<char?, string> rewrite)
+    {
+        env = env.WaitingForInput();
+        CompositionKeys.TypeKana(state, env, rewrite);
+        CompositionPresentation.UpdateView(state, env);
+        return CompositionOutput.Result(env, consumed: true);
+    }
+
     /// <summary>キーをアプリに通す。変換ボックスの状態は変えない。</summary>
     public static SessionResult Pass(CompositionEnv env) => CompositionOutput.Result(env, consumed: false);
 

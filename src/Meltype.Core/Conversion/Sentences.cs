@@ -163,6 +163,7 @@ internal static class Sentences
         var at = utility.Placement switch
         {
             UtilityPlacement.Prepend => 0,
+            UtilityPlacement.AfterFirst when reading is null => Math.Min(1, built.Count),
             // 最初の候補がかな (いう) でも、その後ろに足す
             UtilityPlacement.AfterFirst => kana.Select(c => built.Count > 1 ? built.IndexOf(c, 1) : -1).Where(i => i >= 0).DefaultIfEmpty(built.Count).Min(),
             _ => kana.Select(c => built.IndexOf(c)).DefaultIfEmpty(-1).Max() + 1 is var after && after > 0 ? after : built.Count,
@@ -198,7 +199,7 @@ internal static class Sentences
         var raw = TypedText.Of(text, env).Raw;
         var reading = ClauseCandidates.RomajiReading(env, raw);
         List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, EngineClauses.SegmentBefore(env, ""), ConversionUse.Sentence);
-        var english = ClauseCandidates.EnglishCandidates(env, raw, ProperNounCase.Word(raw, env.ProperNouns));
+        var english = ClauseCandidates.EnglishCandidates(env, raw, TypedEnglish.Word(raw, env.TypedEnglish));
         return new Clause.English(raw, preferJapanese ? ClauseCandidates.Distinct([.. romaji, .. english]) : ClauseCandidates.Distinct([.. english, .. romaji]))
         {
             Raw = raw,
@@ -211,7 +212,7 @@ internal static class Sentences
         Clause clause = new Clause.Japanese(reading, ClauseCandidates.JapaneseCandidates(env, reading, string.Concat(clauses.Select(c => c.First)), null, ConversionUse.Sentence)) { Raw = TypedText.Of(text, env).Raw };
         // 文の中の文節と同じく、文脈の手がかりか、前に選び直した語を最初の候補にする (ConvertWithEngine)
         var surrounding = EngineClauses.CueBefore(env) + EngineClauses.EnglishInComposition(text, env) + (env.Context().FollowingText ?? "");
-        if ((env.Sources.ContextRules?.Choose(reading, surrounding, clause.First) ?? env.LearnedConversion(reading)) is { } preferred)
+        if ((env.Sources.ContextRules?.Choose(reading, surrounding, clause.First) ?? env.LearnedConversion(reading, text)) is { } preferred)
             clause = ClauseCandidates.Prefer(clause, preferred);
         return ClauseCandidates.WithTypedCandidates(text, env, EngineClauses.KeepTypedSymbols(text, clause, reading));
     }

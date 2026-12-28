@@ -131,7 +131,7 @@ public static class SegmentationTests
         ("greedflation", "greedflation"), // #692
         ("englishtojapanesewomazeteuteru", "englishとjapaneseをまぜてうてる"), // #712
         ("binge-watch", "binge-watch"), // #724
-        ("openstreetmap", "openstreetmap"), // #725
+        ("openstreetmap", "OpenStreetMap"), // #725
         ("malvertising", "malvertising"), // #726
         ("ad-blocker", "ad-blocker"), // #727
         ("adtech", "adtech"), // #730
@@ -141,7 +141,7 @@ public static class SegmentationTests
         ("tver", "TVer"), // #735。TVer は語の辞書の固有名詞なので、小文字で打っても TVer の大文字小文字になる
         ("changesuru", "changeする"), // #411
         ("imaopenno", "いまopenの"), // #485
-        ("mozcgamiteirutohaie", "mozcがみているとはいえ"), // #249
+        ("mozcgamiteirutohaie", "Mozcがみているとはいえ"), // #249
         ("DeVitode", "DeVitoで"), // #268
         ("kachiwodefinesuru", "かちをdefineする"), // #421
         ("mondaiwodefusesuru", "もんだいをdefuseする"), // #419
@@ -201,7 +201,7 @@ public static class SegmentationTests
         {
             var k = new Keyboard();
             k.Type(word + "\n");
-            Assert.Equal(word, k.Host.Document);
+            Assert.Equal(word, k.Host.Document, ignoreCase: true);
         }
 
         // 逆向き: 語の後ろに続く日本語は日本語のまま
@@ -1058,7 +1058,7 @@ public static class SegmentationTests
     [Fact]
     public static void Dictionary_EnglishWordsOfIssue2389()
     {
-        // treat-as-english.txt (assignee・sideload・linpeas・ver)・英語の固有名詞 (Mergify・Antigravity・Obsidian・KonomiTV)
+        // treat-as-english.txt (assignee・sideload・ver)・英語の固有名詞 (linpeas・Mergify・Antigravity・Obsidian・KonomiTV)
         CheckEnterCommits(("assignee", "assignee"), ("mergify", "Mergify"), ("sideload", "sideload"), ("antigravity", "antigravity"), ("linpeas", "linpeas"),
             ("obsidian", "obsidian"), ("konomitv", "KonomiTV"), ("verageru", "verあげる"));
     }

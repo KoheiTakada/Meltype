@@ -30,7 +30,7 @@ internal static class CompositionPredictions
         var read = TypedText.Of(input.Text, env);
         var raw = read.Raw;
         if (env.Services.Predictor is not { } predictor) return [];
-        IEnumerable<string> PredictEnglish() => Predictor.PredictEnglish(raw).Select(w => ProperNounCase.Word(w, env.ProperNouns));
+        IEnumerable<string> PredictEnglish() => Predictor.PredictEnglish(raw).Select(w => TypedEnglish.Word(w, env.TypedEnglish));
         var predictions = new List<Prediction>();
         void Add(IEnumerable<string> words, string before, string reading)
         {

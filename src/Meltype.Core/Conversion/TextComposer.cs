@@ -175,9 +175,9 @@ internal static class TextComposer
     public static string AsDisplayedHalfWidth(this TypedText text, string candidate, string? clauseRaw) =>
         text.IsHorizontalRule ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), text.Raw, text.Symbols, text.OpenQuotes).Text;
 
-    /// <summary>区間ごとの打った文字 (区間と同じ数・順)。固有名詞は一覧の表記に直してある。</summary>
+    /// <summary>区間ごとの打った文字 (区間と同じ数・順)。英語の区間は見せる形にしてある (<see cref="TypedEnglish"/>)。</summary>
     public static IReadOnlyList<TextSpan> TypedSpans(IReadOnlyList<CompositionSegment> segments, TextEnv env) =>
-        ProperNounCase.Apply([.. segments.Select(s => new TextSpan(s.IsProtected ? SpanKind.Protected : s.IsEnglish ? SpanKind.English : SpanKind.Japanese, s.Raw))], env.ProperNouns);
+        TypedEnglish.Apply([.. segments.Select(s => new TextSpan(s.IsProtected ? SpanKind.Protected : s.IsEnglish ? SpanKind.English : SpanKind.Japanese, s.Raw))], env.TypedEnglish);
 
     /// <summary>
     /// 変換していないときの文節の並び。F6〜F10 などで表示の形を選んだ入力は、その形にした 1 文節。
