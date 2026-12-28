@@ -4,7 +4,7 @@
 # ライセンス: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。この派生データも CC BY-SA 4.0。
 # 加工: mecab_thesaurus.csv から見出し語フラグが C の行の表層形と読みを取り出し、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.generated.txt)、Mozc が普段の表記で出せる語の表記違い (打上ロケット)、普段の語句と読みが同じ語 (教育機械)、元データの読みが誤っている語は除いた。
 # 正式名称の読みは Mozc が出せる語を除き (略称のある法律は残す)、略称の読みは Mozc の逆変換または例外表で生成した。
-# 作り直し: MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py academic … | node tools/to-word-dictionary.ts
+# 作り直し: python3 tools/make-external-dictionaries.py academic … | node tools/to-word-dictionary.ts
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。SHORTENED は略称の読み。
 アイコナール近似	CLASS NOUN	READING あいこなーるきんじ RARE
 アイソバ模型	CLASS NOUN	READING あいそばもけい RARE
