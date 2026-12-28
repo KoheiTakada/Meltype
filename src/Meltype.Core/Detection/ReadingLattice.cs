@@ -1037,7 +1037,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             // かなに直して覚えた語 (google を ごおgぇ に) は、日本語の語として読む
             edges.Add((new LatticeEdge(start, end, false, Words.Romaji.ConvertLenient(lower.ToString(), final: true), true, false), JapaneseWordCost));
         else if (span.Length > 1 && Words.IsWordCasing(span, lower) && Words.ProperNouns.IsRare(lower))
-            edges.Add((new LatticeEdge(start, end, true, "", false, false), RareEnglishCost));
+            // 大文字を含む区間は日本語のノードと取り合わないので、譲る重みにしない (Hono が、知らない名前 Ho + の より重くなる)
+            edges.Add((new LatticeEdge(start, end, true, "", false, false), IsAllAsciiLower(span) ? RareEnglishCost : KnownEnglishCost));
         else if (end == text.Length && span.Length >= 4 && IsAllAsciiLower(span) && Words.IsEnglishPrefix(span) &&
                  !JapaneseLexicon.IsRareWord(Words.Romaji.ConvertLenient(span.ToString(), final: true)))
             // 3 文字以下は、ほとんどの綴りが何かの英単語の頭になる。打ち終わった珍しい読み (appare = あっぱれ) は、英単語の頭 (appare|l) より重い (ShortRareWordCost) ので除く
