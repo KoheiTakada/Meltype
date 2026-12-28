@@ -110,6 +110,7 @@ cf.	CLASS PROPER_NOUN	SPELLING cf.
 タプル	CLASS NOUN	READING たぷる
 # jirasi が Jiraし、jirasu が Jiraす になっていた。JMdict は じらす によく使う語の印を付けていない
 焦らす	CLASS VERB_GODAN_S	READING じらす
+焦らし	CLASS NOUN	READING じらし
 # sikaiseki が 死解析 (Zenzai は 視界席) になっていた
 司会席	CLASS NOUN	READING しかいせき
 # クリスマスのネットスラング。RARE でないと、先生の六時間 が 線性の6時間 になる

@@ -9,6 +9,7 @@ WezTerm	CLASS PROPER_NOUN	SPELLING wezterm	READING うぇずたーむ
 Alacritty	CLASS PROPER_NOUN	SPELLING alacritty	READING あらくりてぃ
 Kitty	CLASS PROPER_NOUN	SPELLING kitty
 Zellij	CLASS PROPER_NOUN	SPELLING zellij	READING ぜりーじ	READING ぜりじ
+tmux	CLASS PROPER_NOUN	SPELLING tmux	READING てぃーまっくす
 a-Shell	CLASS PROPER_NOUN	SPELLING a-shell
 # エディター
 Zed	CLASS PROPER_NOUN	SPELLING zed
@@ -121,6 +122,8 @@ WinUI	CLASS PROPER_NOUN	SPELLING winui
 # RARE でないと、麦の穂の色 が 麦のHono色 になる。Hono は Space の候補から選ぶ
 Hono	CLASS PROPER_NOUN	SPELLING hono RARE
 Elysia	CLASS PROPER_NOUN	SPELLING elysia
+# starfolio が starフォぃ尾 になっていた
+Starfolio	CLASS PROPER_NOUN	SPELLING starfolio	READING すたーふぉりお
 Fastify	CLASS PROPER_NOUN	SPELLING fastify
 # バンドラー・トランスパイラー
 Webpack	CLASS PROPER_NOUN	SPELLING webpack	READING うぇぶぱっく

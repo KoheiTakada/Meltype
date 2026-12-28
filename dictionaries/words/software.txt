@@ -36,6 +36,7 @@ dotfiles	CLASS NOUN	SPELLING dotfiles
 monad	CLASS NOUN	SPELLING monad
 monoid	CLASS NOUN	SPELLING monoid
 functor	CLASS NOUN	SPELLING functor
+mixin	CLASS NOUN	SPELLING mixin
 # 国際化・運用などの略記 (i18n = internationalization)
 i18n	CLASS PROPER_NOUN	SPELLING i18n
 l10n	CLASS PROPER_NOUN	SPELLING l10n
