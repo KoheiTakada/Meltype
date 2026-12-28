@@ -200,7 +200,10 @@ class NativeBoundaryTests(unittest.TestCase):
                     result = self.key(0, vk=action)
                     if action == 0x20:
                         result = self.key(0, vk=0x0D)
-                    self.assertEqual([self.commit("きょうは「" + token + "」あした")], result["commits"])
+                        expected = "今日は「" + token + "」明日"
+                    else:
+                        expected = "きょうは「" + token + "」あした"
+                    self.assertEqual([self.commit(expected)], result["commits"])
                     self.assertIsNone(result["view"])
 
     def test_backspace_keeps_protected_char_of_crossing_unit(self):

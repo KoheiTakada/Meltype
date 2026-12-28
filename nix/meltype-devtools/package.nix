@@ -27,6 +27,7 @@ buildDotnetModule {
       ../../src/Meltype.Core.DevTools
       ../../dictionaries/words
       ../../dictionaries/special
+      ../../native/mozc/src/data/rules/cforms.def
     ];
   };
 
