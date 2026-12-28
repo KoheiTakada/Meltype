@@ -37,8 +37,9 @@ internal static class AnswerFixes
         {
             var clause = clauses[i];
             var beforeClauses = string.Concat(clauses.Take(i).Select(c => c.Text));
+            var afterClauses = string.Concat(clauses.Skip(i + 1).Select(c => c.Text)) + context.Following;
             var others = string.Concat(clauses.Where((_, k) => k != i).Select(c => c.Text));
-            var ranked = context.ContextualRanked?.Invoke(clause.Reading, beforeClauses, clause.Text) ?? [];
+            var ranked = context.ContextualRanked?.Invoke(clause.Reading, beforeClauses, clause.Text, afterClauses) ?? [];
             var contextualTop = Learning.ContextualLearning.ShouldPromoteFirst(ranked) ? ranked[0].Text : null;
             var preferred = context.ContextRule(clause.Reading, context.Surrounding + others + context.Following, clause.Text)
                 ?? contextualTop
@@ -200,4 +201,4 @@ internal sealed record AnswerContext(
     string Surrounding, string Following, string PrecedingText, bool TypedLetterOrDigit,
     Func<string, string, string, string?> ContextRule, Func<string, string?> Learned,
     Func<string, bool> IsListedReading, Func<string, string, string?, string?>? ContextualLearned = null,
-    Func<string, string, string?, IReadOnlyList<(string Text, double Score)>>? ContextualRanked = null);
+    Func<string, string, string?, string?, IReadOnlyList<(string Text, double Score)>>? ContextualRanked = null);

@@ -227,4 +227,36 @@ public static class ContextualLearningTests
         kMulti.Press(VirtualKeys.Space);
         Assert.Equal("落とす", kMulti.Showing);
     }
+
+    [Fact]
+    public static void RightContextAndDictCost_DistinguishModifiersInRealV2Engine()
+    {
+        var history = new ConversionHistory(null);
+        var engine = Meltype.Detection.CompositionDetector.CreateDefault().Engine;
+        var converter = new EngineConverter(engine);
+
+        // V2 辞書の生起コスト連動: 一般語はコストあり、未知語は null → レア度 1.0
+        var dict = engine.Converter.Dictionary;
+        Assert.Null(dict.MinSurfaceCost("ZzzUnknownWord"));
+        Assert.NotNull(dict.MinSurfaceCost("時間"));
+        Assert.Equal(1.0, ContextualLearning.RarityWeight("VRC", dict.MinSurfaceCost));
+
+        // 右文脈: 「厚い本」と「熱いお茶」をそれぞれ 1 回学習
+        history.Remember("あつい", "厚い", preceding: "", changed: true, following: "本", surfaceCost: dict.MinSurfaceCost);
+        history.Remember("あつい", "熱い", preceding: "", changed: true, following: "お茶", surfaceCost: dict.MinSurfaceCost);
+
+        var kBook = new Keyboard(history: history, converter: converter);
+        kBook.Type("atuihonn ");
+        Assert.Equal("厚い本", kBook.Showing);
+
+        var kTea = new Keyboard(history: history, converter: converter);
+        kTea.Type("atuiocha ");
+        Assert.Equal("熱いお茶", kTea.Showing);
+
+        // カーソル後ろのテキスト (FollowingText) でも右文脈が効く
+        var kFollowing = new Keyboard(history: history, converter: converter);
+        kFollowing.Host.FollowingText = "本を読む";
+        kFollowing.Type("atui ");
+        Assert.Equal("厚い", kFollowing.Showing);
+    }
 }

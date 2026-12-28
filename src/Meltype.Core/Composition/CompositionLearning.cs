@@ -33,12 +33,12 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
         MathOperator().IsMatch(clause.Reading) && clause.Text.IndexOfAny(['×', '÷', '+', '＋', '-', '－', '=', '＝']) >= 0;
 
     /// <summary>確定した文節を学習する (次に同じ読みを変換したとき最初の候補にする)。</summary>
-    public void Learn(IReadOnlyList<ChosenClause> clauses, string precedingText = "")
+    public void Learn(IReadOnlyList<ChosenClause> clauses, string precedingText = "", string followingText = "")
     {
         LearnLanguages(clauses);
         LearnProperNounCase(clauses);
         LearnTranslationsAndFormats(clauses);
-        LearnConversions(clauses, precedingText);
+        LearnConversions(clauses, precedingText, followingText);
     }
 
     private void LearnLanguages(IReadOnlyList<ChosenClause> clauses)
@@ -84,16 +84,18 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
         }
     }
 
-    private void LearnConversions(IReadOnlyList<ChosenClause> clauses, string precedingText)
+    private void LearnConversions(IReadOnlyList<ChosenClause> clauses, string precedingText, string followingText)
     {
         if (services.History is not { } history) return;
         var before = new System.Text.StringBuilder(precedingText);
-        foreach (var clause in clauses)
+        for (var i = 0; i < clauses.Count; i++)
         {
+            var clause = clauses[i];
             if (!clause.IsEnglish && ConversionHistory.IsLearnableReading(clause.Reading)
                 && clause.Text != clause.Raw && !clause.Translations.Contains(clause.Text) && Learnable(clause))
             {
-                history.Remember(clause.Reading, clause.Text, before.ToString(), clause.Changed);
+                var after = string.Concat(clauses.Skip(i + 1).Select(c => c.Text)) + followingText;
+                history.Remember(clause.Reading, clause.Text, before.ToString(), clause.Changed, after);
             }
             before.Append(clause.Text);
         }
@@ -158,9 +160,9 @@ internal abstract record LearningEffect
     public abstract void Apply(CompositionLearning learning);
 
     /// <summary>確定した文節 (<see cref="CompositionLearning.Learn"/>)。</summary>
-    public sealed record Clauses(IReadOnlyList<ChosenClause> Chosen, string PrecedingText = "") : LearningEffect
+    public sealed record Clauses(IReadOnlyList<ChosenClause> Chosen, string PrecedingText = "", string FollowingText = "") : LearningEffect
     {
-        public override void Apply(CompositionLearning learning) => learning.Learn(Chosen, PrecedingText);
+        public override void Apply(CompositionLearning learning) => learning.Learn(Chosen, PrecedingText, FollowingText);
     }
 
     /// <summary>入力全体をかなの形にして確定した読み (<see cref="CompositionLearning.LearnKana"/>)。</summary>

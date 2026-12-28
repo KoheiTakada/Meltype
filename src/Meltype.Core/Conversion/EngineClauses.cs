@@ -177,7 +177,7 @@ internal static class EngineClauses
             Learned: env.LearnedConversion,
             IsListedReading: reading => env.Sources.Candidates?.Contains(reading) == true,
             ContextualLearned: (reading, beforeClauses, engineText) => env.ContextualLearnedConversion(reading, before + beforeClauses, engineText),
-            ContextualRanked: (reading, beforeClauses, engineText) => env.ContextualRankedConversions(reading, before + beforeClauses, engineText));
+            ContextualRanked: (reading, beforeClauses, engineText, afterClauses) => env.ContextualRankedConversions(reading, before + beforeClauses, engineText, afterClauses));
         return [.. AnswerFixes.Fix(parts, kana, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
         {
             EngineAnswer = a.Engine, Zenzai = a.Zenzai, UserWord = a.UserWord,

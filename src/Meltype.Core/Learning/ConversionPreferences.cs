@@ -198,19 +198,20 @@ internal sealed class ConversionHistory
         lock (_gate) return _entries.TryGetValue(reading, out var entry) ? entry.Text : null;
     }
 
-    public string? GetContextual(string reading, string preceding, string? engineText = null) =>
-        Contextual.Choose(preceding, reading, engineText);
+    public string? GetContextual(string reading, string preceding, string? engineText = null, string? following = null, Func<string, int?>? surfaceCost = null) =>
+        Contextual.Choose(preceding, reading, engineText, following, surfaceCost);
 
-    public IReadOnlyList<(string Text, double Score)> RankContextual(string reading, string preceding, string? engineText = null) =>
-        Contextual.Rank(preceding, reading, engineText);
+    public IReadOnlyList<(string Text, double Score)> RankContextual(string reading, string preceding, string? engineText = null, string? following = null, Func<string, int?>? surfaceCost = null) =>
+        Contextual.Rank(preceding, reading, engineText, following, surfaceCost);
 
-    public string? Get(string reading, string? preceding, string? engineText = null) =>
-        (!string.IsNullOrEmpty(preceding) ? Contextual.Choose(preceding, reading, engineText) : null) ?? Get(reading);
+    public string? Get(string reading, string? preceding, string? engineText = null, string? following = null, Func<string, int?>? surfaceCost = null) =>
+        ((!string.IsNullOrEmpty(preceding) || !string.IsNullOrEmpty(following)) ? Contextual.Choose(preceding ?? "", reading, engineText, following, surfaceCost) : null) ?? Get(reading);
 
-    public void Remember(string reading, string text, string? preceding = null, bool changed = true)
+    public void Remember(string reading, string text, string? preceding = null, bool changed = true, string? following = null, Func<string, int?>? surfaceCost = null)
     {
         if (reading.Length == 0 || text.Length == 0 || StaleWords.IsStale(reading, text)) return;
-        var hasHighCue = !string.IsNullOrEmpty(preceding) && Contextual.Remember(preceding, reading, text, changed);
+        var hasHighCue = (!string.IsNullOrEmpty(preceding) || !string.IsNullOrEmpty(following))
+            && Contextual.Remember(preceding ?? "", reading, text, changed, following, surfaceCost);
         if (!changed)
         {
             if (hasHighCue) lock (_gate) Version++;

@@ -243,7 +243,7 @@ internal static class CompositionCommit
     private static void LearnClauses(CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env)
     {
         if (CompositionLifecycle.Learning(input, env))
-            env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)], env.Context().PrecedingText ?? ""));
+            env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)], env.Context().PrecedingText ?? "", env.Context().FollowingText ?? ""));
     }
 
     /// <summary>選んだ候補が書き換える前の元の文字なら、書き換える前の文節の並び (選び直していない形)。ほかは選んだ文節のまま。</summary>

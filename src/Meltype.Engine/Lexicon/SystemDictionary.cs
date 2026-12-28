@@ -314,6 +314,17 @@ public sealed unsafe class SystemDictionary : IDisposable
     /// <summary>Words whose reading is not how the word is read: an alias, a mistake, a symbol.</summary>
     internal const WordFlags NotTheReading = WordFlags.Shortened | WordFlags.Misspelled | WordFlags.Symbol;
 
+    /// <summary>The minimum unigram cost of a written surface in the dictionary, or null if unknown.</summary>
+    public int? MinSurfaceCost(string surface)
+    {
+        var entries = WrittenAs(surface);
+        if (entries.Count == 0) return null;
+        var min = int.MaxValue;
+        foreach (var e in entries)
+            if (e.Cost < min) min = e.Cost;
+        return min;
+    }
+
     /// <summary>The words written like this, with their readings.</summary>
     internal List<DictEntry> WrittenAs(string surface)
     {

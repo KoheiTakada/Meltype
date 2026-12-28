@@ -24,7 +24,9 @@ internal sealed class ContextualLearning
     private const double LowRarityWeight = 0.35;
     private const double PassiveReinforceScale = 0.25;
     private const int MaxPrecedingLength = 48;
+    private const int MaxFollowingLength = 24;
     private const char KeySeparator = '\t';
+    private const string RightCuePrefix = ">";
 
     private readonly string? _path;
     private readonly object _gate = new();
@@ -128,13 +130,13 @@ internal sealed class ContextualLearning
     }
 
     /// <summary>
-    /// 直前の文脈 (preceding) に対して、読み reading → 確定表記 text を記録する。
+    /// 直前の文脈 (preceding) と直後の文脈 (following) に対して、読み reading → 確定表記 text を記録する。
     /// 強い文脈手がかり (レア度 High) が 1 つ以上見つかった場合は true を返す (呼び出し側で文脈なしのグローバル上書きを避けるため)。
     /// </summary>
-    public bool Remember(string preceding, string reading, string text, bool changed)
+    public bool Remember(string preceding, string reading, string text, bool changed, string? following = null, Func<string, int?>? surfaceCost = null)
     {
         if (string.IsNullOrEmpty(reading) || string.IsNullOrEmpty(text) || StaleWords.IsStale(reading, text)) return false;
-        var cues = ExtractCues(preceding);
+        var cues = ExtractAllCues(preceding, following, surfaceCost);
         if (cues.Count == 0) return false;
 
         var now = DateTime.UtcNow;
@@ -164,13 +166,13 @@ internal sealed class ContextualLearning
     }
 
     /// <summary>
-    /// 直前の文脈 (preceding) と読み reading に対して、文脈学習でスコアが付いている候補をスコア降順で返す。
+    /// 直前の文脈 (preceding) と直後の文脈 (following) と読み reading に対して、文脈学習でスコアが付いている候補をスコア降順で返す。
     /// 1 位昇格の閾値 (FireThreshold) 未満の候補も含むため、1 位を奪わずに 2 位・3 位へ繰り上げるリランキングに使える。
     /// </summary>
-    public IReadOnlyList<(string Text, double Score)> Rank(string preceding, string reading, string? engineText = null)
+    public IReadOnlyList<(string Text, double Score)> Rank(string preceding, string reading, string? engineText = null, string? following = null, Func<string, int?>? surfaceCost = null)
     {
-        if (string.IsNullOrEmpty(preceding) || string.IsNullOrEmpty(reading)) return [];
-        var cues = ExtractCues(preceding);
+        if (string.IsNullOrEmpty(reading) || (string.IsNullOrEmpty(preceding) && string.IsNullOrEmpty(following))) return [];
+        var cues = ExtractAllCues(preceding, following, surfaceCost);
         if (cues.Count == 0) return [];
 
         var now = DateTime.UtcNow;
@@ -199,12 +201,12 @@ internal sealed class ContextualLearning
     }
 
     /// <summary>
-    /// 直前の文脈 (preceding) と読み reading (および変換エンジンの現在候補 engineText) から、文脈学習で 1 位に優先すべき表記を返す。
+    /// 直前の文脈 (preceding) と直後の文脈 (following) と読み reading から、文脈学習で 1 位に優先すべき表記を返す。
     /// 閾値に達する手がかりが無ければ null。
     /// </summary>
-    public string? Choose(string preceding, string reading, string? engineText = null)
+    public string? Choose(string preceding, string reading, string? engineText = null, string? following = null, Func<string, int?>? surfaceCost = null)
     {
-        var ranked = Rank(preceding, reading, engineText);
+        var ranked = Rank(preceding, reading, engineText, following, surfaceCost);
         if (ranked.Count == 0) return null;
         var best = ranked[0];
         var second = ranked.Count > 1 ? ranked[1].Score : 0.0;
@@ -404,11 +406,19 @@ internal sealed class ContextualLearning
 
     private static readonly FrozenSet<char> SentenceBreaks = ['。', '！', '？', '!', '?', '\n', '\r'];
 
+    internal static List<Cue> ExtractAllCues(string preceding, string? following, Func<string, int?>? surfaceCost = null)
+    {
+        var list = ExtractCues(preceding, surfaceCost);
+        if (!string.IsNullOrEmpty(following))
+            ExtractRightCuesInto(following, list, surfaceCost);
+        return list;
+    }
+
     /// <summary>
     /// 直前の文字列から、同じ文の中にある (内容語 + 助詞) の手がかりを抽出する。
     /// 例: "VRCに友人を" → [("VRC", "に"), ("友人", "を")]
     /// </summary>
-    internal static List<Cue> ExtractCues(string preceding)
+    internal static List<Cue> ExtractCues(string preceding, Func<string, int?>? surfaceCost = null)
     {
         var result = new List<Cue>();
         if (string.IsNullOrEmpty(preceding)) return result;
@@ -442,7 +452,7 @@ internal sealed class ContextualLearning
             {
                 var key = word + particle;
                 if (seen.Add(key))
-                    result.Add(new Cue(word, particle, RarityWeight(word)));
+                    result.Add(new Cue(word, particle, RarityWeight(word, surfaceCost)));
                 pos = wordEnd + particle.Length;
             }
             else
@@ -452,6 +462,64 @@ internal sealed class ContextualLearning
         }
         return result;
     }
+
+    /// <summary>
+    /// 直後の文字列から、最初の内容語 (最大 2 語) を右文脈キー (">お茶", ">速度" 等) として抽出する。
+    /// </summary>
+    internal static void ExtractRightCuesInto(string following, List<Cue> destination, Func<string, int?>? surfaceCost = null)
+    {
+        var len = Math.Min(following.Length, MaxFollowingLength);
+        var slice = following.AsSpan(0, len);
+        for (var i = 0; i < slice.Length; i++)
+        {
+            if (SentenceBreaks.Contains(slice[i]))
+            {
+                slice = slice[..i];
+                break;
+            }
+        }
+        if (slice.Length == 0) return;
+
+        var added = 0;
+        var pos = 0;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        while (pos < slice.Length && added < 2)
+        {
+            var wordEnd = ScanContentWord(slice, pos);
+            if (wordEnd <= pos)
+            {
+                // 「お茶」「ご飯」の接頭辞「お」「ご」は直後の漢字とまとめて扱う
+                if (slice[pos] is 'お' or 'ご' && pos + 1 < slice.Length)
+                {
+                    var nextEnd = ScanContentWord(slice, pos + 1);
+                    if (nextEnd > pos + 1)
+                    {
+                        var polite = slice[pos..nextEnd].ToString();
+                        if (seen.Add(polite))
+                        {
+                            destination.Add(new Cue(RightCuePrefix, polite, RightCueWeight(polite, surfaceCost)));
+                            added++;
+                        }
+                        pos = nextEnd;
+                        continue;
+                    }
+                }
+                pos++;
+                continue;
+            }
+            var word = slice[pos..wordEnd].ToString();
+            if (seen.Add(word))
+            {
+                destination.Add(new Cue(RightCuePrefix, word, RightCueWeight(word, surfaceCost)));
+                added++;
+            }
+            pos = wordEnd;
+        }
+    }
+
+    // 右文脈は直後の修飾対象なので、一般的な名詞 (本・お茶・夏) でも 1 回で効くように底上げする
+    private static double RightCueWeight(string word, Func<string, int?>? surfaceCost) =>
+        Math.Max(0.9, RarityWeight(word, surfaceCost));
 
     private static int ScanContentWord(ReadOnlySpan<char> text, int start)
     {
@@ -490,13 +558,21 @@ internal sealed class ContextualLearning
         return null;
     }
 
-    internal static double RarityWeight(string word)
+    internal static double RarityWeight(string word, Func<string, int?>? surfaceCost = null)
     {
         if (string.IsNullOrEmpty(word)) return LowRarityWeight;
         if (char.IsAsciiLetter(word[0]))
             return CommonEnglishWords.Contains(word) ? LowRarityWeight : HighRarityWeight;
         if (CommonNouns.Contains(word))
             return LowRarityWeight;
+        if (surfaceCost is not null)
+        {
+            var cost = surfaceCost(word);
+            if (cost is null) return HighRarityWeight;
+            if (cost.Value <= 5000) return LowRarityWeight;
+            if (cost.Value >= 6800) return HighRarityWeight;
+            return LowRarityWeight + (HighRarityWeight - LowRarityWeight) * (cost.Value - 5000.0) / 1800.0;
+        }
         if (IsKatakana(word[0]))
             return HighRarityWeight;
         // 漢字語: 1 文字の汎用漢字語 (人・事・物・日・時 など) はやや抑える
