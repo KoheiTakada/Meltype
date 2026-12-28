@@ -12,3 +12,5 @@
 下車前途無効	CLASS NOUN	READING げしゃぜんとむこう
 # Zenzai が あごでは絵を追う にする (#2976。Mozc だけなら 顎で蠅を追う)
 顎で蠅を追う	CLASS VERB_GODAN_W	READING あごではえをおう
+# Zenzai が 神崎伊織 にする (Mozc だけなら カンザキイオリ)
+カンザキイオリ	CLASS PROPER_NOUN	READING かんざきいおり
