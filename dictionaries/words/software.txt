@@ -21,10 +21,12 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 マージ	CLASS SURU_NOUN	READING まーじ
 トグる	CLASS VERB_GODAN_R	READING とぐる
 ドット絵	CLASS NOUN	READING どっとえ
-# 正引き が 整備機、型引数 が 方引数、アクセス指定子 が アクセス指定し になっていた。Zenzai の答えで置き換わらないように、dictionaries/special/zenzai-guesses-wrong.txt にも入れる
+# 正引き が 整備機、型引数 が 方引数、アクセス指定子 が アクセス指定し になっていた
 正引き	CLASS NOUN	READING せいびき
 型引数	CLASS NOUN	READING かたひきすう
 アクセス指定子	CLASS NOUN	READING あくせすしていし
+# 無いと、アクセス指定した が アクセス指定子た になる
+アクセス指定	CLASS SURU_NOUN	READING あくせすしてい
 抽象基底クラス	CLASS NOUN	READING ちゅうしょうきていくらす
 構造化束縛	CLASS NOUN	READING こうぞうかそくばく
 代数的データ型	CLASS NOUN	READING だいすうてきでーたがた
