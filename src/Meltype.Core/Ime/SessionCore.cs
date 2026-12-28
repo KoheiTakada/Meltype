@@ -34,6 +34,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
 
     public static SessionResult Pass => new(false, [], null);
 
+    /// <summary>キーをアプリに通さず、表示を消す (view が null)。変換中の表示を残すなら <see cref="ConsumeKey"/>。</summary>
     public static SessionResult Consumed => new(true, [], null);
 
     private const long UserDictionaryCheckMs = 1000;
@@ -119,8 +120,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         return turn.Event.Match(new SessionEvent.Cases<TurnOutput>
         {
             Key = key => active ? core.ComposeKey(key.Pressed) : core.Leave(),
-            Kana = kana => active ? core.ComposeKana(kana.Text) : core.Leave(),
-            ReplaceLast = replace => active ? core.ReplaceLast(replace) : core.Leave(),
+            Kana = kana => active ? core.ComposeKana(kana.Rewrite) : core.Leave(),
             Released = _ => core.Unchanged(),
             Other = other => Dispatch(core, active, other.Event),
         });
@@ -188,18 +188,11 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         return result;
     }
 
-    /// <summary>かなの配列で打ったかな (<see cref="SessionEvent.Kana"/>) を、読みとして変換ボックスに入れる。</summary>
-    public SessionResult ComposeKana(string kana)
+    /// <summary>かなの配列で打ったかな (<see cref="SessionEvent.Kana"/>) で、変換ボックスの最後の未確定の読みを書き換える。</summary>
+    public SessionResult ComposeKana(Func<char?, string> rewrite)
     {
         RefreshUserDictionary(Env.NowMs);
-        return Call(CompositionEnvFor(), c => CompositionController.TypeKana(State.Composition, c, kana));
-    }
-
-    /// <summary>最後に入れた読みの置き換え (<see cref="SessionEvent.ReplaceLast"/>)。</summary>
-    public SessionResult ReplaceLast(SessionEvent.ReplaceLast replace)
-    {
-        RefreshUserDictionary(Env.NowMs);
-        return Call(CompositionEnvFor(), c => CompositionController.ReplaceLast(State.Composition, c, replace.Rewrite));
+        return Call(CompositionEnvFor(), c => CompositionController.TypeKana(State.Composition, c, rewrite));
     }
 
     /// <summary>
@@ -268,6 +261,9 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
 
     /// <summary>入力の内容を変えない出来事 (フォーカス・キャレットの知らせなど) の結果。表示は今のまま (変換中ならその表示)。</summary>
     public SessionResult Unchanged() => Call(CompositionEnvFor(), c => CompositionController.Current(State.Composition, c));
+
+    /// <summary>キーをアプリに通さず、何もしない。入力中の表示は今のまま返す (view が null だと、クライアントは変換中の表示を消す)。</summary>
+    public SessionResult ConsumeKey() => Unchanged() with { Consumed = true };
 
     /// <summary>背景の変換の結果が届いたとき (変換エンジンの ResultReady を入力スレッドに移して呼ぶ)。表示が変わらないなら null (入力していない・候補を開いている)。</summary>
     public SessionResult? RefreshConversion() => Call(CompositionEnvFor(), c => CompositionController.RefreshConversion(State.Composition, c));

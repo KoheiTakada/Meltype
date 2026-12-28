@@ -36,7 +36,7 @@ internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, 
     /// (チャット・Markdown に書くコードも同じ)。決まりはコードの入力欄の文字列の判定と共通。
     /// </summary>
     internal TypedContext Rewriting => new(ProperNounCanonical, word => DictionarySource.CommonEnglishWords.Contains(word),
-        typed => CodeText.Classify(Context().PrecedingText + typed, Settings) == LineKind.String, () => Context().PrecedingText, () => Context().FollowingText);
+        typed => CodeText.Classify(Context().PrecedingText + typed, Settings) == LineKind.String, () => Context().PrecedingText, () => Context().FollowingText, Settings.ExpandEnglishAbbreviations);
 }
 
 /// <summary>
