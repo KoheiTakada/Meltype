@@ -71,18 +71,6 @@ internal sealed class WordJudge
     /// <summary>日本語の文の中でも英字のまま書くことの多い技術用語か (github, push, share)。</summary>
     public static bool IsTechnicalEnglishWord(ReadOnlySpan<char> lower) => TechnicalEnglishWords.Value.GetAlternateLookup<ReadOnlySpan<char>>().Contains(lower);
 
-    /// <summary>
-    /// Space を押した時点で、かなにならない子音が残る英単語か (my, by, meeting)。日本語として変換しても子音が残るだけなので、
-    /// 英語として確定して空白を入れる。
-    /// </summary>
-    public bool IsEnglishAtWordEnd(string raw, bool manual)
-    {
-        if (manual || raw.Length < 2 || !raw.All(char.IsAsciiLetter)) return false;
-        var lower = raw.ToLowerInvariant();
-        if (Romaji.Analyze(lower, final: true) is not { IsValid: true, Partial.Length: > 0 }) return false;
-        return _english.Words.ContainsWord(lower) || IsCommonEnglishWord(lower);
-    }
-
     /// <summary>同梱のよく使う英単語の一覧 (english-words.generated.txt) にある語か。</summary>
     internal static bool IsCommonEnglishWord(ReadOnlySpan<char> lower) => BuiltInWordChecker.Shared.IsWord(lower);
 
