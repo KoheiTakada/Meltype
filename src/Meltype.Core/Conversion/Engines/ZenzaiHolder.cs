@@ -17,6 +17,8 @@ internal sealed class ZenzaiHolder(Func<string, string, ZenzaiDevice, ZenzaiConv
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly Func<string, string, ZenzaiDevice, ZenzaiConverter> _create = create;
+    // 入力スレッド (答えの控えの世代) と thread pool (変換) の両方から呼ぶ
+    private readonly object _gate = new();
     private ZenzaiConverter? _zenzai;
     private string _key = "";
     private ZenzaiPlacement _placement = ZenzaiPlacement.Parse(null);
@@ -40,6 +42,11 @@ internal sealed class ZenzaiHolder(Func<string, string, ZenzaiDevice, ZenzaiConv
 
     /// <summary>今の Zenzai。場所が空 (OFF) なら止めて null。作れない・止めて待っている間・止めた後も null (変換は Mozc で続ける)。</summary>
     public ZenzaiConverter? Get(string serverPath, string modelPath, string? device = null)
+    {
+        lock (_gate) return GetLocked(serverPath, modelPath, device);
+    }
+
+    private ZenzaiConverter? GetLocked(string serverPath, string modelPath, string? device)
     {
         if (_disposed) return null;
         var server = serverPath.Trim();
@@ -89,9 +96,14 @@ internal sealed class ZenzaiHolder(Func<string, string, ZenzaiDevice, ZenzaiConv
 
     public void Dispose()
     {
-        _disposed = true;
-        var zenzai = _zenzai;
-        Stop();
+        ZenzaiConverter? zenzai;
+        lock (_gate)
+        {
+            _disposed = true;
+            zenzai = _zenzai;
+            Stop();
+        }
+        // 待つ間に Get を止めない (止めた後の Get は _disposed で null を返す)
         zenzai?.WaitForStart();
     }
 
@@ -154,10 +166,9 @@ internal sealed class ZenzaiHolder(Func<string, string, ZenzaiDevice, ZenzaiConv
 
     /// <summary>llama-server を起動して、最初の変換を待たずにモデルを読ませておく。</summary>
     /// <param name="serverRecords">起動した llama-server を記録するフォルダー (<see cref="ZenzaiConverter.ServerRecords"/>)。</param>
-    /// <param name="mozc">作る ZenzaiConverter に渡す、答えを確かめる Mozc。</param>
-    internal static ZenzaiConverter CreateAndWarmUp(string server, string model, ZenzaiDevice device, string serverRecords, MozcConverter mozc, TimeProvider? time)
+    internal static ZenzaiConverter CreateAndWarmUp(string server, string model, ZenzaiDevice device, string serverRecords, TimeProvider? time)
     {
-        var zenzai = new ZenzaiConverter(server, model, device, serverRecords, mozc, time: time);
+        var zenzai = new ZenzaiConverter(server, model, device, serverRecords, time: time);
         try
         {
             if (zenzai.IsInstalled) zenzai.WarmUp();

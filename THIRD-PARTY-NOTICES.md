@@ -564,6 +564,7 @@ above as far as the program is concerned.
 | `person-names.generated.txt` | SKK 辞書 SKK-JISYO.jinmei・SKK-JISYO.fullname | Wnn Consortium、SKK Development Team、Akie Kaidoh | GPL-2.0-or-later (同上) |
 | `names.generated.txt` | SKK 辞書 SKK-JISYO.jinmei の読み | Wnn Consortium、SKK Development Team | GPL-2.0-or-later (同上) |
 | `laws.generated.txt` | [e-Gov 法令検索](https://laws.e-gov.go.jp/) の法令 API の、今ある法律の題名と読み | デジタル庁 | [公共データ利用規約 (第1.0版)](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0) (CC BY 4.0 と互換)。出典: e-Gov 法令検索。題名と読みを取り出して加工した |
+| `academic.generated.txt` | [科学技術用語形態素解析辞書](https://dbarchive.biosciencedbc.jp/jp/mecab/desc.html) (JSTシソーラス 2015年版の見出し語) | バイオサイエンスデータベースセンター (NBDC) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。科学技術用語形態素解析辞書 © バイオサイエンスデータベースセンター licensed under CC表示-継承4.0 国際。この派生データも CC BY-SA 4.0 |
 
 どの辞書も、Mozc が読みから出せる語を除いています (Mozc に読みを変換させて比べた)。
 

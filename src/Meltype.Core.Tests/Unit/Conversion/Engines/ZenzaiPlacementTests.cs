@@ -91,7 +91,7 @@ public static class ZenzaiPlacementTests
                         try
                         {
                             context.Response.StatusCode = Status;
-                            context.Response.OutputStream.Write(Encoding.UTF8.GetBytes("{\"content\":\"橋\"}"));
+                            context.Response.OutputStream.Write(Encoding.UTF8.GetBytes("data: {\"content\":\"橋\",\"stop\":false}\n\ndata: {\"content\":\"\",\"stop\":true}\n\n"));
                             context.Response.Close();
                         }
                         // 時間切れで Zenzai が先に切った
@@ -100,7 +100,7 @@ public static class ZenzaiPlacementTests
                 }
                 catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException) { }
             });
-            Holder = new ZenzaiHolder((_, _, device) => { Created.Add(device); return new ZenzaiConverter(Endpoint, _mozc, time: _time); }, _time);
+            Holder = new ZenzaiHolder((_, _, device) => { Created.Add(device); return new ZenzaiConverter(Endpoint, _time); }, _time);
         }
 
         private Uri Endpoint { get; }
@@ -110,7 +110,8 @@ public static class ZenzaiPlacementTests
         /// <summary>毎回違う読みを times 回変換して、今のデバイスを返す。</summary>
         public ZenzaiDevice? Convert(int times, string? setting = "")
         {
-            for (var i = 0; i < times; i++) Holder.Get("server", "model", setting)?.ConvertClauses("はし" + new string('の', ++_readings % 40), null);
+            for (var i = 0; i < times; i++)
+                if (Holder.Get("server", "model", setting) is { } zenzai) new HybridConverter(_mozc, () => zenzai, _time).Convert("はし" + new string('の', ++_readings % 40), null);
             return Holder.Get("server", "model", setting) is null ? null : Created[^1];
         }
 
@@ -179,9 +180,8 @@ public static class ZenzaiPlacementTests
         var server = app.Write("llama-server", $"#!/bin/sh\nif [ \"$1\" = --list-devices ]; then echo 'Available devices:'; echo '  (none)'; exit; fi\necho \"$*\" >> '{app.File("args")}'\necho 'listening on http://127.0.0.1:1'\nexec sleep 120\n");
         File.SetUnixFileMode(server, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var model = app.Write("model.gguf", "");
-        using var mozc = FakeMozc.Converter();
         var created = 0;
-        using var holder = new ZenzaiHolder((s, m, device) => { created++; return new ZenzaiConverter(s, m, device, app.File("zenzai-servers"), mozc); });
+        using var holder = new ZenzaiHolder((s, m, device) => { created++; return new ZenzaiConverter(s, m, device, app.File("zenzai-servers")); });
         var zenzai = holder.Get(server, model)!;
         zenzai.WarmUp();
         // 偽の llama-server を本当に起動するので、本物の時間で待つ
