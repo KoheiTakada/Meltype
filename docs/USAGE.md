@@ -158,7 +158,7 @@ Blender では、Meltype キーボードは何もしません (Meltype キーボ
 
 「コード」のアプリの中でも、次の場所はほかのアプリと同じに判定します。
 
-- README.md などの文章のファイル (ウィンドウのタイトルが `.md`・`.txt` など)
+- README.md などの文章のファイル (ウィンドウのタイトルのファイル名が `.md`・`.mdx`・`.txt` などで終わるか、`README`・`COMMIT_EDITMSG` など)
 - チャット・AI への入力欄 (VS Code の Copilot Chat など)
 
 <a name="変換"></a>
