@@ -317,4 +317,17 @@ public static class ContextualLearningTests
         Assert.Equal(0, afterClear.Count);
         Assert.Null(afterClear.GetContextual("おとす", "VRCに"));
     }
+
+    [Fact]
+    public static void Count_AlwaysMatchesEntriesCount_AfterRepeatedRechoices()
+    {
+        // 同じ文脈で 3 つの表記を順に選び直しても、一覧の行数と Count / CountSince が一致する
+        var history = new ConversionHistory(null);
+        history.Remember("あつい", "熱い", preceding: "今日は", changed: true);
+        history.Remember("あつい", "厚い", preceding: "今日は", changed: true);
+        history.Remember("あつい", "暑い", preceding: "今日は", changed: true);
+
+        Assert.Equal(history.Entries().Count, history.Count);
+        Assert.Equal(history.Entries().Count, history.CountSince(DateTime.UtcNow.AddHours(-1)));
+    }
 }

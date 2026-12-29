@@ -8,6 +8,7 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
+using Meltype.Engines;
 using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;

@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Conversion.Engines;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
 
 namespace Meltype.Conversion;
-
-/// <summary>日本語の区間の読み kana の答え。shown はその区間より前に見せている文字、around は変換ボックスの読みのうち、その区間の前と後ろ。</summary>
-internal delegate IReadOnlyList<TypingClause.Japanese> SegmentAnswer(string kana, string shown, (string Ahead, string After) around);
 
 /// <summary>打っている間の文節の並びと文字 (表示・確定する文字)。ライブ変換の答え (区間ごとの文節)。</summary>
 internal static class LiveConversion
@@ -21,7 +17,7 @@ internal static class LiveConversion
 
     /// <summary>
     /// ライブ変換: Space を押したときと同じく、文脈・手がかり辞書・学習を使って、変換していない入力の日本語の区間を文節ごとに変換する。
-    /// wait なら変換エンジンの答えを env.Deadline まで待つ (答えを後から受け取れるフロントの確定)。待たないときは、打つたびに呼ばれるので、見せる答え (<see cref="Shown"/>) にする。
+    /// wait なら変換エンジンの答えを待つ (答えを後から受け取れるフロントの確定)。待たないときは、打つたびに呼ばれるので、見せる答え (<see cref="Shown"/>) にする。
     /// </summary>
     internal static IReadOnlyList<TypingClause.Japanese> LiveAnswer(CompositionTextState text, ConversionEnv env, string kana, string before, bool wait)
     {
@@ -66,13 +62,11 @@ internal static class LiveConversion
     /// </summary>
     private static (List<TypingClause.Converted> Head, int End)? AnsweredHead(CompositionTextState text, ConversionEnv env, string kana, string before)
     {
-        // 後ろに英単語を打ち始めると、続きも見せて聞き直す。その答えが届くまでは、この読みまでを聞いた答えのまま
-        for (var end = kana.Length; end > 0 && CountsAsLive(kana[..end]); end--)
+        for (var end = kana.Length - 1; end > 0 && CountsAsLive(kana[..end]); end--)
         {
-            if (end < kana.Length && (KanaChars.IsSmallKana(kana[end]) || kana[end] == 'ー')) continue;
+            if (KanaChars.IsSmallKana(kana[end]) || kana[end] == 'ー') continue;
             var live = env.Conversion.Live(kana[..end], cachedOnly: true);
-            var sentence = env.Sentence is { } s ? s with { Text = s.Text[..(s.Start + end)] } : null;
-            var head = ConvertLive(text, env with { LiveQuery = live, Sentence = sentence }, kana[..end], before);
+            var head = ConvertLive(text, env with { LiveQuery = live }, kana[..end], before);
             if (live.Outcome == LiveOutcome.Answered) return (head, end);
         }
         return null;
@@ -123,15 +117,15 @@ internal static class LiveConversion
     internal static IReadOnlyList<TypingClause> AutoClauses(CompositionTextState text, ConversionEnv env, bool final) =>
         TypedText.Of(text, env).Clauses(final, Answer(text, env, wait: false));
 
-    private static SegmentAnswer? Answer(CompositionTextState text, ConversionEnv env, bool wait) => env.Settings.LiveConversion
-        ? (kana, shown, around) => LiveAnswer(text, env.Within(around.Ahead, kana, around.After), kana, EngineClauses.SegmentBefore(env, shown), wait)
+    private static Func<string, string, IReadOnlyList<TypingClause.Japanese>>? Answer(CompositionTextState text, ConversionEnv env, bool wait) => env.Settings.LiveConversion
+        ? (kana, shown) => LiveAnswer(text, env, kana, EngineClauses.SegmentBefore(env, shown), wait)
         : null;
 
     /// <summary><see cref="CurrentComposed"/> の文字。</summary>
     internal static string CurrentDisplay(CompositionTextState text, ConversionEnv env, bool final) => CurrentComposed(text, env, final).Text;
 
     /// <summary>
-    /// 変換していないときに確定する文字。答えを後から受け取れるフロントでは、ライブ変換の答えが間に合っていなくても env.Deadline までは答えを待つ
+    /// 変換していないときに確定する文字。答えを後から受け取れるフロントでは、ライブ変換の答えが間に合っていなくても答えを待つ
     /// (受け取れないフロントは、表示のときから待っている)。
     /// </summary>
     internal static ComposedText CommittedDisplay(CompositionTextState text, ConversionEnv env) =>

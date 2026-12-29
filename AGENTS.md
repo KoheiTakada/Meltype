@@ -50,7 +50,9 @@ CONTRIBUTING.md の原則「打ち方は変えさせない」を守るための�
 
 変換エンジンは Core 内の `Meltype.Engine` (`meltype.dic` を読み込み、インプロセスで同期変換) を使う。Zenzai は llama.cpp の `llama-server` を別プロセスで実行する (Android には Zenzai を同梱しない)。
 
-`src/Meltype.Core` の namespace は `Ime` → `Composition` → `Conversion` (と `Conversion.Utility`・`Conversion.Engines`) → `Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon`・`Libraries.CodeText` の向きにだけ参照する。`Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。 `ClipboardHistory` は入力の判定・変換から独立し、`Config`・`Diagnostics` だけを参照する。
+`src/Meltype.Base` (変換エンジンとの契約 `Engines.IConversionEngine`・文字の判定 `Libraries.Chars`・ログ `Diagnostics.Log`) は Core から分けたプロジェクト。Core で変換エンジンを持つのは変換サービス (`Conversion.ConversionService`) だけで、変換・逆変換・ユーザー辞書の入れ替えはすべて変換サービスに頼む。
+
+`src/Meltype.Core` の namespace は `Ime` → `Composition` → `Conversion` (と `Conversion.Utility`) → `Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon`・`Libraries.CodeText` の向きにだけ参照する。`Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。 `ClipboardHistory` は入力の判定・変換から独立し、`Config`・`Diagnostics` だけを参照する。
 
 `CompositionController` はイベントの入口だけを担当し、キー・変換・確定・表示を別の class に分離する。
 
@@ -116,7 +118,7 @@ OS 間の差分はできるだけ作らない。差分をなくすときは足�
 - WinForms・組み込みの COM (`[ComImport]`) を使うものは、プラットフォーム層に置く
 - 英単語の判定は全 OS で同梱の一覧 (`english-words.generated.txt`) だけ (#1508)
 - 設定・辞書・学習データと変換エンジンは、どの OS も `MeltypeRuntime` で生成する
-- 変換エンジンは全 OS で Mozc と Zenzai だけ (#1740)
+- 変換エンジンは全 OS で `Meltype.Engine` (`meltype.dic`) と Zenzai だけ
 
 ## ビルドとテスト
 
@@ -149,7 +151,7 @@ node tools/check-dictionaries.ts
 dotnet test --project src/Meltype.Core.Tests --filter-class '*WordDictionaryTests'
 ```
 
-テストと、`--repro`・`--perf` など打って変換するコマンドは、`native/engines.py` が用意する変換エンジンを使う。Mozc はこの worktree の Mozc の版・`mozc.patch`・辞書でビルドしたもので、Linux では Zenzai も使う (`--repro` は Zenzai も使って打った結果を `zenzai` に出力する)。どれかを変えた後の初回は、`native/engines.py` が `native/mozc/build-mozc.sh` でビルドし直す (Bazel のキャッシュが無いと 10 分ほど。ビルドに要る道具が無ければ、変換エンジンを使うテストは skip する。Windows は `native/mozc/Build-Mozc.ps1` でビルドした `mozc_server.exe` を使い、変換エンジンを使うテストは skip する)。判定だけで打つならコマンドの前に `--judge-only` を付ける。
+テストと、`--repro`・`--perf` など打って変換するコマンドは、環境変数 `MELTYPE_DIC` (または同梱の `meltype.dic`) を読む `Meltype.Engine` を使う (`dotnet run --project src/Meltype.Core.DevTools -- --build-dictionary ...` で生成できる)。判定だけで打つならコマンドの前に `--judge-only` を付ける。
 
 その他のフラグ（`--perf`・`--accuracy`・`--henkan` など）は `src/Meltype.Core.DevTools/Program.cs` のコメントを参照する。
 

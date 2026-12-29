@@ -90,12 +90,17 @@ public sealed partial class DictionaryBuilder
         {
             // a spelling of something else (a shortcut, a transliteration) is no English word, and the letters of a word of a narrow
             // domain (SpA, MetS) are more often something else
-            if (spelling.Length < 3 || (flags & WordFlags.Rare) != 0 || !string.Equals(spelling, surface, StringComparison.OrdinalIgnoreCase)) continue;
+            if (spelling.Length < 3 || (flags & WordFlags.Rare) != 0) continue;
+            bool exact = string.Equals(spelling, surface, StringComparison.OrdinalIgnoreCase);
+            bool spaced = !exact && spelling.All(char.IsAsciiLetter) && surface.All(c => char.IsAsciiLetter(c) || c == ' ') && string.Equals(spelling, surface.Replace(" ", ""), StringComparison.OrdinalIgnoreCase);
+            if (!exact && !spaced) continue;
             if (surface.Contains('-') && surface.Any(char.IsAsciiLetter)) AddEnglish(surface, EnglishList.Common);
+            else if (spaced)
+                AddEnglish(spelling, spelling.Length >= 4 && !romaji.IsRomaji(spelling) ? EnglishList.Common : _spelledNames.Contains(surface) ? EnglishList.Ambiguous : EnglishList.None);
             // the names are listed to be typed like that, also those that read as romaji to the end (ahamo)
-            else if (surface.All(char.IsAsciiLetter) && surface.Any(char.IsAsciiLetterUpper) || _spelledNames.Contains(surface))
+            else if (surface.All(char.IsAsciiLetter) && (surface.Any(char.IsAsciiLetterUpper) || surface.Length >= 4 && !romaji.IsRomaji(surface)) || _spelledNames.Contains(surface))
                 AddEnglish(surface, surface.Length >= 4 && !romaji.IsRomaji(surface) ? EnglishList.Common : _spelledNames.Contains(surface) ? EnglishList.Ambiguous : EnglishList.None);
-            if (_spelledNames.Contains(surface) && EnglishRow(surface) is var row && row.Written == surface) Write(row, surface);
+            if (_spelledNames.Contains(surface) && EnglishRow(spaced ? spelling : surface) is var row && (spaced || row.Written == surface)) Write(row, surface);
         }
         foreach (var path in (string?[])[
             Find(Path.Combine(special, "katakana-spellings.generated.txt"), Path.Combine(tables, "katakana-spellings.txt"), Path.Combine(dictionariesDir, "katakana-spellings.txt")),

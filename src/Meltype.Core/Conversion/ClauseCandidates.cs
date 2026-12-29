@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Dictionary;
+using Meltype.Engines;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
 using static Meltype.Libraries.Chars.TextChars;
@@ -209,12 +210,12 @@ internal static class ClauseCandidates
         var anchor = clause.IsEnglish ? IndexOf(candidates, reading)
             : new[] { DictionaryWordsEnd(env, candidates, reading), clause.Leading - 1, clause.Engine is { } answer ? IndexOf(candidates, answer) : -1 }.Max();
         if (anchor < 0) return candidates;
-        var engine = clause is Clause.Japanese { EngineCandidates: { } own } ? own : AnswerCandidates(env.Conversion.Convert(reading, null, ConversionUse.Standalone, env.Deadline));
+        var engine = clause is Clause.Japanese { EngineCandidates: { } own } ? own : AnswerCandidates(env.Conversion.Convert(reading, null, ConversionUse.Standalone, env.WaitsForAnswers));
         return DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. engine.Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
     }
 
     /// <summary>をとる → を取る・を撮る</summary>
-    internal static IReadOnlyList<string> AnswerCandidates(IReadOnlyList<Engines.ConversionClause>? answer) =>
+    internal static IReadOnlyList<string> AnswerCandidates(IReadOnlyList<ConversionClause>? answer) =>
         answer is [.., { Candidates: { } last }] ? [.. last.Select(c => string.Concat(answer.SkipLast(1).Select(s => s.Text)) + c)] : [];
 
     private static int IndexOf(IReadOnlyList<string> candidates, string text)

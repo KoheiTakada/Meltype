@@ -19,6 +19,7 @@ internal sealed class ContextualLearning
     private const int MaxCueReadings = 4000;
     private const double FireThreshold = 0.85;
     private const double DecayedFloor = 0.86;
+    private const double MinVisibleScore = 0.15;
     private const double MaxScore = 3.0;
     private const double CompetingDecay = 0.4;
     private const double HighRarityWeight = 1.0;
@@ -85,7 +86,7 @@ internal sealed class ContextualLearning
             {
                 foreach (var (text, entry) in candidates)
                 {
-                    if (entry.Score >= 0.15)
+                    if (entry.Score >= MinVisibleScore)
                         items.Add((reading, $"{text} ({cue})", entry.Used));
                 }
             }
@@ -132,7 +133,7 @@ internal sealed class ContextualLearning
                 var bucket = new Dictionary<string, ContextualEntry>(StringComparer.Ordinal);
                 foreach (var (text, entry) in candidates)
                 {
-                    if (string.IsNullOrEmpty(text) || entry is null || !double.IsFinite(entry.Score) || entry.Score <= 0) continue;
+                    if (string.IsNullOrEmpty(text) || entry is null || !double.IsFinite(entry.Score) || entry.Score < MinVisibleScore) continue;
                     if (StaleWords.IsStale(reading, text)) continue;
                     bucket[text] = new ContextualEntry { Score = Math.Min(MaxScore, entry.Score), Used = entry.Used };
                 }
@@ -337,12 +338,16 @@ internal sealed class ContextualLearning
             table[key] = candidates = new Dictionary<string, ContextualEntry>(StringComparer.Ordinal);
         }
 
-        // 別の表記が選ばれたら、競合する既存表記のスコアを減衰する
+        // 別の表記が選ばれたら、競合する既存表記のスコアを減衰し、一覧に出ないスコア未満は削除する
+        List<string>? pruned = null;
         foreach (var (otherText, otherEntry) in candidates)
         {
             if (otherText == text) continue;
             otherEntry.Score *= changed ? CompetingDecay : 0.75;
+            if (otherEntry.Score < MinVisibleScore) (pruned ??= []).Add(otherText);
         }
+        if (pruned is not null)
+            foreach (var drop in pruned) candidates.Remove(drop);
 
         if (!candidates.TryGetValue(text, out var entry))
             candidates[text] = entry = new ContextualEntry();

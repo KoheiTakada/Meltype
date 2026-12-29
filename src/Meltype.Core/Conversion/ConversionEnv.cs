@@ -25,21 +25,11 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// <summary>変換した文を書き換える規則。null なら書き換えない。</summary>
     public IRewriter? Rewriter => Settings.KeigoMode ? KeigoRewriter.Instance : null;
 
-    /// <summary>変換エンジンの答えを待ってよい時刻。</summary>
-    public Engines.Deadline Deadline { get; init; } = Engines.Deadline.Unbounded;
+    /// <summary>変換エンジンの答えを待つか (待つ上限は変換エンジンが決める)。待たないなら、答えていない読みはかなのまま。</summary>
+    public bool WaitsForAnswers { get; init; } = true;
 
-    /// <summary>変換エンジンの答えを待つ時間を測る時計 (<see cref="Deadline"/> を作る)。</summary>
-    public TimeProvider Time { get; init; } = TimeProvider.System;
-
-    /// <summary>打っている間に見せる答えの問い合わせ (<see cref="ConversionService.Live"/>)。null なら <see cref="Deadline"/> まで待って変換する。</summary>
+    /// <summary>打っている間に見せる答えの問い合わせ (<see cref="ConversionService.Live"/>)。null なら <see cref="WaitsForAnswers"/> に従う。</summary>
     public ConversionService.LiveQuery? LiveQuery { get; init; }
-
-    /// <summary>変換している読みが、変換ボックス全体の読みのどこにあるか。</summary>
-    public Engines.SentenceReading? Sentence { get; init; }
-
-    /// <summary>変換ボックスの読みが ahead・reading・after と続くとき、その reading を変換するときの <see cref="Sentence"/> を付けたもの。</summary>
-    public ConversionEnv Within(string ahead, string reading, string after) =>
-        this with { Sentence = new(Context().PrecedingText ?? "", ahead + reading + after, ahead.Length) };
 
     /// <summary>
     /// クリップボードの文字 (設定 Settings.ClipboardCandidates が ON のときだけ、変換した瞬間に 1 回読む)。

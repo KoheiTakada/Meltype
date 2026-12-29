@@ -11,7 +11,7 @@ namespace Meltype.DevTools;
 /// Zenzai (ZenzaiConverter + llama-server) が長い読みを 1 回で変換する時間。
 ///   dotnet run -c Release --project src/Meltype.Core.DevTools -- --zenzai-perf [読みのファイル] [回数]
 /// MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL の llama-server を使う (アプリと同じ構成)。
-/// 毎回 ZenzaiConverter の控えを捨てて頼むので、時間は HTTP と推論を含む。
+/// 変換エンジン (ZenzaiConverter) を直接呼ぶので、時間は HTTP と推論を含む。
 /// llama-server のプロンプトの控え (cache_prompt) は残るが、読みを 1 つずつ順に頼むので、共通の先頭 (文脈の「。」) 以外は使い回さない。
 /// </summary>
 internal static class ZenzaiPerformance
@@ -29,9 +29,8 @@ internal static class ZenzaiPerformance
 
         string Convert(string reading)
         {
-            zenzai.ClearCache();
             // 答えなかった (時間切れ・失敗) なら、速く見えないよう止める
-            return zenzai.Answer(new ConversionRequest(reading, null)) ?? throw new InvalidOperationException($"Zenzai が答えませんでした ({henkan.ZenzaiFailure}): {reading}");
+            return zenzai.AnswerAsync(reading, null, CancellationToken.None, CancellationToken.None).GetAwaiter().GetResult() ?? throw new InvalidOperationException($"Zenzai が答えませんでした ({henkan.ZenzaiFailure}): {reading}");
         }
 
         // 1 周目は JIT と llama-server のモデルの読み込みを済ませるためだけに頼み、数えない

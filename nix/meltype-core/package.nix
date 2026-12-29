@@ -25,6 +25,7 @@ buildDotnetModule {
       ../../global.json
       ../../nuget.config
       ../../src/Directory.Build.props
+      ../../src/Meltype.Base
       ../../src/Meltype.Core
       ../../src/Meltype.Engine
       ../../src/Meltype.Core.CApi

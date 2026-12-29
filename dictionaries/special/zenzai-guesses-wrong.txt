@@ -16,5 +16,15 @@
 投機的デコーディング	CLASS NOUN	READING とうきてきでこーでぃんぐ
 # Zenzai が あごでは絵を追う にする (#2976。Mozc だけなら 顎で蠅を追う)
 顎で蠅を追う	CLASS VERB_GODAN_W	READING あごではえをおう
+# Zenzai が 書式指定し・順換算商 などにするソフトウェア開発の用語。初期化子 (初期化した)・圏論 (危険論)・返り値 (返り血) は、普段の文と読みが重なるので入れない
+書式指定子	CLASS NOUN	READING しょしきしていし
+アクセス修飾子	CLASS NOUN	READING あくせすしゅうしょくし
+値渡し	CLASS NOUN	READING あたいわたし
+直和型	CLASS NOUN	READING ちょくわがた
+循環参照	CLASS NOUN	READING じゅんかんさんしょう
+型推論	CLASS NOUN	READING かたすいろん
+基底クラス	CLASS NOUN	READING きていくらす
+# 書式指定した が 書式指定子た にならないように、する の付く語も入れる
+書式指定	CLASS SURU_NOUN	READING しょしきしてい
 # Zenzai が 神崎伊織 にする (Mozc だけなら カンザキイオリ)
 カンザキイオリ	CLASS PROPER_NOUN	READING かんざきいおり

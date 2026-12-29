@@ -607,7 +607,22 @@ public sealed partial class DictionaryBuilder
     /// <summary>Adds the pairs of a file of cues (<see cref="WordWeights.ReadCues"/>).</summary>
     public void AddCues(string path)
     {
-        foreach (var (word, cue) in WordWeights.ReadCues(path).Distinct()) AddNear(word, cue, WordWeights.Cue);
+        var minCost = new Dictionary<string, int>(StringComparer.Ordinal);
+        var wordCost = new Dictionary<(string Reading, string Surface), int>();
+        foreach (var item in _items)
+        {
+            minCost[item.Reading] = Math.Min(minCost.GetValueOrDefault(item.Reading, int.MaxValue), item.Cost);
+            var key = (item.Reading, item.Surface);
+            wordCost[key] = Math.Min(wordCost.GetValueOrDefault(key, int.MaxValue), item.Cost);
+        }
+        var seen = new HashSet<(uint Word, uint Cue)>();
+        foreach (var (reading, surface, word, cue) in WordWeights.ReadCueEntries(path))
+        {
+            if (!seen.Add((word, cue))) continue;
+            int cost = wordCost.GetValueOrDefault((reading, surface), 0);
+            int gap = cost > 0 && minCost.TryGetValue(reading, out var best) ? Math.Max(0, cost - best) : 0;
+            AddNear(word, cue, cost >= 8000 && gap > 2000 ? -(gap + 500) : WordWeights.Cue);
+        }
     }
 
     private void AddNear(uint a, uint b, int weight)

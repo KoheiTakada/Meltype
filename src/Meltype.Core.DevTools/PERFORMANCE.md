@@ -10,7 +10,7 @@ dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json
 ```
 
 `--perf 出力ファイル [例文のファイル] [回数]` です。例文は既定で `src/Meltype.Core.DevTools/data/perf-cases.txt` (1 行に 1 つの打ったもの)、回数は 5 回です。
-Mozc は `native/engines.py` が用意したものを使います ([開発文書](../../docs/dev/DEVELOPMENT.md#maclinux-でのテスト))。`--judge-only --perf` は判定だけ (漢字にしない) で測るので、時間は Mozc ありのものと比べられません。
+同梱の辞書 (`meltype.dic`, `MELTYPE_DIC`) を使います ([開発文書](../../docs/dev/DEVELOPMENT.md#maclinux-でのテスト))。`--judge-only --perf` は判定だけ (漢字にしない) で測るので、時間は辞書変換ありのものと比べられません。
 必ず `-c Release` で動かしてください (結果の `meta.configuration` に残ります)。
 
 ## 前と後を比べる

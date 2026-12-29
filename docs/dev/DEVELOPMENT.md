@@ -10,6 +10,8 @@
 | フォルダー | 中身 |
 |---|---|
 | `src/Meltype.Core/` | 入力の判断を受け持つ部分 (Windows・Mac・Linux・TTY・Android 共通)。英語 / 日本語の判定・ローマ字・変換ボックスの中身・辞書・学習・設定 |
+| `src/Meltype.Engine/` | かな漢字変換と日英判定のエンジン (`meltype.dic` を読む) |
+| `src/Meltype.Base/` | Meltype.Core と変換エンジンの両方が使う部品 (変換エンジンとの契約・文字の判定・ログ) |
 | `src/Meltype.Windows/` | Windows 版 (キーボードフック・変換ボックスの画面・IMM32 / TSF・UI Automation・トレイ) |
 | `src/Meltype.Core.CApi/` | Mac・Linux・TTY・Android 版から呼ぶ C の関数 (Meltype.Core を NativeAOT で dylib・so にする) |
 | `tui/` | Linux の pty で動く端末版 (`meltype-tty`、Python) |
@@ -18,7 +20,7 @@
 | `src/Meltype.Setup/`・`src/Meltype.Setup.Core/` | Windows のインストーラー (setup.exe・uninstall.exe。NativeAOT) と、入れる・外す処理 |
 | `mac/` | Mac 版の IME (Swift、Input Method Kit) |
 | `linux/` | Linux 版 (IBus・fcitx5 のエンジン) |
-| `native/` | Meltype IME (Windows の TSF の DLL)・Mozc (mozc_server)・Zenzai の取得とビルド ([native/mozc/README.md](../../native/mozc/README.md)) |
+| `native/` | Meltype IME (Windows の TSF の DLL)・Mozc/Mozc-UT 辞書データ・Zenzai の取得とビルド ([native/mozc/README.md](../../native/mozc/README.md)) |
 | `src/Meltype.Core.Tests/` | 共通部分のテスト (判定・変換ボックス・学習・品質テスト。xUnit)。Mac・Linux でも動く |
 | `src/Meltype.Core.DevTools/` | 共通部分の調査・計測の CLI (`--repro`・`--perf`・`--accuracy` など) と、テストと共有する打鍵の土台 |
 | `src/Meltype.Windows.Tests/` | Windows 版のテスト (xUnit) |
@@ -35,11 +37,11 @@
 
 - `Ime/`: `ImeHost`・`ImeSession` (入力の判断を受け持ち、各 OS のフロントはこれを呼ぶ)・部品の組み立て (`MeltypeRuntime`)・コードの行の判定
 - `Composition/`: 変換ボックスの状態と出来事の処理 (場面の遷移・キー・F6〜F10・文節の移動・候補の選択・確定・学習の呼び出し)
-- `Conversion/`: 打ったキーの読み・英日の区間分け・文節を作る処理・候補の元の一覧・変換サービス。`Conversion/Utility/` はユーティリティ変換 (計算・日付・再生中の曲など)、`Conversion/Engines/` は変換エンジン (Mozc・Zenzai) とのやり取り
+- `Conversion/`: 打ったキーの読み・英日の区間分け・文節を作る処理・候補の元の一覧・変換サービス。`Conversion/Utility/` はユーティリティ変換 (計算・日付・再生中の曲など)
 - `Detection/`: ローマ字・英語・辞書・かなの判定と、英語か日本語かの学習
 - `Learning/`: 変換の学習と予測変換
 - `Dictionary/`: ユーザー辞書・補助辞書・英訳・意味・もしかしての辞書・スニペット
-- `Libraries/Chars/`・`Libraries/Lexicon/`: どこからでも使う文字の判定と、同梱の辞書の読み込み
+- `Libraries/Lexicon/`: 同梱の辞書の読み込み
 - `Input/`・`Config/`・`Diagnostics/`: キーの表し方・設定・ログと誤判定の報告
 
 ## Windows でビルドして試す
@@ -110,14 +112,10 @@ dotnet run --project src/Meltype.Core.DevTools -- --mixed-context  # 英単語�
 dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  # 遅延 (p95 / p99)・候補の数・控え・メモリ
 ```
 
-テストと、打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`) は、`native/engines.py` が用意する変換エンジンで漢字に変換します。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。
+テストと、打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`) は、`Meltype.Engine` が読み込む辞書 (`MELTYPE_DIC` または同梱の `meltype.dic`) で漢字に変換します。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。
 
-- Mozc: この worktree の Mozc の版・`mozc.patch` と辞書 (語の辞書 `dictionaries/words/` の語と、変換エンジンの補正の語句 (`dictionaries/special/` の `cheap-zenzai-clone.txt`・`zenzai-guesses-wrong.txt`)) で [ビルド](../../native/mozc/README.md) した `native/mozc/bin/` の `mozc_server` と `mozc.data`。どれかを変えた後の初回に、`native/engines.py` が `native/mozc/build-mozc.sh` でビルドし直します (Bazel のキャッシュが無いと 10 分ほど。辞書だけを変えたときは、`mozc.data` だけをビルドし直します)
-- Zenzai (Linux だけ): llama-server とモデル。`--repro`・`--jht` は、Mozc だけの結果と並べて Zenzai も使った結果を `zenzai` に出します
-
-ビルドに要る道具 (Bazelisk など。[Mozc のビルド](../../native/mozc/README.md#ビルド)) が無いときは、変換エンジンを使うテストを理由を出して skip します (環境変数 `CI` があれば失敗にします)。
-Windows は `native/mozc/Build-Mozc.ps1` でビルドした `mozc_server.exe` を使い、変換エンジンを使うテストは skip します。
-リポジトリの外で動かす DevTools には、`native/engines.py` が出力するものと同じ形の JSON を `--engines <ファイル>` で渡します (コマンドの前に書く)。
+- `meltype.dic`: Mozc 辞書データ・Mozc-UT 辞書・`dictionaries/` から `dotnet run -c Release --project src/Meltype.Core.DevTools -- --build-dictionary ...` で生成します
+- Zenzai: 環境変数 `MELTYPE_ZENZAI_SERVER`・`MELTYPE_ZENZAI_MODEL` があるとき、`--repro`・`--jht` は Zenzai も使った結果を `zenzai` に出します
 
 `mixed-context-cases.tsv` は、変換ボックスの中の英単語で同音の語が決まる例 (`TypeScriptの型`・`mergeしたら競合`・`pianoを弾く`) と、その対照 (英単語の無い文・英単語が関係ない文) です。どの例も英単語が英語として区切られることを確かめてあります。1 行に「打つキー<Tab>期待する確定結果<Tab>種類」で、種類は技術・ゲーム・日常・対照・表記ゆれです。表記ゆれ (`coffeeを淹れる` / `coffeeを入れる`) の例は、4 列目からほかの正しい表記を書いてあります。`--mixed-context` は、種類ごとに Mozc だけ (A)・Zenzai も使ったとき (B) の Enter で確定した結果の正解率と、Space で変換したときに出てほしい表記が文節ごとに候補の 10 番目以内にある割合 (C) を表にします (B は Zenzai を使える Linux だけ)。
 多くの文の正解率を測るときは、`--jht-batch 1` に「出てほしい文 / 読み」を 1 行ずつ渡します (打ち方を 1 通りだけ試す)。結果の `rank` は、文節ごとに出てほしい表記が候補の何番目にあるかの最大で、候補から選び直せば届くかを数えるのに使えます。
@@ -140,7 +138,7 @@ Pull Request とマージキューの必須チェック `core` のステップ�
 - **よく使う語** ([下の説明](#よく使う語の判定の変化)): 期待は無く、判定だけで確定した見え方を比べます
 
 `--accuracy 出力 [相手の版の結果 …]` に相手の版の結果を渡すと、そのよく使う語もこの版で確かめます。チェックでは、main の側に Pull Request の結果を、Pull Request の側に main の結果を渡すので、辞書から語を足した・消しても、同じ例どうしを比べます。
-手元では次のように比べます。判定だけで打つので、`mozc_server` は要りません。
+手元では次のように比べます。判定だけで打つので、`meltype.dic` は要りません。
 
 ```bash
 tmp=$(mktemp -d)

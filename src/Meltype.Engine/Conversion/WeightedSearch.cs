@@ -24,6 +24,9 @@ public sealed partial class KanaKanjiConverter
     /// English word, the second English word is more likely than a cold-start English word.</summary>
     private const int PairedEnglish = 2000;
 
+    /// <summary>Meltype の辞書の語 (コスト 3400) に Mozc の接尾辞 (間・機 など) が付くとき、通常の Mozc 名詞並みのコストに揃える (正引き+間 より 整備+期間)。</summary>
+    private const int MeltypeSuffix = 900;
+
     private struct Hypothesis
     {
         public Node Node;
@@ -99,6 +102,7 @@ public sealed partial class KanaKanjiConverter
                     int cost = from.Cost + Connect(lat, from.Node.Rid, node.Lid) + own;
                     var to = new Hypothesis { Node = node, Prev = b, K1 = from.K1, K2 = from.K2, K3 = from.K3 };
                     if (weigh && from.Node.Last != 0) cost += Weight(WordWeights.Next(from.Node.Last, node.Word));
+                    if (weigh && (from.Node.Flags & WordFlags.Meltype) != 0 && (node.Flags & WordFlags.Meltype) == 0 && _dict.Pos.Kind(node.Lid) == PosKind.Suffix) cost += MeltypeSuffix;
                     if (weigh && from.Node.IsEnglish && node.Content != 0) cost += Weight(WordWeights.Next(WordNames.EnglishId, node.Word));
                     if (weigh && !from.Node.IsEnglish && _dict.Pos.Kind(from.Node.Lid) == PosKind.Particle && node.IsEnglish && (from.K1 & EnglishWords.IsEnglish) != 0) cost -= PairedEnglish;
                     if (weigh && node.Near != 0)

@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Meltype Contributors
 #
 # Meltype.Core の調査の CLI (src/Meltype.Core.DevTools。--repro・--jht など)。Discord の bot (meltype/meltype-discord-bot) が、ビルド済みの版で打つのに使う。
-# 同じ版の Mozc・Zenzai で打つよう、mozc_server・llama-server・モデルの場所を環境変数の既定値に入れる (--set-default なので呼ぶ側で上書きできる)。
+# 同じ版の辞書 (meltype.dic)・Zenzai で打つよう、MELTYPE_DIC などを環境変数で渡す。
 # deps.json は NuGet のパッケージの lock。Core・DevTools の PackageReference を変えたら作り直す:
 #   nix build .#meltype-devtools.fetch-deps && ./result nix/meltype-devtools/deps.json
 {
@@ -22,6 +22,7 @@ buildDotnetModule {
       ../../global.json
       ../../nuget.config
       ../../src/Directory.Build.props
+      ../../src/Meltype.Base
       ../../src/Meltype.Core
       ../../src/Meltype.Engine
       ../../src/Meltype.Core.DevTools

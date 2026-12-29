@@ -66,15 +66,18 @@ public sealed unsafe class WordWeights
 
     /// <summary>The pairs of a file of cues. A line is a reading, a word, a colon and the words near which the reading is that
     /// word (あつい 暑い : 夏 気温).</summary>
-    public static IEnumerable<(uint Word, uint Cue)> ReadCues(string path)
+    public static IEnumerable<(uint Word, uint Cue)> ReadCues(string path) =>
+        ReadCueEntries(path).Select(e => (e.Word, e.Cue));
+
+    internal static IEnumerable<(string Reading, string Surface, uint Word, uint Cue)> ReadCueEntries(string path)
     {
         foreach (var line in File.ReadLines(path))
         {
-            if (line.StartsWith('#') || line.Split(" : ") is not [var head, var cues] || head.Split(' ') is not [_, var word]) continue;
+            if (line.StartsWith('#') || line.Split(" : ") is not [var head, var cues] || head.Split(' ') is not [var reading, var word]) continue;
             foreach (var cue in cues.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
-                yield return (Id(Stem(word)), Id(cue));
-                if (Stem(cue).Length < cue.Length) yield return (Id(Stem(word)), Id(Stem(cue)));
+                yield return (reading, word, Id(Stem(word)), Id(cue));
+                if (Stem(cue).Length < cue.Length) yield return (reading, word, Id(Stem(word)), Id(Stem(cue)));
             }
         }
 

@@ -140,18 +140,22 @@ public sealed class MeltypeRuntime : IDisposable
     public void StartConverter(string appDirectory)
     {
         Detection.LanguageEngine.SetDictionaryDirectory(appDirectory);
-        _converter = CreateConverter(appDirectory);
+        var converter = CreateConverter(appDirectory);
+        // 入力欄どうしで、答えの控えを共有する
+        _conversion = new ConversionService(converter);
+        // 変換エンジンより先に止める (答えていない要求を取り消してから変換エンジンを止める)
+        _converters.Insert(0, _conversion);
     }
 
-    private EngineConverter? _converter;
+    private ConversionService? _conversion;
 
-    private EngineConverter Converter => _converter ?? throw new InvalidOperationException("変換エンジンを先に用意してください (StartConverter)");
+    private ConversionService Conversion => _conversion ?? throw new InvalidOperationException("変換エンジンを先に用意してください (StartConverter)");
 
-    /// <summary>変換エンジンの答えが後から届いた (入力欄に refresh を送る)。ワーカーのスレッドで呼ぶ。<see cref="StartConverter"/> の後に登録する。</summary>
+    /// <summary>変換エンジンの答えが後から届いた (入力欄に refresh を送る)。thread pool のスレッドで呼ぶ。<see cref="StartConverter"/> の後に登録する。</summary>
     public event Action? ConversionReady
     {
-        add => Converter.ResultReady += value;
-        remove => Converter.ResultReady -= value;
+        add => Conversion.ResultReady += value;
+        remove => Conversion.ResultReady -= value;
     }
 
     /// <summary>
@@ -160,7 +164,7 @@ public sealed class MeltypeRuntime : IDisposable
     /// </summary>
     /// <param name="countKeys">受け持った打鍵を数える (<see cref="StartKeyCount"/> を呼んだとき)。フックで数える Windows では付けない。</param>
     public ImeHost CreateHost(IImeEnvironment environment, Func<Settings> settings, Func<bool> lateResults, bool countKeys = false) =>
-        new(environment, SessionParts(Converter, Converter.Reading) with { LateResults = lateResults }, settings, countKeys ? CountKey : null);
+        new(environment, SessionParts(Conversion) with { LateResults = lateResults }, settings, countKeys ? CountKey : null);
 
     private KeyCounter? _keyCounter;
     private ITimer? _keyCountSave;
@@ -199,7 +203,7 @@ public sealed class MeltypeRuntime : IDisposable
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
         return new EngineConverter(Detector.Engine, () => Settings.Current is { UseZenzai: true } settings
             ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory))
-            : zenzai.Get("", ""));
+            : zenzai.Get("", ""), _time);
     }
 
     /// <summary>ユーザー辞書の語を変換エンジンに渡す (作ったとき・語が変わったとき)。日本語 / 英語の判定も、登録した読みを語として読む。</summary>
@@ -214,18 +218,16 @@ public sealed class MeltypeRuntime : IDisposable
     /// <summary>Zenzai の今の状態 (トレイのアイコンのツールチップに出す。issue #1152)。OFF・変換エンジンを作っていなければ null。</summary>
     public Func<string?> ZenzaiStatus { get; private set; } = () => null;
 
-    /// <summary>入力欄の本体を作る部品 (<see cref="Ime.ImeHost"/> に渡す)。converter は変換エンジン (テストでは偽物)。</summary>
-    /// <param name="readingOf">漢字かな交じりの文の読み (<see cref="EngineConverter.Reading"/>)。</param>
-    internal SessionParts SessionParts(IKanjiConverter converter, Func<string, string?> readingOf)
+    /// <summary>入力欄の本体を作る部品 (<see cref="Ime.ImeHost"/> に渡す)。conversion は変換エンジンに頼む変換サービス (テストでは偽物の変換エンジンのもの)。</summary>
+    internal SessionParts SessionParts(ConversionService conversion)
     {
         var services = _shared with
         {
             UserDictionary = UserDictionary,
             Predictor = new Predictor(Phrases, () => UserDictionary.Words.Where(w => !w.IsUnwanted).Select(w => (w.Reading, w.Word)), History),
         };
-        return new SessionParts(Detector, new ConversionService(converter), services)
+        return new SessionParts(Detector, conversion, services)
         {
-            ReadingOf = readingOf,
             NowPlaying = () => _nowPlaying?.Read(),
             Time = _time,
         };

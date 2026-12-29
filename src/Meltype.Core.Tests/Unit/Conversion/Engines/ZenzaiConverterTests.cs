@@ -6,6 +6,8 @@ using System.Text;
 using System.Text.Json;
 using Meltype.Conversion;
 using Meltype.Conversion.Engines;
+using Meltype.Engines;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Meltype.Tests;
 
@@ -48,8 +50,11 @@ public static class ZenzaiConverterTests
                 HttpListenerContext context;
                 try { context = _listener.GetContext(); }
                 catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or InvalidOperationException) { return; }
-                try { Respond(context); }
-                catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException) { }
+                _ = Task.Run(() =>
+                {
+                    try { Respond(context); }
+                    catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException) { }
+                });
             }
         }
 
@@ -64,8 +69,9 @@ public static class ZenzaiConverterTests
                 Authorizations.Add(context.Request.Headers["Authorization"]);
             }
             context.Response.StatusCode = Status;
-            var answer = Answer(prompt);
-            var bytes = Encoding.UTF8.GetBytes(RawBody ?? JsonSerializer.Serialize(new { content = answer }));
+            context.Response.ContentType = "text/event-stream";
+            // ストリームの形 (ZenzaiConverter は "stream": true で頼む)。答えを 1 行で送り、最後の行で終わりを知らせる
+            var bytes = Encoding.UTF8.GetBytes(RawBody ?? $"data: {JsonSerializer.Serialize(new { content = Answer(prompt), stop = false })}\n\ndata: {JsonSerializer.Serialize(new { content = "", stop = true })}\n\n");
             context.Response.OutputStream.Write(bytes);
             context.Response.Close();
         }
@@ -73,13 +79,11 @@ public static class ZenzaiConverterTests
         public void Dispose() => _listener.Close();
     }
 
-    private const int DefaultTimeoutMs = 1500;
-
     private static ZenzaiConverter Zenzai(FakeServer server, TimeProvider? time = null) =>
-        new(server.Endpoint, DefaultTimeoutMs, time ?? new FakeTimeProvider());
+        new(server.Endpoint, time ?? new FakeTimeProvider());
 
-    private static string? Answer(ZenzaiConverter zenzai, string reading, string? before = null, Deadline? deadline = null) =>
-        zenzai.Answer(new ConversionRequest(reading, before) { Deadline = deadline ?? Deadline.Unbounded });
+    private static string? Answer(ZenzaiConverter zenzai, string reading, string? before = null, CancellationToken late = default, CancellationToken cancel = default) =>
+        zenzai.AnswerAsync(reading, before, late, cancel).GetAwaiter().GetResult();
 
     private static string Text(IReadOnlyList<ConversionClause>? clauses) => clauses is null ? "(変換できなかった)" : string.Concat(clauses.Select(c => c.Text));
 
@@ -95,46 +99,74 @@ public static class ZenzaiConverterTests
     {
         Assert.Equal("キョウ", ZenzaiConverter.Prompt("きょう", null), "文脈なし");
         Assert.Equal("この本はアツイ", ZenzaiConverter.Prompt("あつい", "この本は"), "v3 では文脈を前に置く");
+        Assert.Equal("ー、。ABC", ZenzaiConverter.ToKatakana("ー、。ABC"), "かな以外はそのまま");
+        // #2231: zenz は全角の記号を読めず、＊にほんご＊ を ô日本語瑤 にする
+        Assert.Equal("10%#ハッシュハ*", ZenzaiConverter.Prompt("＃はっしゅは＊", "１０％"), "全角の英数字・記号は半角");
     }
 
     [Fact]
     public static void Clean_RemovesEndMarks()
     {
-        Assert.Equal("今日は", ZenzaiConverter.Clean("今日は</s>"));
-        Assert.Equal("今日は", ZenzaiConverter.Clean("今日は\n続き"));
-        Assert.Equal("今日は", ZenzaiConverter.Clean("今日は\uEE00続き"));
+        Assert.Equal("今日", ZenzaiConverter.Clean("今日</s>")!, "EOS");
+        Assert.Equal("今日", ZenzaiConverter.Clean(" 今日ゴミ")!, "区切り記号以降");
+        Assert.Equal("辞書の", ZenzaiConverter.Clean("辞書の\uEE08前の文章")!, "境界記号以降");
+        Assert.True(ZenzaiConverter.Clean("</s>") is null, "空は null");
     }
 
     [Fact]
     public static void Clean_RejectsModelOutputWithInvalidText()
     {
-        Assert.Null(ZenzaiConverter.Clean(""));
-        Assert.Null(ZenzaiConverter.Clean("   "));
-        Assert.Null(ZenzaiConverter.Clean("</s>"));
+        foreach (var output in new[] { "今日は\0で", "今日は\uFFFDで", "今日は\uE001で", "今日は\u200Bで", "今日は\u2028で" })
+            Assert.Equal<string?>(null, ZenzaiConverter.Clean(output), output);
+        Assert.Equal("𠮷野", ZenzaiConverter.Clean(" 𠮷野 </s> "), "補助面の有効な漢字は変換候補に使える");
     }
 
     [Fact]
     public static void IsPlausible_RejectsRunawayRepeats()
     {
-        Assert.True(ZenzaiConverter.IsPlausible("きょうは", "今日は"));
-        Assert.False(ZenzaiConverter.IsPlausible("きょう", new string('あ', 40)));
+        Assert.True(!ZenzaiConverter.IsPlausible("はーどうぇ", "ハードウェアウェアウェアウェアウェアウェア"), "繰り返し続けた答え");
+        Assert.True(!ZenzaiConverter.IsPlausible("はーどうぇ", "ハードウェアウェア"), "2 回の繰り返し");
+        Assert.True(!ZenzaiConverter.IsPlausible("きょうはで", "今日はでで"), "同じ字が続く答え");
+        Assert.True(!ZenzaiConverter.IsPlausible("なまえ", "名前は魚の"), "直前の文節の混入");
+        Assert.True(!ZenzaiConverter.IsPlausible("はははははは", "ははははは"), "1 文字落ちた答え");
+        Assert.True(ZenzaiConverter.IsPlausible("はーどうぇ", "ハードウェ"), "打ちかけのまま");
+        Assert.True(ZenzaiConverter.IsPlausible("きょうはで", "今日はで"), "今日はで");
+        Assert.True(ZenzaiConverter.IsPlausible("はたはたはた", "ハタハタハタ"), "読みにある繰り返し");
+        Assert.True(ZenzaiConverter.IsPlausible("すごーーーーい", "すごーーーーい"), "長音の連続");
+        Assert.True(ZenzaiConverter.IsPlausible("きょうはいいてんき", "今日はいい天気"), "漢字");
+        Assert.True(ZenzaiConverter.IsPlausible("さんかげつ", "三ヶ月"), "ヶ は漢字と同じ");
+        Assert.True(ZenzaiConverter.IsPlausible("ほんとう?", "本当？"), "全角の記号");
+        Assert.True(ZenzaiConverter.IsPlausible("2026ねん", "2026年"), "数字");
+        Assert.True(ZenzaiConverter.IsPlausible("macOSなー", "macOSなー"), "読みの英字はそのまま");
     }
 
     [Fact]
-    public static void Deadline_AnswersFromTheWorker_AndNotifies()
+    public static void NoContext_UsesNeutralSentenceStart()
+    {
+        using var server = new FakeServer { Answer = _ => "今日</s>" };
+        using var zenzai = Zenzai(server);
+        Assert.Equal("今日", Answer(zenzai, "きょう", null));
+        Assert.Single(server.Prompts);
+        Assert.Equal("。キョウ", server.Prompts[0], "文脈が無いときは「。」を文脈にする");
+    }
+
+    [Fact]
+    public static void Service_AnswersLater_AndNotifies()
     {
         using var server = new FakeServer { Answer = p => p.Contains("キョウ") ? "今日</s>" : "" };
         using var zenzai = Zenzai(server);
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider());
+        using var service = new ConversionService(converter);
         using var ready = new ManualResetEventSlim();
-        zenzai.ResultReady += ready.Set;
+        service.ResultReady += ready.Set;
 
-        Assert.Null(Answer(zenzai, "きょう", "朝", Deadline.Expired));
+        Assert.Null(service.Convert("きょう", "朝", ConversionUse.Sentence, wait: false));
         Assert.True(ready.Wait(5000), "答えが届いたら知らせる");
-        Assert.Equal("今日", Answer(zenzai, "きょう", "朝", Deadline.Expired));
+        Assert.Equal("今日", Text(service.Convert("きょう", "朝", ConversionUse.Sentence, wait: false)));
         Assert.Equal(1, server.Prompts.Count, "同じ要求を 2 回送らない");
 
         server.Answer = _ => "単位</s>";
-        Assert.Equal("単位", Answer(zenzai, "たんい", "朝", Deadline.After(new FakeTimeProvider(), TimeSpan.FromSeconds(3))));
+        Assert.Equal("単位", Text(service.Convert("たんい", "朝", ConversionUse.Sentence, wait: true)));
     }
 
     [Theory]
@@ -144,8 +176,8 @@ public static class ZenzaiConverterTests
     {
         using var server = new FakeServer { Answer = _ => answer };
         using var zenzai = Zenzai(server);
-        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai);
-        Assert.Equal(expected, Text(converter.Convert(new ConversionRequest("こんばんは", "") { Deadline = Deadline.Unbounded })));
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider());
+        Assert.Equal(expected, Text(converter.ConvertAsync("こんばんは", "", CancellationToken.None).GetAwaiter().GetResult()));
     }
 
     [Fact]
@@ -159,31 +191,65 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
+    public static void MalformedAnswers_FallBackAndGiveUp()
+    {
+        using var server = new FakeServer { RawBody = "data: {\"content\":1,\"stop\":true}\n\n" };
+        using var zenzai = Zenzai(server);
+        for (var i = 0; i < 3; i++) Assert.Null(Answer(zenzai, "あ" + new string('い', i), "前の文"));
+        Assert.True(zenzai.GaveUp, "形の違う答えが続いたら諦める");
+        int asked;
+        lock (server.Prompts) asked = server.Prompts.Count;
+        Assert.Null(Answer(zenzai, "う", "前の文"));
+        lock (server.Prompts) Assert.Equal(asked, server.Prompts.Count, "諦めた Zenzai には、もう頼まない");
+    }
+
+    [Fact]
     public static void SlowServer_PausesZenzaiForAWhile()
     {
         var time = new FakeTimeProvider();
-        using var server = new FakeServer { Answer = _ => { time.Advance(TimeSpan.FromMilliseconds(DefaultTimeoutMs)); return "遅い"; } };
+        using var release = new ManualResetEventSlim();
+        using var server = new FakeServer { Answer = _ => { release.Wait(); return "遅い"; } };
         using var zenzai = Zenzai(server, time);
-        Assert.Null(Answer(zenzai, "あ", "前の文"));
+        using var late = new CancellationTokenSource(EngineConverter.DefaultBudget, time);
+        var pending = zenzai.AnswerAsync("あ", "前の文", late.Token, CancellationToken.None);
+        Assert.True(SpinWait.SpinUntil(() => { lock (server.Prompts) return server.Prompts.Count == 1; }, 5000));
+        time.Advance(EngineConverter.DefaultBudget);
+        Assert.Null(pending.GetAwaiter().GetResult());
+        Assert.True(zenzai.IsResting, "遅いあいだは休む");
         var before = server.Prompts.Count;
         Assert.Null(Answer(zenzai, "い", "前の文"));
         Assert.Equal(before, server.Prompts.Count, "遅いあいだはサーバーに頼まない");
         Assert.True(zenzai.IsAvailable, "遅いだけでは諦めない");
+        release.Set();
     }
 
     [Fact]
     public static void ServerThatNeverAnswers_IsGivenUp()
     {
         var time = new FakeTimeProvider();
-        using var server = new FakeServer { Answer = _ => { time.Advance(TimeSpan.FromMilliseconds(DefaultTimeoutMs)); return "遅い"; } };
+        using var release = new ManualResetEventSlim();
+        using var server = new FakeServer { Answer = _ => { release.Wait(); return "遅い"; } };
         using var zenzai = Zenzai(server, time);
-        Answer(zenzai, "う", "前の文");
+
+        void TimeOut(string reading)
+        {
+            int count;
+            lock (server.Prompts) count = server.Prompts.Count;
+            using var late = new CancellationTokenSource(EngineConverter.DefaultBudget, time);
+            var task = zenzai.AnswerAsync(reading, "前の文", late.Token, CancellationToken.None);
+            Assert.True(SpinWait.SpinUntil(() => { lock (server.Prompts) return server.Prompts.Count > count; }, 5000));
+            time.Advance(EngineConverter.DefaultBudget);
+            Assert.Null(task.GetAwaiter().GetResult());
+        }
+
+        TimeOut("う");
         time.Advance(ZenzaiConverter.GiveUpAfter - TimeSpan.FromSeconds(2));
-        Answer(zenzai, "うい", "前の文");
+        TimeOut("うい");
         Assert.False(zenzai.GaveUp, "少しのあいだ間に合わないだけでは諦めない");
         time.Advance(ZenzaiConverter.Pause);
-        Answer(zenzai, "あ", "前の文");
+        TimeOut("あ");
         Assert.True(zenzai.GaveUp, "間に合わないのが続いたら諦める");
+        release.Set();
     }
 
     [Fact]
@@ -239,6 +305,35 @@ public static class ZenzaiConverterTests
         Assert.Equal("橋", Answer(zenzai, "はし"));
         Assert.Single(server.Authorizations);
         Assert.Null(server.Authorizations[0]);
+    }
+
+    [Fact]
+    public static void StartedServer_GetsTheApiKeyFromTheEnvironment()
+    {
+        // 起動した llama-server (偽物) が書いたアドレスに、環境変数で渡した API キーを付けて頼む
+        if (OperatingSystem.IsWindows()) return;
+        using var fake = new FakeServer { Answer = _ => "橋" };
+        using var app = new TempDirectory();
+        var key = app.File("key");
+        var server = app.Write("llama-server", $"#!/bin/sh\nprintf %s \"$LLAMA_API_KEY\" > '{key}'\necho \"$*\" > '{key}.args'\necho 'srv  llama_server: listening on http://127.0.0.1:{fake.Endpoint.Port}'\nexec sleep 120\n");
+        File.SetUnixFileMode(server, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var model = app.Write("model.gguf", "");
+        string StartAndConvert()
+        {
+            fake.Authorizations.Clear();
+            using var zenzai = new ZenzaiConverter(server, model, app.File("zenzai-servers"), time: new FakeTimeProvider());
+            zenzai.WarmUp();
+            // 偽の llama-server を本当に起動するので、本物の時間で待つ
+            Assert.True(SpinWait.SpinUntil(() => zenzai.IsReady, 5000), "出力に書いたアドレスで使えるようになる");
+            Answer(zenzai, "はし", null);
+            Answer(zenzai, "かわ", null);
+            var expected = File.ReadAllText(key);
+            Assert.Equal(64, expected.Length);
+            Assert.True(!File.ReadAllText(key + ".args").Contains(expected, StringComparison.Ordinal), "API キーは引数に入れない");
+            Assert.Equal(["Bearer " + expected, "Bearer " + expected], fake.Authorizations);
+            return expected;
+        }
+        Assert.NotEqual(StartAndConvert(), StartAndConvert());
     }
 
     [Fact]

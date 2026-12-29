@@ -3,76 +3,81 @@
 
 using Meltype.Detection;
 using Meltype.Engine.Conversion;
+using Meltype.Engines;
 using Meltype.Libraries.Chars;
 
 namespace Meltype.Conversion.Engines;
 
 /// <summary>
 /// 同梱の辞書 (<see cref="LanguageEngine"/>) で変換し、Zenzai が使えれば、読みに合う Zenzai の答えにする変換エンジン (ユーザー辞書と Meltype の辞書の語はそのまま)。
-/// 辞書の変換はその場で終わる。Zenzai は裏で動くので、答えは <see cref="ConversionRequest.Deadline"/> まで待ち、遅れた答えは <see cref="ResultReady"/> で知らせる。
+/// 辞書の変換はその場で終わる。Zenzai が使えるときは裏で推論し、上限 (<see cref="DefaultBudget"/>) を超えたら辞書の答えにする。
 /// </summary>
-internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverter?>? zenzai = null) : IKanjiConverter
+internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverter?>? zenzai = null, TimeProvider? time = null, TimeSpan? budget = null) : IConversionEngine
 {
     /// <summary>1 つの文節に出す候補の数。</summary>
     private const int Candidates = 30;
     private const int CacheCapacity = 256;
+    internal static readonly TimeSpan DefaultBudget = TimeSpan.FromMilliseconds(400);
 
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly TimeSpan _budget = budget ?? DefaultBudget;
     private readonly record struct CacheKey(string Reading, string Before, string? Answer, int UserWordsVersion);
     private readonly object _cacheGate = new();
     private readonly Dictionary<CacheKey, ConversionClause[]> _cache = [];
-
+    private readonly object _stateGate = new();
+    private (int UserWords, ZenzaiConverter? Zenzai, bool CanAnswer) _state;
+    private int _generation;
     private ZenzaiConverter? _subscribed;
 
-    public event Action? ResultReady;
+    public event Action? Changed;
 
-    public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => Convert(request, (z, r) => z.Answer(r));
+    public int Generation
+    {
+        get
+        {
+            var z = Usable();
+            var state = (engine.UserWords.Version, z, z?.CanAnswer ?? false);
+            lock (_stateGate)
+            {
+                if (state != _state)
+                {
+                    _state = state;
+                    _generation++;
+                }
+                return _generation;
+            }
+        }
+    }
 
-    public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Convert(request, (z, r) => z.CachedAnswer(r));
+    public async Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel)
+    {
+        var prev = before ?? "";
+        var z = Usable();
+        if (z is null || !hiragana.Any(KanaChars.IsKana))
+            return Convert(hiragana, prev, null);
+        Subscribe(z);
+        using var late = new CancellationTokenSource(_budget, _time);
+        var answer = await z.AnswerAsync(hiragana, engine.Converter.InJapanese(prev), late.Token, cancel).ConfigureAwait(false);
+        return Convert(hiragana, prev, answer is null ? null : InWidthsOf(hiragana, answer));
+    }
+
+    public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>
+        Task.FromResult<IReadOnlyList<ConversionClause>?>(Convert(hiragana, before ?? "", null));
+
+    public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words)
+    {
+        var forms = new UserWordForms(engine.Converter.Dictionary.Pos);
+        var registered = words.Select(w => new Meltype.Dictionary.UserWord(w.Reading, w.Word, w.Pos)).ToList();
+        engine.UserWords.Replace(forms.Of(registered), UserWordForms.UnwantedOf(registered));
+        return true;
+    }
 
     /// <summary>漢字かな交じりの文の読み。再変換で使う。</summary>
     public string? Reading(string text) => string.IsNullOrWhiteSpace(text) ? null : engine.Converter.ReadingOf(text);
 
-    private ConversionClause[]? Convert(ConversionRequest request, Func<ZenzaiConverter, ConversionRequest, string?> ask)
-    {
-        var before = request.Before ?? "";
-        // 聞かない読みでも、Zenzai は起動しておく (次の文の答えに間に合うように)
-        if (request.Zenzai == ZenzaiUse.MozcOnly || zenzai?.Invoke() is not { IsAvailable: true } z || !request.Hiragana.Any(KanaChars.IsKana))
-            return Convert(request.Hiragana, before, null);
-        Subscribe(z);
-        string? answer = null;
-        foreach (var question in Questions(request, before))
-        {
-            if (!z.CanAnswer(question)) continue;
-            if (ask(z, question) is not { } whole)
-            {
-                if (request.Zenzai == ZenzaiUse.Require) return null;
-                break;
-            }
-            answer = question.Sentence is { } sentence ? sentence.PartOf(whole, request.Hiragana.Length) : whole;
-            if (answer is not null) break;
-        }
-        return Convert(request.Hiragana, before, answer is null ? null : InWidthsOf(request.Hiragana, answer));
-    }
-
     /// <summary>答えの記号のうち、読みに全角だけであるもの (？ はあり ? は無い) を全角にする。Zenzai には半角で頼み、答えも半角で返る。</summary>
     internal static string InWidthsOf(string reading, string answer) =>
         string.Concat(answer.Select(c => c is >= '!' and <= '~' && !reading.Contains(c) && (char)(c + 0xFEE0) is var wide && reading.Contains(wide) ? wide : c));
-
-    /// <summary>
-    /// Zenzai に聞くこと。まず変換ボックス全体を聞く (せいどはまだmozcのほうがつよい → 精度は…)。長すぎて聞けない・答えから切り出せないときは、この読みだけを聞く。
-    /// Zenzai は日本語のモデルなので、英単語は訳した語で伝える (dog + をかう → 犬をかう → 飼う)。
-    /// </summary>
-    private IEnumerable<ConversionRequest> Questions(ConversionRequest request, string before)
-    {
-        var (converter, length) = (engine.Converter, request.Hiragana.Length);
-        if (request.Sentence is { } s && s.Text.Length > length)
-        {
-            var ahead = converter.InJapanese(s.Text[..s.Start], inReading: true);
-            var sentence = new SentenceReading(converter.InJapanese(s.Before), ahead + request.Hiragana + converter.InJapanese(s.Text[(s.Start + length)..], inReading: true), ahead.Length);
-            yield return request with { Hiragana = sentence.Text, Before = sentence.Before, Sentence = sentence };
-        }
-        yield return request with { Before = converter.InJapanese(before), Sentence = null };
-    }
 
     private ConversionClause[] Convert(string reading, string before, string? answer)
     {
@@ -103,14 +108,30 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
         return built;
     }
 
+    private ZenzaiConverter? Usable() => zenzai?.Invoke() is { IsAvailable: true } z ? z : null;
+
     // 持ち主 (ZenzaiHolder) が Zenzai を作り直すので、今の Zenzai にだけつなぐ
     private void Subscribe(ZenzaiConverter z)
     {
         if (ReferenceEquals(z, _subscribed)) return;
-        if (_subscribed is not null) _subscribed.ResultReady -= OnZenzaiReady;
+        if (_subscribed is not null) _subscribed.Started -= OnZenzaiStarted;
         _subscribed = z;
-        z.ResultReady += OnZenzaiReady;
+        z.Started += OnZenzaiStarted;
     }
 
-    private void OnZenzaiReady() => ResultReady?.Invoke();
+    private void OnZenzaiStarted() => Changed?.Invoke();
+
+    /// <summary>初めて読むときに作る一覧。</summary>
+    private sealed class ListOnDemand<T>(Func<IReadOnlyList<T>> make) : IReadOnlyList<T>
+    {
+        private readonly Lazy<IReadOnlyList<T>> _items = new(make);
+
+        public int Count => _items.Value.Count;
+
+        public T this[int index] => _items.Value[index];
+
+        public IEnumerator<T> GetEnumerator() => _items.Value.GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 }

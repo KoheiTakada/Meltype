@@ -8,7 +8,7 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -70,6 +70,8 @@ public static class LiveConversionTests
     /// <summary>Mozc と同じく、ユーザー辞書の語にした答えに印 (UserWord) を付ける。</summary>
     private sealed class WaveDashConverter(UserDictionary dictionary) : TestConverter
     {
+        public override int Generation => dictionary.Version;
+
         public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
             hiragana == "にょろ" ? [new ConversionClause(hiragana, "～") { UserWord = dictionary.Lookup(hiragana).Contains("～") }] : null;
     }

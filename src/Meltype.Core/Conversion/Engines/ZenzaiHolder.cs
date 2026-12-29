@@ -11,11 +11,13 @@ namespace Meltype.Conversion.Engines;
 /// 止める (Dispose) のはここだけで、使う側 (HybridConverter) は止めない。
 /// </summary>
 /// <param name="create">llama-server と GGUF の場所から作る (Meltype では <see cref="CreateAndWarmUp"/>)。</param>
-internal sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create, TimeProvider? time = null)
+public sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create, TimeProvider? time = null)
     : IDisposable
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly Func<string, string, ZenzaiConverter> _create = create;
+    // 入力スレッド (答えの控えの世代) と thread pool (変換) の両方から呼ぶ
+    private readonly object _gate = new();
     private ZenzaiConverter? _zenzai;
     private string _key = "";
     // 止めた時刻 (_time.GetTimestamp) と、作り直すまで待つ時間 (待たないなら 0)
@@ -36,6 +38,11 @@ internal sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create,
 
     /// <summary>今の Zenzai。場所が空 (OFF) なら止めて null。作れない・止めて待っている間・止めた後も null (変換は Mozc で続ける)。</summary>
     public ZenzaiConverter? Get(string serverPath, string modelPath)
+    {
+        lock (_gate) return GetLocked(serverPath, modelPath);
+    }
+
+    private ZenzaiConverter? GetLocked(string serverPath, string modelPath)
     {
         if (_disposed) return null;
         var server = serverPath.Trim();
@@ -74,7 +81,7 @@ internal sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create,
                 var wait = WaitBeforeRetry();
                 var detail = _loggedCreateError ? ex.Message : ex.ToString();
                 _loggedCreateError = true;
-                Diagnostics.Log.Error($"Zenzai を使えないので、辞書だけで変換します ({wait.TotalMinutes} 分後にもう一度試します): {detail}");
+                Diagnostics.Log.Error($"Zenzai を使えないので、Mozc で変換します ({wait.TotalMinutes} 分後にもう一度試します): {detail}");
             }
         }
         return _zenzai;
@@ -82,9 +89,14 @@ internal sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create,
 
     public void Dispose()
     {
-        _disposed = true;
-        var zenzai = _zenzai;
-        Stop();
+        ZenzaiConverter? zenzai;
+        lock (_gate)
+        {
+            _disposed = true;
+            zenzai = _zenzai;
+            Stop();
+        }
+        // 待つ間に Get を止めない (止めた後の Get は _disposed で null を返す)
         zenzai?.WaitForStart();
     }
 
@@ -124,7 +136,7 @@ internal sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create,
 
     /// <summary>llama-server を起動して、最初の変換を待たずにモデルを読ませておく。</summary>
     /// <param name="serverRecords">起動した llama-server を記録するフォルダー (<see cref="ZenzaiConverter.ServerRecords"/>)。</param>
-    internal static ZenzaiConverter CreateAndWarmUp(string server, string model, string serverRecords, TimeProvider? time)
+    public static ZenzaiConverter CreateAndWarmUp(string server, string model, string serverRecords, TimeProvider? time)
     {
         var zenzai = new ZenzaiConverter(server, model, serverRecords, time: time);
         try
