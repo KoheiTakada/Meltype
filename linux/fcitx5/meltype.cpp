@@ -291,6 +291,8 @@ private:
 // JSON の文字列にする ("…" を含む)。text は UTF-8
 std::string quote(const std::string &text) {
     std::string out = "\"";
+    // 1 文字ずつ足すので、先に容量を予約して入れ直しを避ける
+    out.reserve(text.size() + 2);
     for (unsigned char c : text) {
         if (c == '"' || c == '\\') {
             out += '\\';
@@ -303,7 +305,8 @@ std::string quote(const std::string &text) {
             out += static_cast<char>(c);
         }
     }
-    return out + "\"";
+    out += '"';
+    return out;
 }
 
 const char *boolean(bool value) { return value ? "true" : "false"; }
@@ -424,6 +427,8 @@ public:
     bool preeditVisible = false;
     // 入力欄に入ったときの出来事を送っているか (入力モードの表示を遅らせる)
     bool entering = false;
+    // パスワード欄だった間に保持された周辺文字列を、通常欄へ戻った直後に送らないための印
+    bool passwordSurroundingStale = false;
 };
 
 class MeltypeCandidate : public fcitx::CandidateWord {
@@ -584,6 +589,7 @@ public:
         state->shiftHeld = false;
         state->enterTimer.reset();
         leave(ic, event.type() == fcitx::EventType::InputContextFocusOut);
+        if (event.type() == fcitx::EventType::InputContextFocusOut) state->passwordSurroundingStale = false;
     }
 
     const fcitx::Configuration *getConfig() const override { return &config_; }
@@ -620,6 +626,15 @@ private:
     MeltypeConfig config_;
     fcitx::SimpleAction settingsAction_;
 
+    static bool isPasswordField(fcitx::InputContext *ic) {
+        const auto &flags = ic->capabilityFlags();
+        // ワークアラウンド: KDE Plasma のロック画面のパスワード欄は、qtdeclarative の TextInput が echoMode: Password で ImhHiddenText を外すので
+        // (qt/qtdeclarative@b74e821906)、Password でなく Sensitive で届く。Sensitive は Chromium のシークレットなど学習しないだけの欄にも付くので、アプリ名で絞る。
+        // ロック画面のキーが fcitx5 に届くのは QT_IM_MODULE=fcitx のとき (program() は kscreenlocker_greet) だけで、KWin の入力メソッドで動かすとロック中のキーは届かない
+        return flags.test(fcitx::CapabilityFlag::Password) ||
+            (flags.test(fcitx::CapabilityFlag::Sensitive) && ic->program() == "kscreenlocker_greet");
+    }
+
     // 未確定の内容を確定する。キャレットはこの入力欄の外か、クリックした所に移る
     // フォーカスが外れたとき、入力欄に出した変換中の文字 (client preedit) は、クライアント (ClientUnfocusCommit) か fcitx5 が
     // 表示のまま確定するので、本体には「表示のまま確定された」と伝える (本体の確定も入れると二重になる)
@@ -642,8 +657,19 @@ private:
     bool send(fcitx::InputContext *ic, const char *type, const std::string &fields, Json &output) {
         auto *state = ic->propertyFor(&factory_);
         if (!host_) return false;
-        const auto text = native_.send(host_, std::string("{\"version\":") + std::to_string(ImeVersion) + ",\"type\":\"" + type +
-            "\",\"instance\":\"fcitx5\",\"field\":" + field(ic) + fields + "}");
+        const std::string fieldJson = field(ic);
+        std::string event;
+        // 周辺文字列は 1 回に 4000 文字を超えることがあるので、先に容量を予約する
+        event.reserve(96 + fieldJson.size() + fields.size());
+        event += "{\"version\":";
+        event += std::to_string(ImeVersion);
+        event += ",\"type\":\"";
+        event += type;
+        event += "\",\"instance\":\"fcitx5\",\"field\":";
+        event += fieldJson;
+        event += fields;
+        event += '}';
+        const auto text = native_.send(host_, event);
         if (text.empty() || !JsonReader(text).read(output) || !output.get("state") || !output.get("result")) return false;
         apply(ic, *output.get("result"));
         const auto *shown = output.get("state");
@@ -664,9 +690,12 @@ private:
     // 入力欄の事実 (ImeField)
     std::string field(fcitx::InputContext *ic) {
         const auto &flags = ic->capabilityFlags();
-        const bool surrounding = flags.test(fcitx::CapabilityFlag::SurroundingText) && ic->surroundingText().isValid();
+        auto *state = ic->propertyFor(&factory_);
+        const bool isPassword = isPasswordField(ic);
+        if (isPassword) state->passwordSurroundingStale = true;
         std::string before = "null", after = "null", selection = "null";
-        if (surrounding) {
+        // パスワード欄の周辺文字列は、C ABI を越えて本体に渡さない (同一フォーカス内でフラグが外れても、focusOut まで古い周辺文字列を抑止する)
+        if (!isPassword && !state->passwordSurroundingStale && flags.test(fcitx::CapabilityFlag::SurroundingText) && ic->surroundingText().isValid()) {
             // 選んでいる文字の前と後ろ
             const auto &text = ic->surroundingText().text();
             const size_t start = std::min(ic->surroundingText().cursor(), ic->surroundingText().anchor());
@@ -680,16 +709,35 @@ private:
         std::string traits;
         for (const auto &[flag, name] : {std::pair{fcitx::CapabilityFlag::Terminal, "Terminal"}, std::pair{fcitx::CapabilityFlag::Password, "Password"},
                                           std::pair{fcitx::CapabilityFlag::Sensitive, "Private"}}) {
-            if (flags.test(flag)) traits += std::string(traits.empty() ? "" : ",") + "\"" + name + "\"";
+            if (flags.test(flag)) {
+                if (!traits.empty()) traits += ',';
+                traits += '"';
+                traits += name;
+                traits += '"';
+            }
         }
-        // ワークアラウンド: KDE Plasma のロック画面のパスワード欄は、qtdeclarative の TextInput が echoMode: Password で ImhHiddenText を外すので
-        // (qt/qtdeclarative@b74e821906)、Password でなく Sensitive で届く。Sensitive は Chromium のシークレットなど学習しないだけの欄にも付くので、アプリ名で絞る。
-        // ロック画面のキーが fcitx5 に届くのは QT_IM_MODULE=fcitx のとき (program() は kscreenlocker_greet) だけで、KWin の入力メソッドで動かすとロック中のキーは届かない
-        if (!flags.test(fcitx::CapabilityFlag::Password) && flags.test(fcitx::CapabilityFlag::Sensitive) && ic->program() == "kscreenlocker_greet")
-            traits += ",\"Password\"";
-        return "{\"before\":" + before + ",\"after\":" + after + ",\"selection\":" + selection +
-            ",\"composing\":" + boolean(ic->propertyFor(&factory_)->preeditVisible) + ",\"traits\":[" + traits + "]" +
-            (ic->program().empty() ? "" : ",\"app\":" + quote(ic->program())) + "}";
+        if (isPassword && !flags.test(fcitx::CapabilityFlag::Password)) {
+            if (!traits.empty()) traits += ',';
+            traits += "\"Password\"";
+        }
+        const std::string app = ic->program().empty() ? std::string() : ",\"app\":" + quote(ic->program());
+        std::string out;
+        // 周辺文字列が無くても数十文字、あれば 4000 文字を超えるので、先に容量を予約する
+        out.reserve(72 + before.size() + after.size() + selection.size() + traits.size() + app.size());
+        out += "{\"before\":";
+        out += before;
+        out += ",\"after\":";
+        out += after;
+        out += ",\"selection\":";
+        out += selection;
+        out += ",\"composing\":";
+        out += boolean(ic->propertyFor(&factory_)->preeditVisible);
+        out += ",\"traits\":[";
+        out += traits;
+        out += ']';
+        out += app;
+        out += '}';
+        return out;
     }
 
     // 入力モード (A / あ) をカーソル位置に、本体が決めた時間だけ出す (Mozc と同じ入力パネルの枠)
