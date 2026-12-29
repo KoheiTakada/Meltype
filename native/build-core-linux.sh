@@ -7,7 +7,7 @@
 #   native/build-core-linux.sh <出力先> <作業用のフォルダー>
 # 先に Mozc (mozc_server) を native/mozc/build-mozc.sh で (native/mozc/bin/linux/)、
 # Zenzai の llama-server を native/zenzai/build-llama-server.sh で (native/zenzai/bin/linux-<版>/) ビルドしておく。
-# 必要なもの: .NET 11 SDK、clang (NativeAOT のリンクに使う)、zlib (zlib1g-dev)、curl (Zenzai のモデルと Vulkan のライブラリを取るのに使う)
+# 必要なもの: .NET 11 SDK、clang (NativeAOT のリンクに使う)、zlib (zlib1g-dev)、curl (Zenzai のモデルを取るのに使う)
 # 配布物と同じく glibc 2.34 (RHEL 9 系) で動くようにするには、環境変数 MELTYPE_SYSROOT に sysroot を設定し、lld も入れる (src/Directory.Build.props)。
 # 設定しなければ、ビルドするマシンの glibc に対してリンクする
 set -euo pipefail
@@ -29,16 +29,17 @@ if [[ "${GITHUB_REF:-}" == refs/tags/v* && "${GITHUB_REF#refs/tags/v}" != "$vers
 fi
 
 case "$(uname -m)" in
-    x86_64) rid=linux-x64 llama_arch=x64 vulkan_sha=$LLAMA_LINUX_X64_VULKAN_SHA256 ;;
-    aarch64) rid=linux-arm64 llama_arch=arm64 vulkan_sha=$LLAMA_LINUX_ARM64_VULKAN_SHA256 ;;
+    x86_64) rid=linux-x64 ;;
+    aarch64) rid=linux-arm64 ;;
     *) echo "対応していない CPU です: $(uname -m)" >&2; exit 1 ;;
 esac
 if [[ ! -x "$mozc/mozc_server" || ! -f "$mozc/mozc.data" ]]; then
     echo "Mozc (mozc_server と mozc.data) がありません。先に native/mozc/build-mozc.sh を実行してください。" >&2
     exit 1
 fi
-if [[ ! -x "$llama/llama-server" ]]; then
-    echo "Zenzai の llama-server ($LLAMA_BUILD) がありません。先に native/zenzai/build-llama-server.sh を実行してください。" >&2
+# libggml-vulkan.so が無いのは、Vulkan を足す前の build-llama-server.sh のビルド
+if [[ ! -x "$llama/llama-server" || ! -f "$llama/libggml-vulkan.so" ]]; then
+    echo "Zenzai の llama-server ($LLAMA_BUILD) と libggml-vulkan.so がありません。先に native/zenzai/build-llama-server.sh を実行してください。" >&2
     exit 1
 fi
 
@@ -69,19 +70,6 @@ fetch_verified() {
     fi
     [[ "$(sha256sum "$2" | cut -d' ' -f1)" == "$3" ]] || { rm -f "$2"; return 1; }
 }
-# GPU で計算する libggml-vulkan.so は、llama.cpp の配布物のものを使う (ソースからビルドすると、llama-server をビルドするすべての環境に glslc と Vulkan のヘッダーが要る)。
-# llama-server が起動するときに dlopen する。読めない環境 (libvulkan.so.1 が無い・x64 で libstdc++ が GCC 12 より古い・arm64 で glibc が 2.38 より古い) では、llama-server が無視して CPU で計算する。
-# 取れないときの扱いはモデルと同じ
-vulkan="$cache/llama-$LLAMA_BUILD-ubuntu-vulkan-$llama_arch.tar.gz"
-if fetch_verified "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_BUILD/llama-$LLAMA_BUILD-bin-ubuntu-vulkan-$llama_arch.tar.gz" "$vulkan" "$vulkan_sha"; then
-    tar -xzf "$vulkan" -C "$out/zenzai" --strip-components 1 "llama-$LLAMA_BUILD/libggml-vulkan.so"
-    echo "Zenzai の Vulkan のライブラリを同梱しました"
-elif [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
-    echo "Zenzai の Vulkan のライブラリを取れませんでした。リリースのビルドなので止めます" >&2
-    exit 1
-else
-    echo "警告: Zenzai の Vulkan のライブラリを取れなかったので、同梱しません (Zenzai は CPU だけで計算します)" >&2
-fi
 if fetch_verified "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/$ZENZ_COMMIT/ggml-model-Q5_K_M.gguf" "$cache/$ZENZ_NAME" "$ZENZ_SHA256" &&
     curl -fsSL -o "$out/zenzai/LICENSE-zenz.txt" https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt; then
     cp "$cache/$ZENZ_NAME" "$out/zenzai/"

@@ -126,7 +126,7 @@ def ensure_zenzai() -> dict[str, str] | None:
     env = zenzai_env()
     server = ROOT / "native/zenzai/bin" / f"linux-{env['LLAMA_BUILD']}" / "llama-server"
     if not server.is_file():
-        build("native/zenzai/build-llama-server.sh", ["curl", "cmake", "c++", "readelf"])
+        build("native/zenzai/build-llama-server.sh", ["curl", "cmake", "c++", "readelf", "glslc"])
     return {"server": str(server), "model": str(ensure_model(env))}
 
 

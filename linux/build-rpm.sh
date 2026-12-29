@@ -68,7 +68,7 @@ cat > "$stage/meltype.spec" << 'EOF'
 %global __os_install_post %{nil}
 %global target /opt/meltype
 %global __provides_exclude_from ^%{target}/zenzai/.*$
-# Vulkan のライブラリは、読めなければ llama-server が使わない。Requires にすると、libstdc++ が古い RHEL 9 系に入らない
+# libvulkan.so.1 が無ければ llama-server は CPU で計算するので、Requires でなく Recommends にする
 %global __requires_exclude_from ^%{target}/zenzai/libggml-vulkan\\.so$
 %global __requires_exclude ^lib(llama|llama-common|llama-server-impl|mtmd|ggml|ggml-base|ggml-cpu-.*)\\.so
 
