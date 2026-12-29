@@ -225,6 +225,17 @@ public static class ConversionTests
             Assert.Equal(null, rules.Choose(reading, surrounding, engine), $"{surrounding}: {reading} も語の途中で補正しない");
     }
     [Fact]
+    public static void Conversion_ContextRulesDoNotReplaceAmounts()
+    {
+        // 試合のチケットは5000円 が 五戦円、楽譜に5000円払う が 五線円、委員に5000円渡す が 互選円 になっていた (#3603)
+        var rules = ContextRules.Load(null);
+        foreach (var before in new[] { "試合のチケットは", "全勝して", "楽譜に", "委員に" })
+        {
+            Assert.Null(rules.Choose("ごせん", before, "5000"));
+            Assert.Null(rules.Choose("ごせん", before, "御千"));
+        }
+    }
+    [Fact]
     public static void Conversion_ContextRulesDoNotReplaceVerbStems()
     {
         // 送り仮名が助詞の頭の文字 (し・さ・っ・す・せ) で始まる動詞も、語の途中で置き換えない (#1352 のレビュー)。
