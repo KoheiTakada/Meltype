@@ -21,7 +21,7 @@ internal readonly unsafe struct WrittenForms
         if (alphabet.Length > char.MaxValue + 1) throw new InvalidDataException("corrupt alphabet");
         fixed (char* a = alphabet) _alphabet = a;
         (_letters, _firstOfTwo) = (alphabet.Length, FirstOfTwo(alphabet.Length));
-        _words = new FrontCoded(blocks, bytes, _letters, _firstOfTwo);
+        _words = new FrontCoded(blocks, bytes);
     }
 
     public int Count => _words.Count;
@@ -38,7 +38,12 @@ internal readonly unsafe struct WrittenForms
             for (int i = 0; i < word.Length; i++)
             {
                 int letter = word[i];
-                if (letter >= _firstOfTwo) letter = _firstOfTwo + (letter - _firstOfTwo << 8 | word[++i]);
+                if (letter >= _firstOfTwo)
+                {
+                    if (++i >= word.Length) throw new InvalidDataException("truncated written form");
+                    letter = _firstOfTwo + (letter - _firstOfTwo << 8 | word[i]);
+                }
+                if (letter >= alphabet.Length) throw new InvalidDataException("corrupt written form");
                 text[length++] = alphabet[letter];
             }
             return text[..length].ToString();

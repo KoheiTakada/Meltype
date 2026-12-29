@@ -131,13 +131,18 @@ public static class EngineDictionaryTablesTests
     {
         var bytes = PackedStarts.Pack([0, 1, 2, 3]);
         using var pinned = new Pinned(bytes);
-        MemoryMarshal.Cast<byte, ushort>(bytes)[3] = 3;
-        Assert.Throws<InvalidDataException>(() => new PackedStarts(bytes, 3, 3));
+        MemoryMarshal.Cast<byte, ushort>(bytes)[3] = 4;
+        var packed = new PackedStarts(bytes, 3, 3);
+        Assert.Throws<InvalidDataException>(() => packed[1]);
+        Assert.Throws<InvalidDataException>(() => packed.PieceAt(0));
+        Assert.Throws<InvalidDataException>(() => packed.PieceAt(3));
+        Assert.Throws<InvalidDataException>(() => new PackedStarts(bytes, 3, 4));
         var blocks = PackedStarts.Pack(new int[258]);
         using var pinnedBlocks = new Pinned(blocks);
         MemoryMarshal.Cast<byte, int>(blocks)[1] = -1;
         MemoryMarshal.Cast<byte, ushort>(blocks)[^1] = 1;
-        Assert.Throws<InvalidDataException>(() => new PackedStarts(blocks, 257, 0));
+        var negative = new PackedStarts(blocks, 257, 0);
+        Assert.Throws<InvalidDataException>(() => negative[256]);
         MemoryMarshal.Cast<byte, int>(blocks)[1] = int.MaxValue;
         Assert.Throws<InvalidDataException>(() => new PackedStarts(blocks, 257, int.MaxValue));
         // The declared size is 2^32 + 6 bytes.
@@ -176,12 +181,27 @@ public static class EngineDictionaryTablesTests
     public static void Dictionary_RejectsBrokenEntryReferences()
     {
         Reject(Section.Entries, b => b[..^1]);
-        Reject(Section.Entries, _ => Table<RawEntry>([new() { Class = 1 }]));
-        Reject(Section.Entries, _ => Table<RawEntry>([new() { Surface = new UInt24(1) }]));
+        RejectOnRead(Section.Entries, Table<RawEntry>([new() { Class = 1 }]), d => _ = d.Lookup("いぬ").Single());
+        RejectOnRead(Section.Entries, Table<RawEntry>([new() { Surface = new UInt24(1) }]), d => _ = d.Lookup("いぬ").Single());
         Reject(Section.Classes, _ => Table<RawClass>([new(0, 1, WordFlags.None)]));
         Reject(Section.Classes, _ => Table<RawClass>([new(1, 0, WordFlags.None)]));
-        Reject(Section.BySurface, _ => Table<UInt24>([new(1)]));
+        RejectOnRead(Section.Entries, Table<RawEntry>([new() { Surface = new UInt24(1) }]), d => d.WrittenAs("犬"));
+        RejectOnRead(Section.BySurface, Table<UInt24>([new(1)]), d => d.WrittenAs("犬"));
+        RejectOnRead(Section.BySurface, Table<UInt24>([default, default, new(1)]), d => d.WrittenAs("犬"));
         Reject(Section.EntryStarts, _ => PackedStarts.Pack([0, 0]));
+    }
+
+    [Fact]
+    public static void Dictionary_RejectsDecreasingEntryRangeOnAccess()
+    {
+        var data = DictionaryBytes(tables =>
+        {
+            (tables[Section.ReadingBlocks], tables[Section.ReadingAlphabet], tables[Section.Readings]) = SortedWords.Pack(["いぬ", "ねこ", "ひと"]);
+            tables[Section.Entries] = Table<RawEntry>([default, default, default]);
+            tables[Section.EntryStarts] = PackedStarts.Pack([0, 3, 2, 3]);
+        });
+        using var dictionary = SystemDictionary.Load(data);
+        Assert.Throws<InvalidDataException>(() => dictionary.EntryRange(1));
     }
 
     [Fact]
@@ -201,14 +221,21 @@ public static class EngineDictionaryTablesTests
     [Fact]
     public static void Dictionary_RejectsInvalidEnglishReferences()
     {
-        Reject(Section.EnglishRows, _ => Table<int>([-1]));
-        Reject(Section.EnglishRows, _ => Table<int>([1]));
-        Reject(Section.English, _ => Table<RawEnglish>([new() { FirstMeaning = int.MaxValue, MeaningCount = 1 }]));
-        Reject(Section.English, _ => Table<RawEnglish>([new() { FirstMeaning = -1 }]));
-        Reject(Section.English, _ => Table<RawEnglish>([new() { MeaningCount = 1 }]));
-        Reject(Section.English, _ => Table<RawEnglish>([new() { Written = 1 }]));
-        Reject(Section.English, _ => Table<RawEnglish>([new() { Japanese = 1 }]));
+        Reject(Section.EnglishRows, _ => []);
+        RejectOnRead(Section.EnglishRows, Table<int>([-1]), d => d.JapaneseFor(0));
+        RejectOnRead(Section.EnglishRows, Table<int>([1]), d => d.WrittenEnglish(0));
+        RejectMeaning(new() { FirstMeaning = int.MaxValue, MeaningCount = 1 });
+        RejectMeaning(new() { FirstMeaning = -1 });
+        RejectMeaning(new() { MeaningCount = 1 });
+        foreach (int invalid in (int[])[-2, 1])
+        {
+            RejectOnRead(Section.English, Table<RawEnglish>([new() { Written = invalid }]), d => d.WrittenEnglish(0));
+            RejectOnRead(Section.English, Table<RawEnglish>([new() { Japanese = invalid }]), d => d.JapaneseFor(0));
+        }
         Reject(Section.EnglishLetters, b => b[..^1]);
+
+        static void RejectMeaning(RawEnglish row) =>
+            RejectOnRead(Section.English, Table<RawEnglish>([row]), d => d.English.Meanings(EnglishWords.IsEnglish));
     }
 
     [Fact]
@@ -218,21 +245,71 @@ public static class EngineDictionaryTablesTests
         Reject(Section.Readings, _ => [0x11, 0]);
         Reject(Section.Readings, _ => [0x0f]);
         Reject(Section.Readings, b => b[..^1]);
-        Reject(Section.Readings, _ => [1, 2]);
-        Reject(Section.EnglishWords, _ => [1, 3]);
-        Reject(Section.Surfaces, _ => [1, 1]);
-        var (blocks, _, _) = WrittenForms.Pack(["犬"]);
-        Assert.Throws<InvalidDataException>(() => new WrittenForms(Cast<int>(blocks), new char[257], [1, 255]));
-        Assert.Throws<InvalidDataException>(() => new WrittenForms(Cast<int>(blocks), new char[257], [2, 255, 2]));
+        Reject(Section.ReadingBlocks, _ => Table<int>([-1, 1]));
+        Reject(Section.SurfaceBlocks, _ => Table<int>([3, 1]));
+        RejectOnRead(Section.Readings, [1, 2], d => _ = d.Readings[0]);
+        RejectOnRead(Section.EnglishWords, [1, 3], d => _ = d.English.Words[0]);
+        RejectOnRead(Section.Surfaces, [1, 1], d => d.WrittenAs("犬"));
+        RejectOnRead(Section.Surfaces, [], d => d.Surface(0, "いぬ"));
+        RejectOnRead(Section.Surfaces, [0x0f], d => d.Surface(0, "いぬ"));
+        RejectOnRead(Section.Surfaces, [2, 0], d => d.Surface(0, "いぬ"));
+        RejectOnRead(Section.Surfaces, [0x11, 0], d => d.Surface(0, "いぬ"));
+        RejectOnRead(Section.Surfaces, [1, 0, 0], d => d.Surface(0, "いぬ"));
     }
 
     [Fact]
-    public static void SortedWords_RejectsPrefixesThatExceedThePreviousWordOrBuffer()
+    public static void WrittenForms_RejectsBrokenTwoByteLettersOnAccess()
+    {
+        var (blocks, _, _) = WrittenForms.Pack(["犬"]);
+        var alphabet = new byte[257 * sizeof(char)];
+        RejectLetter([1, 255]);
+        RejectLetter([2, 255, 2]);
+
+        void RejectLetter(byte[] bytes)
+        {
+            using var pinned = new Pinned(blocks, alphabet, bytes);
+            var forms = new WrittenForms(Cast<int>(blocks), Cast<char>(alphabet), bytes);
+            Assert.Throws<InvalidDataException>(() => forms[0]);
+        }
+    }
+
+    [Fact]
+    public static void FrontCoded_RejectsWordsThatCrossBlockBoundaries()
+    {
+        var blocks = Table<int>([0, 16, 17]);
+        var bytes = new byte[17];
+        bytes[15] = 1;
+        bytes[16] = 0x10;
+        using var pinned = new Pinned(blocks, bytes);
+        var words = new FrontCoded(Cast<int>(blocks), bytes);
+        Assert.Throws<InvalidDataException>(() => words.Length(15));
+        Assert.Throws<InvalidDataException>(() => words.Length(16));
+    }
+
+    [Fact]
+    public static void FrontCoded_RejectsPrefixesThatExceedThePreviousWordOrBuffer()
     {
         var (blocks, alphabet, _) = SortedWords.Pack(["a", "aa"]);
-        Assert.Throws<InvalidDataException>(() => new SortedWords(Cast<int>(blocks), Cast<char>(alphabet), [1, 0, 0x20]));
-        byte[] tooLong = [1, 0, 0x1f, byte.MaxValue, .. new byte[FrontCoded.Longest]];
-        Assert.Throws<InvalidDataException>(() => new SortedWords(Cast<int>(blocks), Cast<char>(alphabet), tooLong));
+        RejectPrefix([1, 0, 0x20]);
+        RejectPrefix([1, 0, 0x1f, byte.MaxValue, .. new byte[FrontCoded.Longest]]);
+
+        void RejectPrefix(byte[] bytes)
+        {
+            using var pinned = new Pinned(blocks, alphabet, bytes);
+            Assert.Throws<InvalidDataException>(() => new SortedWords(Cast<int>(blocks), Cast<char>(alphabet), bytes));
+            var words = new FrontCoded(Cast<int>(blocks), bytes);
+            Assert.Throws<InvalidDataException>(() => words.Read(1, new byte[FrontCoded.Longest]));
+            Assert.Throws<InvalidDataException>(() => words.Length(1));
+            Assert.Throws<InvalidDataException>(() => words.EnumerateLengths((1, 2)).MoveNext(out _, out _));
+            Assert.Throws<InvalidDataException>(() => words.After((0, 2), 0, 0));
+            Assert.Throws<InvalidDataException>(() => words.EqualRange((0, 2), 0, 0));
+        }
+    }
+
+    private static void RejectOnRead(Section section, byte[] bytes, Action<SystemDictionary> read)
+    {
+        using var dictionary = SystemDictionary.Load(DictionaryBytes(tables => tables[section] = bytes));
+        Assert.Throws<InvalidDataException>(() => read(dictionary));
     }
 
     private static void Reject(Section section, Func<byte[], byte[]> corrupt)

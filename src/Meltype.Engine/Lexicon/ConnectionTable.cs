@@ -85,7 +85,7 @@ internal readonly unsafe struct ConnectionTable
             for (int left = 0; left < count; left++)
             {
                 int word = right * words + (left >> 6);
-                if ((left & 63) == 0) before[word] = (ushort)(others.Count - first[right]);
+                if ((left & 63) == 0) before[word] = checked((ushort)(others.Count - first[right]));
                 if (row[left] == usual[right]) continue;
                 isOther[word] |= 1UL << left;
                 others.Add(row[left]);

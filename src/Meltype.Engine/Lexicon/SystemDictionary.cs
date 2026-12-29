@@ -48,7 +48,7 @@ public readonly record struct DictEntry(string Reading, string Surface, int Lid,
 /// <summary>The compiled dictionary (meltype.dic): words by reading, the connection costs between parts of speech and
 /// the bunsetsu boundary rules. Built by <see cref="DictionaryBuilder"/> from the Mozc OSS data, the Mozc-UT
 /// dictionaries and the Meltype word dictionaries. The file is mapped into memory (read only, shared by every session):
-/// the system may drop its pages again under memory pressure.</summary>
+/// only the pages needed for startup and conversion are loaded, and the system may drop them under memory pressure.</summary>
 public sealed unsafe class SystemDictionary : IDisposable
 {
     internal const string Magic = "MLTDIC08";
@@ -89,11 +89,11 @@ public sealed unsafe class SystemDictionary : IDisposable
             Readings = new SortedWords(Ints(Section.ReadingBlocks), Chars(Section.ReadingAlphabet), Bytes(Section.Readings));
             _entryStarts = new PackedStarts(Bytes(Section.EntryStarts), Readings.Count, Entries.Length);
             _surfaces = new WrittenForms(Ints(Section.SurfaceBlocks), Chars(Section.SurfaceAlphabet), Bytes(Section.Surfaces));
-            ValidateEntries();
+            ValidateClasses();
             ValidateSpellings();
             English = new EnglishWords(new SortedWords(Ints(Section.EnglishBlocks), Chars(Section.EnglishAlphabet), Bytes(Section.EnglishWords)),
                 Ints(Section.EnglishRows), MemoryMarshal.Cast<byte, RawEnglish>(Bytes(Section.English)), MemoryMarshal.Cast<byte, uint>(Bytes(Section.EnglishMeanings)),
-                MemoryMarshal.Cast<byte, short>(Bytes(Section.EnglishLetters)), _surfaces.Count);
+                MemoryMarshal.Cast<byte, short>(Bytes(Section.EnglishLetters)));
         }
         catch
         {
@@ -154,23 +154,10 @@ public sealed unsafe class SystemDictionary : IDisposable
         return new PosTable(features);
     }
 
-    private void ValidateEntries()
+    private void ValidateClasses()
     {
-        var classes = MemoryMarshal.Cast<byte, RawClass>(Bytes(Section.Classes));
-        foreach (var c in classes)
+        foreach (var c in Classes)
             if (c.Lid >= _posCount || c.Rid >= _posCount) throw new InvalidDataException("corrupt word class");
-
-        var entries = Entries;
-        // PieceAt must find a reading for every entry reachable from BySurface.
-        if (_entryStarts[Readings.Count] != entries.Length) throw new InvalidDataException("corrupt entry index");
-        foreach (var entry in entries)
-        {
-            var surface = entry.Surface;
-            if (entry.Class >= classes.Length || surface.Value >= _surfaces.Count && surface != RawEntry.AsRead && surface != RawEntry.InKatakana)
-                throw new InvalidDataException("corrupt entry");
-        }
-        foreach (var index in MemoryMarshal.Cast<byte, UInt24>(Bytes(Section.BySurface)))
-            if (index.Value >= entries.Length) throw new InvalidDataException("corrupt surface index");
     }
 
     private void ValidateSpellings()
@@ -284,6 +271,7 @@ public sealed unsafe class SystemDictionary : IDisposable
     }
     private ReadOnlySpan<int> Ints(Section s) => MemoryMarshal.Cast<byte, int>(Bytes(s));
     private ReadOnlySpan<char> Chars(Section s) => MemoryMarshal.Cast<byte, char>(Bytes(s));
+    private ReadOnlySpan<RawClass> Classes => MemoryMarshal.Cast<byte, RawClass>(Bytes(Section.Classes));
     private ReadOnlySpan<RawEntry> Entries => MemoryMarshal.Cast<byte, RawEntry>(Bytes(Section.Entries));
 
     /// <summary>Cost of putting a word with right id <paramref name="rid"/> before one with left id <paramref name="lid"/>.</summary>
@@ -296,9 +284,21 @@ public sealed unsafe class SystemDictionary : IDisposable
         return (Bytes(Section.Boundary)[(int)(bit >> 3)] & (1 << (int)(bit & 7))) != 0;
     }
 
-    public (int Start, int End) EntryRange(int readingIndex) => (_entryStarts[readingIndex], _entryStarts[readingIndex + 1]);
+    public (int Start, int End) EntryRange(int readingIndex)
+    {
+        int start = _entryStarts[readingIndex], end = _entryStarts[readingIndex + 1];
+        if (start > end) throw new InvalidDataException("corrupt entry index");
+        return (start, end);
+    }
 
-    private RawClass Class(int e) => MemoryMarshal.Cast<byte, RawClass>(Bytes(Section.Classes))[Entries[e].Class];
+    private RawClass Class(int e)
+    {
+        var classes = Classes;
+        int index = Entries[e].Class;
+        if ((uint)index >= (uint)classes.Length) throw new InvalidDataException("corrupt entry class");
+        return classes[index];
+    }
+
     public int Lid(int e) => Class(e).Lid;
     public int Rid(int e) => Class(e).Rid;
     public int Cost(int e) => Entries[e].Cost;
@@ -307,7 +307,10 @@ public sealed unsafe class SystemDictionary : IDisposable
     public string Surface(int e, ReadOnlySpan<char> reading)
     {
         var surface = Entries[e].Surface;
-        return surface == RawEntry.AsRead ? reading.ToString() : surface == RawEntry.InKatakana ? Text.Kana.ToKatakana(reading) : _surfaces[surface.Value];
+        if (surface == RawEntry.AsRead) return reading.ToString();
+        if (surface == RawEntry.InKatakana) return Text.Kana.ToKatakana(reading);
+        if (surface.Value >= _surfaces.Count) throw new InvalidDataException("corrupt entry surface");
+        return _surfaces[surface.Value];
     }
 
     public DictEntry Entry(int e, int readingIndex)
@@ -334,10 +337,16 @@ public sealed unsafe class SystemDictionary : IDisposable
     }
 
     /// <summary>The word as it is written (GitHub) for its place in <see cref="English"/>, or null for small letters.</summary>
-    internal string? WrittenEnglish(int index) => English[index].Written is >= 0 and var written ? _surfaces[written] : null;
+    internal string? WrittenEnglish(int index) => EnglishSurface(English[index].Written);
 
     /// <summary>The most usual Japanese word (犬 for dog) for its place in <see cref="English"/>, or null.</summary>
-    internal string? JapaneseFor(int index) => English[index].Japanese is >= 0 and var word ? _surfaces[word] : null;
+    internal string? JapaneseFor(int index) => EnglishSurface(English[index].Japanese);
+
+    private string? EnglishSurface(int index)
+    {
+        if (index < -1 || index >= _surfaces.Count) throw new InvalidDataException("corrupt English surface");
+        return index == -1 ? null : _surfaces[index];
+    }
 
     /// <summary>Words written with a typed spelling (ray → Ray, github → GitHub).</summary>
     public IReadOnlyList<(string Surface, WordFlags Flags)> LookupSpelling(string spelling)
@@ -385,11 +394,25 @@ public sealed unsafe class SystemDictionary : IDisposable
         while (lo < hi)
         {
             int mid = (lo + hi) >>> 1;
-            if (Entries[index[mid].Value].Surface.Value < written) lo = mid + 1;
+            if (IndexedSurface(index[mid].Value) < written) lo = mid + 1;
             else hi = mid;
         }
         var found = new List<DictEntry>();
-        for (; lo < index.Length && Entries[index[lo].Value].Surface.Value == written; lo++) found.Add(Entry(index[lo].Value, _entryStarts.PieceAt(index[lo].Value)));
+        for (; lo < index.Length; lo++)
+        {
+            int e = index[lo].Value;
+            if (IndexedSurface(e) != written) break;
+            found.Add(Entry(e, _entryStarts.PieceAt(e)));
+        }
         return found;
+    }
+
+    private int IndexedSurface(int e)
+    {
+        var entries = Entries;
+        if (e >= entries.Length) throw new InvalidDataException("corrupt surface index");
+        int surface = entries[e].Surface.Value;
+        if (surface >= _surfaces.Count) throw new InvalidDataException("corrupt entry surface");
+        return surface;
     }
 }

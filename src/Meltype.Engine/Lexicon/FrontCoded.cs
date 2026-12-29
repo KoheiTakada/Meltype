@@ -22,57 +22,14 @@ internal readonly unsafe struct FrontCoded
     private readonly int _length;
 
     /// <param name="blocks">Where each block starts, and after them how many words there are.</param>
-    public FrontCoded(ReadOnlySpan<int> blocks, ReadOnlySpan<byte> bytes, int letters, int firstOfTwo = 256)
+    public FrontCoded(ReadOnlySpan<int> blocks, ReadOnlySpan<byte> bytes)
     {
-        if (blocks.Length == 0 || blocks[^1] < 0 || (blocks[^1] + (long)InBlock) >> BlockBits != blocks.Length - 1)
+        if (blocks.Length == 0 || blocks[^1] < 0 || (blocks[^1] + (long)InBlock) >> BlockBits != blocks.Length - 1
+            || blocks[0] != 0 || blocks[^1] == 0 && !bytes.IsEmpty || blocks[..^1].ContainsAnyExceptInRange(0, bytes.Length))
             throw new InvalidDataException("corrupt words");
-        Validate(blocks, bytes, letters, firstOfTwo);
         fixed (int* b = blocks) _blocks = b;
         fixed (byte* b = bytes) _bytes = b;
         (Count, _length) = (blocks[^1], bytes.Length);
-    }
-
-    private static void Validate(ReadOnlySpan<int> blocks, ReadOnlySpan<byte> bytes, int letters, int firstOfTwo)
-    {
-        var reader = new Reader(bytes);
-        Span<byte> word = stackalloc byte[Longest];
-        int previous = 0;
-        for (int i = 0; i < blocks[^1]; i++)
-        {
-            if ((i & InBlock) == 0)
-            {
-                if (blocks[i >> BlockBits] != bytes.Length - reader.Remaining) throw new InvalidDataException("corrupt word block");
-                previous = 0;
-            }
-            try
-            {
-                reader.MoveNext();
-            }
-            catch (Exception e) when (e is IndexOutOfRangeException or ArgumentOutOfRangeException)
-            {
-                throw new InvalidDataException("truncated word", e);
-            }
-            if (reader.Shared > previous || reader.Length > Longest) throw new InvalidDataException("corrupt word prefix");
-            previous = reader.Length;
-            if (firstOfTwo == 256)
-            {
-                foreach (byte letter in reader.Rest)
-                    if (letter >= letters) throw new InvalidDataException("corrupt letter");
-            }
-            else
-            {
-                // A shared prefix may end in the middle of a two-byte letter.
-                reader.Rest.CopyTo(word[reader.Shared..]);
-                for (int j = 0; j < previous; j++)
-                {
-                    int letter = word[j];
-                    if (letter < firstOfTwo) continue;
-                    if (++j == previous || firstOfTwo + ((letter - firstOfTwo) << 8) + word[j] >= letters)
-                        throw new InvalidDataException("corrupt written form");
-                }
-            }
-        }
-        if (reader.Remaining != 0) throw new InvalidDataException("corrupt words");
     }
 
     public int Count { get; }
@@ -81,14 +38,12 @@ internal readonly unsafe struct FrontCoded
     public int Read(int index, Span<byte> word)
     {
         var words = From(index & ~InBlock);
-        int length = 0;
         for (int i = index & ~InBlock; i <= index; i++)
         {
             words.MoveNext();
             words.Rest.CopyTo(word[words.Shared..]);
-            length = words.Length;
         }
-        return length;
+        return words.Length;
     }
 
     public int Length(int index)
@@ -149,7 +104,7 @@ internal readonly unsafe struct FrontCoded
             else high = middle - 1;
         }
         var words = From(low << BlockBits);
-        int end = Math.Min(range.End, (low + 1) << BlockBits);
+        int end = low == (range.End - 1) >> BlockBits ? range.End : (low + 1) << BlockBits;
         for (int i = low << BlockBits, found = 0; i < end; i++)
         {
             words.MoveNext();
@@ -190,15 +145,18 @@ internal readonly unsafe struct FrontCoded
     private Reader From(int first)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)first, (uint)Count, nameof(first));
-        return new Reader(new ReadOnlySpan<byte>(_bytes, _length)[_blocks[first >> BlockBits]..]);
+        int block = first >> BlockBits;
+        int start = _blocks[block], end = block == (Count - 1) >> BlockBits ? _length : _blocks[block + 1];
+        if (end < start) throw new InvalidDataException("corrupt word block");
+        return new Reader(new ReadOnlySpan<byte>(_bytes, _length)[start..end], Math.Min(Count - first, InBlock + 1));
     }
 
     /// <summary>Reads the words of a block one after another.</summary>
-    private ref struct Reader(ReadOnlySpan<byte> bytes)
+    private ref struct Reader(ReadOnlySpan<byte> bytes, int count)
     {
         private ReadOnlySpan<byte> _bytes = bytes;
+        private int _remaining = count;
 
-        public readonly int Remaining => _bytes.Length;
         public int Shared { get; private set; }
 
         /// <summary>What the word has after the bytes that it shares.</summary>
@@ -208,9 +166,18 @@ internal readonly unsafe struct FrontCoded
 
         public void MoveNext()
         {
-            int head = 1, more = _bytes[0] & Many;
-            Shared = _bytes[0] >> 4;
-            if (more == Many) more += _bytes[head++];
+            if (_bytes.IsEmpty) throw new InvalidDataException("truncated word");
+            int head = 1, more = _bytes[0] & Many, shared = _bytes[0] >> 4;
+            if (more == Many)
+            {
+                if (_bytes.Length < 2) throw new InvalidDataException("truncated word");
+                more += _bytes[head++];
+            }
+            // Length starts at zero for each block, so its first word cannot share a prefix.
+            if (head + more > _bytes.Length || shared > Length || shared + more > Longest)
+                throw new InvalidDataException("corrupt word");
+            if (--_remaining == 0 && head + more != _bytes.Length) throw new InvalidDataException("corrupt word block");
+            Shared = shared;
             Rest = _bytes.Slice(head, more);
             _bytes = _bytes[(head + more)..];
         }

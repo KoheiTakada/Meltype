@@ -75,17 +75,9 @@ internal readonly unsafe struct EnglishWords
     private readonly short* _letters;
 
     /// <param name="rowOf">The row of each word.</param>
-    public EnglishWords(SortedWords words, ReadOnlySpan<int> rowOf, ReadOnlySpan<RawEnglish> rows, ReadOnlySpan<uint> meanings, ReadOnlySpan<short> letters, int surfaceCount)
+    public EnglishWords(SortedWords words, ReadOnlySpan<int> rowOf, ReadOnlySpan<RawEnglish> rows, ReadOnlySpan<uint> meanings, ReadOnlySpan<short> letters)
     {
         if (rowOf.Length != words.Count || letters.Length != LetterCosts.Size) throw new InvalidDataException("corrupt English words");
-        foreach (int row in rowOf)
-            if ((uint)row >= (uint)rows.Length) throw new InvalidDataException("corrupt English row");
-        foreach (ref readonly var row in rows)
-        {
-            if (row.FirstMeaning < 0 || row.FirstMeaning > meanings.Length - row.MeaningCount
-                || row.Written < -1 || row.Written >= surfaceCount || row.Japanese < -1 || row.Japanese >= surfaceCount)
-                throw new InvalidDataException("corrupt English word");
-        }
         (Words, _rowCount, _meaningCount) = (words, rows.Length, meanings.Length);
         fixed (int* r = rowOf) _rowOf = r;
         fixed (RawEnglish* r = rows) _rows = r;
@@ -100,7 +92,9 @@ internal readonly unsafe struct EnglishWords
         get
         {
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)Words.Count, nameof(index));
-            return ref new ReadOnlySpan<RawEnglish>(_rows, _rowCount)[_rowOf[index]];
+            int row = _rowOf[index];
+            if ((uint)row >= (uint)_rowCount) throw new InvalidDataException("corrupt English row");
+            return ref _rows[row];
         }
     }
 
@@ -120,6 +114,8 @@ internal readonly unsafe struct EnglishWords
     {
         if ((content & IsEnglish) == 0) return new ReadOnlySpan<uint>(in content);
         ref readonly var row = ref this[(int)(content & ~IsEnglish)];
+        if (row.FirstMeaning < 0 || row.FirstMeaning > _meaningCount - row.MeaningCount)
+            throw new InvalidDataException("corrupt English meanings");
         return new ReadOnlySpan<uint>(_meanings, _meaningCount).Slice(row.FirstMeaning, row.MeaningCount);
     }
 

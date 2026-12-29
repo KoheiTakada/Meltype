@@ -12,28 +12,23 @@ internal readonly unsafe struct PackedStarts
 
     private readonly int* _blocks;
     private readonly ushort* _within;
+    private readonly int _end;
 
     /// <param name="bytes">What <see cref="Pack"/> gave, which must stay where it is.</param>
     /// <param name="count">How many pieces there are.</param>
-    /// <param name="end">Where the last piece may end at most.</param>
+    /// <param name="end">Where the last piece ends.</param>
     public PackedStarts(ReadOnlySpan<byte> bytes, int count, int end)
     {
         int blocks = (count >> BlockBits) + 1;
-        if (count < 0 || bytes.Length != blocks * sizeof(int) + (count + 1L) * sizeof(ushort)) throw new InvalidDataException("corrupt index");
+        if (count < 0 || end < 0 || bytes.Length != blocks * sizeof(int) + (count + 1L) * sizeof(ushort)) throw new InvalidDataException("corrupt index");
         fixed (byte* b = bytes)
         {
             _blocks = (int*)b;
             _within = (ushort*)(b + blocks * sizeof(int));
         }
         Count = count;
-        if (this[0] != 0 || end < 0) throw new InvalidDataException("corrupt index");
-        int previous = 0;
-        for (int i = 1; i <= count; i++)
-        {
-            int start = this[i];
-            if (start < previous || start > end) throw new InvalidDataException("corrupt index");
-            previous = start;
-        }
+        _end = end;
+        if (this[0] != 0 || this[count] != end) throw new InvalidDataException("corrupt index");
     }
 
     /// <summary>How many pieces there are.</summary>
@@ -45,7 +40,9 @@ internal readonly unsafe struct PackedStarts
         get
         {
             ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)Count, nameof(index));
-            return _blocks[index >> BlockBits] + _within[index];
+            long value = (long)_blocks[index >> BlockBits] + _within[index];
+            if ((ulong)value > (ulong)_end) throw new InvalidDataException("corrupt index");
+            return (int)value;
         }
     }
 
@@ -59,6 +56,7 @@ internal readonly unsafe struct PackedStarts
             if (this[middle + 1] <= place) low = middle + 1;
             else high = middle;
         }
+        if (low >= Count || this[low] > place || place >= this[low + 1]) throw new InvalidDataException("corrupt index");
         return low;
     }
 
