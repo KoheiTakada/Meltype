@@ -42,7 +42,7 @@ internal static class TextSegments
     /// </summary>
     private static IReadOnlyList<CompositionSegment> Adjusted(TypedText text, IReadOnlyList<CompositionSegment> result, List<Func<bool, string>> reasons)
     {
-        var angles = AnglesAroundEnglish(result);
+        var angles = AnglesAroundEnglish(result, OpensAngle(text.Env.Context().PrecedingText));
         bool Fixes(CompositionSegment s, int i) => s.IsEnglish && s.Raw is [var c] && (NotationRules.IsPairedSymbol(c) || angles.Contains(i)) && text.Symbols.IsFixed(c);
         if (result.Where(Fixes).Any())
         {
@@ -55,15 +55,21 @@ internal static class TextSegments
     /// <summary>
     /// 日本語の区間で開いた &lt; が英語を囲むとき (&lt;PP&gt;)、それを閉じる &gt; と、閉じたすぐ後ろの &lt; (&lt;PP&gt;&lt;QQ&gt;) の区間の番号。
     /// 英語の中で開いた組 (List&lt;int&gt;) と、対の &lt; が無い &gt; は、英語の中の記号なので含めない。
+    /// openedBefore は、入力の前で &lt; が開いたままか (&lt;Google Chrome&gt; は、空白で ＜Google を先に確定する)。
     /// </summary>
-    private static HashSet<int> AnglesAroundEnglish(IReadOnlyList<CompositionSegment> segments)
+    private static HashSet<int> AnglesAroundEnglish(IReadOnlyList<CompositionSegment> segments, bool openedBefore)
     {
         var found = new HashSet<int>();
         var openers = new Stack<bool>();  // まだ閉じていない < が英語を囲む記号か
+        if (openedBefore) openers.Push(true);
+        var previous = '\0';
         for (var i = 0; i < segments.Count; i++)
         {
             foreach (var c in segments[i].Raw)
             {
+                var arrow = c == '>' && previous is ('-' or '=');  // -> と => は閉じではない
+                previous = c;
+                if (arrow) continue;
                 if (c == '<')
                 {
                     if (segments[i] is { IsEnglish: true, Raw: "<" } && found.Contains(i - 1)) found.Add(i);
@@ -74,6 +80,10 @@ internal static class TextSegments
         }
         return found;
     }
+
+    /// <summary>キャレットの前の行で、全角の ＜ が閉じていないか。英語の中の &lt; (x &lt; y) は半角で確定しているので当たらない。</summary>
+    private static bool OpensAngle(string? precedingText) =>
+        precedingText is not null && precedingText.LastIndexOf('＜') > precedingText.LastIndexOfAny(['＞', '\r', '\n']);
 
     /// <summary>
     /// 区間分けと、その英日の区切りの別案 (軽い順に count 案まで。先頭は <see cref="Segments"/> と同じ区切り)。
@@ -101,7 +111,7 @@ internal static class TextSegments
             .Append(context.PrecedingEnglish switch { true => 'E', false => 'J', null => '-' })
             .Append(context.FollowingEnglish switch { true => 'E', false => 'J', null => '-' })
             .Append(context.PrecedingEnglishSentence ? 'S' : '-').Append(context.EndsWithEnglishAndSpace ? 'P' : '-')
-            .Append(context.PrecedingEnglishName ? 'N' : '-').Append(text.Symbols.Key)
+            .Append(context.PrecedingEnglishName ? 'N' : '-').Append(OpensAngle(context.PrecedingText) ? '<' : '-').Append(text.Symbols.Key)
             .Append(text.EffectiveManual ? 'M' : '-').Append(':').Append(env.LearnedLanguages?.Version ?? -1);
         return key.ToString();
     }
