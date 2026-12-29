@@ -517,6 +517,32 @@ public sealed partial class KanaKanjiConverter
             for (int k = s; k < e; k++)
                 if (_dict.Surface(k, reading) is var surface && user?.IsUnwanted(reading, surface) != true && seen.Add(surface)) result.Add(new Candidate(surface, _dict.Cost(k), WordSource.Dictionary));
         }
+        // When a bunsetsu is a content word followed by particles (まいくらを, べーたを, かちで),
+        // also surface Symbol/Misspelled/Meltype entries for the head word with the trailing particles kept.
+        if (paths.FirstOrDefault(p => p.Surface == best.Surface).Words is { Count: >= 2 } bestWords)
+        {
+            int contentEnd = bestWords[0].End;
+            if (contentEnd > start && contentEnd < end
+                && bestWords.Skip(1).All(w => _dict.Pos.Kind(w.Lid) == PosKind.Particle))
+            {
+                var head = lat.Reading[start..contentEnd];
+                var tail = string.Concat(bestWords.Skip(1).Select(w => w.Surface));
+                int hri = _dict.Readings.Find(string.Concat(head.Select(AsListed)));
+                if (hri >= 0)
+                {
+                    var (hs, he) = _dict.EntryRange(hri);
+                    for (int k = hs; k < he; k++)
+                    {
+                        var flags = _dict.Flags(k);
+                        if ((flags & (WordFlags.Symbol | WordFlags.Misspelled | WordFlags.Meltype)) == 0 || (flags & WordFlags.Emoji) != 0) continue;
+                        var headSurface = _dict.Surface(k, head);
+                        if (user?.IsUnwanted(head, headSurface) == true) continue;
+                        var combined = headSurface + tail;
+                        if (seen.Add(combined)) result.Add(new Candidate(combined, _dict.Cost(k), WordSource.Dictionary));
+                    }
+                }
+            }
+        }
         // hiragana, katakana and half-width katakana go last, as in other IMEs
         foreach (var kana in (IEnumerable<string>)[Kana.ToHiragana(reading), Kana.ToKatakana(reading), Kana.ToHalfWidthKatakana(reading)])
             if (seen.Add(kana)) result.Add(new Candidate(kana, UnknownCost, WordSource.Dictionary));
