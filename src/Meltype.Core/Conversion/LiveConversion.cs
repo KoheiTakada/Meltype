@@ -65,8 +65,10 @@ internal static class LiveConversion
         for (var end = kana.Length - 1; end > 0 && CountsAsLive(kana[..end]); end--)
         {
             if (KanaChars.IsSmallKana(kana[end]) || kana[end] == 'ー') continue;
-            var live = env.Conversion.Live(kana[..end], cachedOnly: true);
-            var head = ConvertLive(text, env with { LiveQuery = live }, kana[..end], before);
+            var prefix = kana[..end];
+            if (!env.Conversion.HasCachedSentence(prefix, before)) continue;
+            var live = env.Conversion.Live(prefix, cachedOnly: true);
+            var head = ConvertLive(text, env with { LiveQuery = live }, prefix, before);
             if (live.Outcome == LiveOutcome.Answered) return (head, end);
         }
         return null;

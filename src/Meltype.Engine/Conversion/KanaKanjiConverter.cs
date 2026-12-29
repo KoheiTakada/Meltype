@@ -19,6 +19,9 @@ public interface IUserWords
 
     /// <summary>Longest reading length any extra word can have (bounds the lattice search).</summary>
     int MaxExtraReadingLength { get; }
+
+    /// <summary>Monotonically incremented whenever the user dictionary contents change.</summary>
+    int Version => 0;
 }
 
 public readonly record struct ExtraWord(string Surface, int Lid, int Rid, int Cost);
@@ -161,7 +164,10 @@ public sealed partial class KanaKanjiConverter
     /// <summary>In dictionary cost units, for a number in kana and for each of its digits, which is one of ten: 二十 costs 2461.</summary>
     private const int NumberCost = 1350, DigitCost = 1150;
 
-    internal Lattice Build(string reading, IUserWords? user, TextBefore before)
+    internal Lattice Build(string reading, IUserWords? user, TextBefore before) =>
+        BuildSlice(reading, user, startsAtSentenceStart: before.IsNothing, endsAtSentenceEnd: true, inDigits: reading.Any(Kana.IsAsciiDigit));
+
+    private Lattice BuildSlice(string reading, IUserWords? user, bool startsAtSentenceStart, bool endsAtSentenceEnd, bool inDigits)
     {
         int n = reading.Length;
         var begin = new List<Node>[n + 1];
@@ -198,7 +204,7 @@ public sealed partial class KanaKanjiConverter
                         string? otherReading = null;
                         if ((flags & WordFlags.OtherReading) != 0) otherReading = subStr ??= sub.ToString();
                         var word = new Node { Begin = i, End = j, Surface = surface, InDigits = digits, Lid = lid, Rid = _dict.Rid(k), Cost = _dict.Cost(k), Flags = flags, OtherReading = otherReading };
-                        word.Cost += Loose(word, reading, starts: i == 0 && before.IsNothing, ends: j == n);
+                        word.Cost += Loose(word, reading, starts: i == 0 && startsAtSentenceStart, ends: j == n && endsAtSentenceEnd);
                         Add(begin, end, word);
                         if (j == i + 1) hasOneChar = true;
                     }
@@ -223,7 +229,7 @@ public sealed partial class KanaKanjiConverter
             }
             AddOthers(begin, end, reading, i, hasOneChar);
         }
-        return new Lattice { Reading = reading, InDigits = reading.Any(Kana.IsAsciiDigit), BeginAt = begin, EndAt = end, Connect = (_, left) => English.After(left) };
+        return new Lattice { Reading = reading, InDigits = inDigits, BeginAt = begin, EndAt = end, Connect = (_, left) => English.After(left) };
     }
 
     /// <summary>What the dictionary has for a character of a reading: small letters (iggそがいやく) and = (み=ご).</summary>
@@ -449,8 +455,12 @@ public sealed partial class KanaKanjiConverter
             var follows = s == 0 ? before : Following([.. path.TakeWhile(p => p.End <= start)], before.Content);
             var after = path.Where(p => p.Begin >= endPos).Take(WordsAfter).ToList();
             var best = new Candidate(TextOf(words, lat.InDigits, follows.Last, after.FirstOrDefault()), 0, source);
-            // the lattice is not kept for the candidates: it is far larger than they are, and quickly built again
-            segments.Add(new Segment(reading[start..endPos], best, () => Candidates(Build(reading, user, before), user, start, endPos, follows, rightLid, candidateLimit, best, after)));
+            var clauseReading = reading[start..endPos];
+            bool startsAtStart = start == 0 && before.IsNothing;
+            bool endsAtEnd = endPos == reading.Length;
+            bool inDigits = lat.InDigits;
+            // the lattice is not kept for the candidates: only this clause's slice is rebuilt on demand
+            segments.Add(new Segment(clauseReading, best, () => Candidates(BuildSlice(clauseReading, user, startsAtStart, endsAtEnd, inDigits), user, 0, clauseReading.Length, follows, rightLid, candidateLimit, best, after)));
         }
         return segments;
     }

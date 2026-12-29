@@ -50,6 +50,9 @@ internal sealed class ConversionService : IDisposable
     public IReadOnlyList<ConversionClause>? Convert(string kana, string? before, ConversionUse use, bool wait) =>
         For(use).Get(Request(kana, before), wait);
 
+    /// <summary>読み kana が今の世代の本命の変換の控えにすでに届いているか (ライブ変換の AnsweredHead で未到着の読みの組み立てを省く)。</summary>
+    public bool HasCachedSentence(string kana, string? before) => _sentences.Peek(Request(kana, before)) is not null;
+
     /// <summary>
     /// 答えを後から受け取れるフロントで、打っている間に見せる答えの問い合わせ。待たない。
     /// cachedOnly なら変換エンジンには頼まず、控えにある答えだけを見る。reading の問い合わせに答えがあったかは <see cref="LiveQuery.Outcome"/>。

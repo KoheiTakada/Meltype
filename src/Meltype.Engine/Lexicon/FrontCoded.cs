@@ -54,6 +54,41 @@ internal readonly unsafe struct FrontCoded
         return words.Length;
     }
 
+    public LengthEnumerator EnumerateLengths((int First, int End) range) => new(this, range);
+
+    public ref struct LengthEnumerator
+    {
+        private readonly FrontCoded _owner;
+        private readonly int _start, _end;
+        private int _index;
+        private Reader _reader;
+
+        internal LengthEnumerator(FrontCoded owner, (int First, int End) range)
+        {
+            _owner = owner;
+            _start = range.First;
+            _end = range.End;
+            _index = range.First;
+            _reader = default;
+            if (_index < _end)
+            {
+                int blockStart = _index & ~InBlock;
+                _reader = _owner.From(blockStart);
+                for (int i = blockStart; i < _index; i++) _reader.MoveNext();
+            }
+        }
+
+        public bool MoveNext(out int index, out int length)
+        {
+            if (_index >= _end) { index = 0; length = 0; return false; }
+            if (_index > _start && (_index & InBlock) == 0) _reader = _owner.From(_index);
+            _reader.MoveNext();
+            index = _index++;
+            length = _reader.Length;
+            return true;
+        }
+    }
+
     /// <summary>The first of the range, words that share their first <paramref name="place"/> bytes, whose byte there comes after
     /// <paramref name="value"/>.</summary>
     public int After((int First, int End) range, int place, int value)

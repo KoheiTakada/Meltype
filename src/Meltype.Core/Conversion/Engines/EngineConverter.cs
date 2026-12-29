@@ -17,13 +17,21 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
     /// <summary>1 つの文節に出す候補の数。</summary>
     private const int Candidates = 30;
     private const int CacheCapacity = 256;
+    private const int PrefixCacheCapacity = 128;
+    /// <summary>Zenzai に 1 回で渡す読みの上限 (MaxReading=80 に届く前に分割し、1〜72 文字のコールド変換は 1 回の推論で済ませる)。</summary>
+    private const int ZenzaiChunkLimit = 72;
+    /// <summary>句読点のない超長文を文節の境目で前後に分けるときの、前半の目安の長さ。</summary>
+    private const int ZenzaiPrefixTarget = 56;
     internal static readonly TimeSpan DefaultBudget = TimeSpan.FromMilliseconds(400);
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly TimeSpan _budget = budget ?? DefaultBudget;
     private readonly record struct CacheKey(string Reading, string Before, string? Answer, int UserWordsVersion);
+    private readonly record struct PrefixKey(string Reading, string Before, int UserWordsVersion);
     private readonly object _cacheGate = new();
     private readonly Dictionary<CacheKey, ConversionClause[]> _cache = [];
+    private readonly Dictionary<PrefixKey, ConversionClause[]> _prefixCache = [];
+    private ZenzaiConverter? _prefixCacheOwner;
     private readonly object _stateGate = new();
     private (int UserWords, ZenzaiConverter? Zenzai, bool CanAnswer) _state;
     private int _generation;
@@ -56,11 +64,99 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
         if (z is null || !hiragana.Any(KanaChars.IsKana))
             return Convert(hiragana, prev, null);
         Subscribe(z);
+        // 1 回の変換全体の予算を共有する (複数チャンクに分割しても 400ms を超えて待たせない)
         using var late = new CancellationTokenSource(_budget, _time);
+        return await ConvertWithZenzaiAsync(z, hiragana, prev, late.Token, cancel).ConfigureAwait(false);
+    }
+
+    private async Task<ConversionClause[]> ConvertWithZenzaiAsync(ZenzaiConverter z, string hiragana, string prev, CancellationToken late, CancellationToken cancel)
+    {
+        // 1) 句読点までの前半がすでにキャッシュにあれば即座に使い回し、後半だけ Zenzai に渡す (インタラクティブ打鍵の高速化)。
+        // 2) 長文 (> ZenzaiChunkLimit) は句読点または文節境界で区切って前半をキャッシュし、1 回の推論を 44 文字以内に収める。
+        if (FindChunkSplit(z, hiragana, prev) is var split and > 0)
+        {
+            var prefix = hiragana[..split];
+            var tail = hiragana[split..];
+            var prefixClauses = await CachedPrefixAsync(z, prefix, prev, late, cancel).ConfigureAwait(false);
+            if (cancel.IsCancellationRequested) return Convert(hiragana, prev, null);
+            var prefixText = string.Concat(prefixClauses.Select(c => c.Text));
+            var tailClauses = tail.Any(KanaChars.IsKana)
+                ? await ConvertWithZenzaiAsync(z, tail, prev + prefixText, late, cancel).ConfigureAwait(false)
+                : Convert(tail, prev + prefixText, null);
+            return [.. prefixClauses, .. tailClauses];
+        }
         var (reading, context, head) = ZenzaiRequest(hiragana, prev);
-        var answer = await z.AnswerAsync(reading, engine.Converter.InJapanese(context), late.Token, cancel).ConfigureAwait(false);
+        var answer = late.IsCancellationRequested
+            ? null
+            : await z.AnswerAsync(reading, engine.Converter.InJapanese(context), late, cancel).ConfigureAwait(false);
         if (answer is not null && head.Length > 0) answer = StripHead(answer, head, hiragana);
-        return Convert(hiragana, prev, answer is null ? null : InWidthsOf(hiragana, answer));
+        var built = Convert(hiragana, prev, answer is null ? null : InWidthsOf(hiragana, answer));
+        if (answer is not null && !cancel.IsCancellationRequested && built.Any(c => c.Zenzai))
+            StorePrefix(z, hiragana, prev, built);
+        return built;
+    }
+
+    private async Task<ConversionClause[]> CachedPrefixAsync(ZenzaiConverter z, string prefix, string prev, CancellationToken late, CancellationToken cancel)
+    {
+        if (TryGetPrefix(z, prefix, prev) is { } cached) return cached;
+        var built = await ConvertWithZenzaiAsync(z, prefix, prev, late, cancel).ConfigureAwait(false);
+        if (!cancel.IsCancellationRequested && built.Any(c => c.Zenzai))
+            StorePrefix(z, prefix, prev, built);
+        return built;
+    }
+
+    private ConversionClause[]? TryGetPrefix(ZenzaiConverter z, string prefix, string prev)
+    {
+        var key = new PrefixKey(prefix, prev, engine.UserWords.Version);
+        lock (_cacheGate)
+            return ReferenceEquals(_prefixCacheOwner, z) && _prefixCache.TryGetValue(key, out var cached) ? cached : null;
+    }
+
+    private void StorePrefix(ZenzaiConverter z, string prefix, string prev, ConversionClause[] built)
+    {
+        var key = new PrefixKey(prefix, prev, engine.UserWords.Version);
+        lock (_cacheGate)
+        {
+            if (!ReferenceEquals(_prefixCacheOwner, z) || _prefixCache.Count >= PrefixCacheCapacity)
+            {
+                _prefixCache.Clear();
+                _prefixCacheOwner = z;
+            }
+            _prefixCache[key] = built;
+        }
+    }
+
+    /// <summary>Zenzai に分割して渡す位置 (先頭からの文字数)、または分割不要なら 0。</summary>
+    private int FindChunkSplit(ZenzaiConverter z, string hiragana, string prev)
+    {
+        // キャッシュ済みの句読点前半があれば、短くても分割して後半だけを推論する (2 回目以降の無駄な再推論を防ぐ)
+        if (hiragana.Length > 2)
+        {
+            var mark = hiragana.AsSpan(0, hiragana.Length - 1).LastIndexOfAny('、', '。');
+            if (mark >= 0 && hiragana[(mark + 1)..].Any(KanaChars.IsKana) && TryGetPrefix(z, hiragana[..(mark + 1)], prev) is not null)
+                return mark + 1;
+        }
+        if (hiragana.Length <= ZenzaiChunkLimit) return 0;
+        // 長文は、前半が ZenzaiChunkLimit 以内に収まる最後の読点・句点で区切る (1 回の HTTP で収まる範囲で最小分割にする)
+        var searchLimit = Math.Min(hiragana.Length - 1, ZenzaiChunkLimit);
+        var punct = hiragana.AsSpan(0, searchLimit).LastIndexOfAny('、', '。');
+        if (punct >= 12 && hiragana[(punct + 1)..].Any(KanaChars.IsKana)) return punct + 1;
+        // 句読点がなければ、辞書の文節境界で ZenzaiPrefixTarget 付近の安定した位置に区切る
+        var clauses = Convert(hiragana, prev, null);
+        var pos = 0;
+        var best = 0;
+        foreach (var c in clauses)
+        {
+            pos += c.Reading.Length;
+            if (pos >= hiragana.Length) break;
+            if (pos <= ZenzaiPrefixTarget) best = pos;
+            else
+            {
+                if (best == 0) best = pos;
+                break;
+            }
+        }
+        return best > 0 && best < hiragana.Length ? best : 0;
     }
 
     /// <summary>

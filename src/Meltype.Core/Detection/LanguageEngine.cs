@@ -87,6 +87,8 @@ internal sealed class EngineUserWords : IUserWords
     {
         public int MaxExtraReadingLength => words.MaxExtraReadingLength;
 
+        public int Version => words.Version;
+
         public IEnumerable<ExtraWord> ExtraWords(string reading) => reading == whole ? words._words.Whole[reading].Concat(words.ExtraWords(reading)) : words.ExtraWords(reading);
 
         public bool IsUnwanted(ReadOnlySpan<char> reading, string surface) => words.IsUnwanted(reading, surface);

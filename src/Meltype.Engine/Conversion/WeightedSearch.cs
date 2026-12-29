@@ -121,7 +121,11 @@ public sealed partial class KanaKanjiConverter
             {
                 int b = n * BeamWidth;
                 var path = new List<Node>();
-                for (int k = b; beam[k].Prev >= 0; k = beam[k].Prev) path.Add(beam[k].Node);
+                for (int k = b; beam[k].Prev >= 0; k = beam[k].Prev)
+                {
+                    beam[k].Node.Total = beam[k].Cost;
+                    path.Add(beam[k].Node);
+                }
                 path.Reverse();
                 found.Add(new FoundPath(path, beam[b].Bound, ""));
             }

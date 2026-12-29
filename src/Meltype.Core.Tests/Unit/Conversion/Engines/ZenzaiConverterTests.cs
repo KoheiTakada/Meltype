@@ -202,6 +202,35 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
+    public static void EngineConverter_ChunksAtPunctuationAndCachesPrefix()
+    {
+        using var server = new FakeServer
+        {
+            Answer = p => ReadingIn(p) switch
+            {
+                "きょうはあめなので、" => "今日は雨なので、</s>",
+                "いえにいます" => "家に居ます</s>",
+                "いえにいますよ" => "家に居ますよ</s>",
+                var r => r + "</s>",
+            },
+        };
+        using var zenzai = Zenzai(server);
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider());
+        // 読点までを先に変換してキャッシュに入った状態で後ろを打ち続けると、前半を再推論せず後半だけ Zenzai に渡す
+        var prefix = converter.ConvertAsync("きょうはあめなので、", "", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.Equal("今日は雨なので、", Text(prefix));
+        var first = converter.ConvertAsync("きょうはあめなので、いえにいます", "", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.Equal("今日は雨なので、家に居ます", Text(first));
+        var second = converter.ConvertAsync("きょうはあめなので、いえにいますよ", "", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.Equal("今日は雨なので、家に居ますよ", Text(second));
+        lock (server.Prompts)
+        {
+            Assert.Equal(1, server.Prompts.Count(p => ReadingIn(p) == "きょうはあめなので、"), "読点までの前半は 2 回目以降キャッシュを使い回す");
+            Assert.Contains(server.Prompts, p => ReadingIn(p) == "いえにいますよ" && p.Contains("今日は雨なので、" + (char)0xEE00, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public static void Service_AnswersLater_AndNotifies()
     {
         using var server = new FakeServer { Answer = p => p.Contains("キョウ") ? "今日</s>" : "" };

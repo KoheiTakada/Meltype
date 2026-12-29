@@ -21,11 +21,11 @@ internal sealed class KeyNode : Node
     /// <summary>The keys n of it that are ん alone (<see cref="LangSpan.LoneNs"/>).</summary>
     public IReadOnlyList<int> LoneNs = [];
 
-    private string _surface = "";
+    private string? _surface;
 
     public override string Surface
     {
-        get => Dictionary?.Surface(Entry, Reading) ?? _surface;
+        get => _surface ??= Dictionary?.Surface(Entry, Reading) ?? "";
         set => _surface = value;
     }
 
@@ -40,7 +40,7 @@ internal sealed class KeyNode : Node
         IsEnglish = false; Leans = false;
         Kind = SpanKind.Japanese;
         Dictionary = null; Entry = 0; Reading = "";
-        LoneNs = []; _surface = "";
+        LoneNs = []; _surface = null;
     }
 }
 
@@ -89,7 +89,7 @@ internal sealed class KeyLatticeScratch
     public void Release()
     {
         for (int i = 0; i < UsedLength; i++) { Begin[i].Clear(); End[i].Clear(); }
-        for (int i = 0; i < UsedNodes; i++) { Pool[i].Prev = null; Pool[i].Dictionary = null; Pool[i].Reading = ""; Pool[i].LoneNs = []; Pool[i].Surface = ""; }
+        for (int i = 0; i < UsedNodes; i++) { Pool[i].Prev = null; Pool[i].Dictionary = null; Pool[i].Reading = ""; Pool[i].LoneNs = []; Pool[i].Surface = null!; }
         UsedNodes = 0;
         UsedLength = 0;
         InUse = false;
@@ -204,12 +204,14 @@ internal sealed class KeyLattice
     private readonly List<Node>[] _begin, _end;
     /// <summary>The kana that begins at each key, once asked for.</summary>
     private readonly (bool Known, RomajiUnit? Unit)[] _units;
+    /// <summary>The character right before index 0 when building an incremental suffix slice, or '\0' at the start of input.</summary>
+    private readonly char _prevChar;
     /// <summary>What each c for か し く せ こ costs in this text.</summary>
     private readonly int _cForK;
 
-    private KeyLattice(KeyVocabulary words, string raw, int typed, bool isStart, DetectionOptions options, IDetectionMemory? memory, KeyLatticeScratch? scratch)
+    private KeyLattice(KeyVocabulary words, string raw, int typed, bool isStart, DetectionOptions options, IDetectionMemory? memory, KeyLatticeScratch? scratch, char prevChar, int? cForKOverride)
     {
-        (_words, _raw, _lower, _typed, _isStart, _options, _memory, _scratch) = (words, raw, raw.ToLowerInvariant(), typed, isStart, options, memory, scratch);
+        (_words, _raw, _lower, _typed, _isStart, _options, _memory, _scratch, _prevChar) = (words, raw, raw.ToLowerInvariant(), typed, isStart, options, memory, scratch, prevChar);
         if (scratch is not null)
         {
             scratch.Prepare(raw.Length);
@@ -222,17 +224,22 @@ internal sealed class KeyLattice
             for (int i = 0; i <= raw.Length; i++) (_begin[i], _end[i]) = ([], []);
         }
         // who types ka, ku or ko does not have the habit
-        _cForK = Count('k', "auo") > 0 ? CForK : CForK / Math.Max(1, Count('c', "aiueo"));
+        _cForK = cForKOverride ?? ComputeCForK(_lower);
         for (int i = 0; i < raw.Length; i++)
             if (i == 0 || _end[i].Count > 0) WordsAt(i);
+    }
 
-        int Count(char consonant, string vowels)
+    internal static int ComputeCForK(ReadOnlySpan<char> text)
+    {
+        int cCount = 0;
+        for (int k = 0; k < text.Length - 1; k++)
         {
-            int c = 0;
-            for (int k = 0; k < _lower.Length - 1; k++)
-                if (_lower[k] == consonant && vowels.Contains(_lower[k + 1])) c++;
-            return c;
+            char a = char.ToLowerInvariant(text[k]);
+            char b = char.ToLowerInvariant(text[k + 1]);
+            if (a == 'k' && b is 'a' or 'u' or 'o') return CForK;
+            if (a == 'c' && b is 'a' or 'i' or 'u' or 'e' or 'o') cCount++;
         }
+        return CForK / Math.Max(1, cCount);
     }
 
     private KeyNode Rent() => _scratch is not null ? _scratch.Rent() : new KeyNode();
@@ -240,11 +247,13 @@ internal sealed class KeyLattice
     /// <param name="typed">Where the keys of the composition begin in <paramref name="raw"/>: what is before them is typed already,
     /// and is only there to tell what goes on.</param>
     /// <param name="isStart">All of it begins a sentence.</param>
-    public static Lattice Build(KeyVocabulary words, string raw, int typed, bool isStart, DetectionOptions options, IDetectionMemory? memory, KeyLatticeScratch? scratch = null)
+    public static Lattice Build(KeyVocabulary words, string raw, int typed, bool isStart, DetectionOptions options, IDetectionMemory? memory, KeyLatticeScratch? scratch = null, char prevChar = '\0', int? cForKOverride = null)
     {
-        var keys = new KeyLattice(words, raw, typed, isStart, options, memory, scratch);
+        var keys = new KeyLattice(words, raw, typed, isStart, options, memory, scratch, prevChar, cForKOverride);
         return new Lattice { Reading = raw, BeginAt = keys._begin, EndAt = keys._end, Connect = words.Connections.Cost, Follows = options.BeforeEnglish ? words.Connections.IdOf(KeyPos.EnglishAfter) : 0 };
     }
+
+    private char PrevChar(int i) => i > 0 ? _raw[i - 1] : _prevChar;
 
     private void Add(int start, int end, SpanKind kind, int pos, int cost, string surface = "", uint word = NoWord, uint content = 0)
     {
@@ -462,7 +471,7 @@ internal sealed class KeyLattice
                 if (i == 0 && _isStart || !IsKanaTo(i + 1, stop, limit)) Add(i, stop, SpanKind.English, KeyPos.English, (_words.Lexicon.Word(_lower[(i + 1)..stop]).Cost ?? UnknownFileName + Spelling(i + 1, stop)) + EndingAlone);
         if (_raw[i] != '-') return;
         Add(i, i + 1, SpanKind.English, KeyPos.EnglishHyphen, 0);
-        if (i > 0 ? _raw[i - 1] == ' ' : _isStart)
+        if (PrevChar(i) is var prev && (prev != '\0' ? prev == ' ' : _isStart))
         {
             var node = Rent();
             node.Begin = i; node.End = end; node.Kind = SpanKind.Literal;
@@ -471,7 +480,7 @@ internal sealed class KeyLattice
             Add(node);
         }
         // next to a digit it is no long vowel (10-20, -5)
-        if (!typed && !(i > 0 && char.IsAsciiDigit(_raw[i - 1]) || i + 1 < limit && char.IsAsciiDigit(_raw[i + 1]))) JapaneseWords(i, limit);
+        if (!typed && !(PrevChar(i) is var p && char.IsAsciiDigit(p) || i + 1 < limit && char.IsAsciiDigit(_raw[i + 1]))) JapaneseWords(i, limit);
     }
 
     /// <summary>Spellings of the romaji table with a symbol in them (z. is …, z/ is ・, and the user's own such as ; for っ). The long
@@ -497,7 +506,7 @@ internal sealed class KeyLattice
     /// (k8sde → k8s + で).</summary>
     private void Alphanumerics(int i, int limit)
     {
-        if (i > 0 && char.IsAsciiLetterOrDigit(_raw[i - 1])) return;
+        if (PrevChar(i) is var prev && char.IsAsciiLetterOrDigit(prev)) return;
         int digit = EndOfRun(i, limit, char.IsAsciiLetter);
         for (int j = digit, letters = 3; j < limit && char.IsAsciiLetterOrDigit(_raw[j]); j++)
         {
@@ -514,9 +523,10 @@ internal sealed class KeyLattice
         var lexicon = _words.Lexicon;
         var listed = lexicon.Listed.All;
         var letters = lexicon.Letters;
-        bool typed = i < _typed, afterNumber = i > 0 && char.IsAsciiDigit(_raw[i - 1]);
+        char prev = PrevChar(i);
+        bool typed = i < _typed, afterNumber = char.IsAsciiDigit(prev);
         // English text does not begin in the middle of letters
-        bool text = i == 0 || !char.IsAsciiLetter(_raw[i - 1]), afterHyphen = i > 0 && _raw[i - 1] == '-';
+        bool text = prev == '\0' || !char.IsAsciiLetter(prev), afterHyphen = prev == '-';
         // up to where the letters are whole kana, how unusual they are, what they cost as the letters of a word, and how many are capitals
         int kana = i, unusual = 0, state = LetterCosts.Start, spelling = 0, capitals = 0;
         for (int j = i + 1; j <= Math.Min(limit, i + LongestWord); j++)
@@ -846,9 +856,15 @@ internal sealed class KeyLattice
 
         void Longer((int First, int End) range, int shortest)
         {
-            int best = -1;
-            for (int i = range.First; i < range.End; i++)
-                if (dict.Readings.Length(i) >= shortest && dict.EntryRange(i).Start is var e && (best < 0 || dict.Cost(e) < dict.Cost(best))) best = e;
+            int best = -1, bestCost = int.MaxValue;
+            var it = dict.Readings.EnumerateLengths(range);
+            while (it.MoveNext(out int i, out int len))
+            {
+                if (len < shortest) continue;
+                int e = dict.EntryRange(i).Start;
+                int c = dict.Cost(e);
+                if (c < bestCost) (best, bestCost) = (e, c);
+            }
             if (best < 0) return;
             int loose = start == 0 && _isStart ? _words.Connections.AtStart(dict.Lid(best), opens: false) : 0;
             var node = Rent();
@@ -883,7 +899,7 @@ internal sealed class KeyLattice
         // the first of two same consonants is っ, and the word goes on with the second
         int half = _lower[stop - 1] is var c && kana[^1] == 'っ' && stop < _raw.Length && _lower[stop] == c && c != 'u' ? _words.Connections.BeforeSameConsonant : 0;
         // 本 is ぽん after 1, 6 and 8, never after 2, 5, 7 and 9; no 1-kana p-row counter (ぴ = 日) follows a digit
-        bool isNoCounter = kana[0] is 'ぱ' or 'ぴ' or 'ぷ' or 'ぺ' or 'ぽ' && start > 0 && (_raw[start - 1] is '2' or '5' or '7' or '9' || kana.Length == 1 && char.IsAsciiDigit(_raw[start - 1]));
+        bool isNoCounter = kana[0] is 'ぱ' or 'ぴ' or 'ぷ' or 'ぺ' or 'ぽ' && PrevChar(start) is var pc && (pc is '2' or '5' or '7' or '9' || kana.Length == 1 && char.IsAsciiDigit(pc));
         if (readings.First < readings.End && dict.Readings.Length(readings.First) == kana.Length)
         {
             var (first, last) = dict.EntryRange(readings.First);

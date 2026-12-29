@@ -50,6 +50,8 @@ internal readonly unsafe struct SortedWords
 
     public int Length(int index) => _words.Length(index);
 
+    public FrontCoded.LengthEnumerator EnumerateLengths((int First, int End) range) => _words.EnumerateLengths(range);
+
     public string this[int index]
     {
         get
