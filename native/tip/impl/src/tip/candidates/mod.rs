@@ -111,12 +111,6 @@ pub struct CandidateView {
     pub hint: Wide,
 }
 
-impl CandidateView {
-    pub fn is_empty(&self) -> bool {
-        self.candidates.is_empty() && self.suggestion.is_empty() && self.typed.is_empty() && self.hint.is_empty()
-    }
-}
-
 /// #rrggbbaa
 pub fn parse_color(hex: &str) -> Option<[u8; 4]> {
     let digits = hex.strip_prefix('#').filter(|d| d.len() == 8 && d.is_ascii())?;

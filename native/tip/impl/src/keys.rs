@@ -5,6 +5,8 @@
 //! 受け取ったキーを本体が使わなければ SendInput で送り直すしかなく、送り直したキーは届かないアプリがあり、後から打ったキーと順番が入れ替わる。
 //! そのため本体が先に知らせたキー (ImeCapture) だけを受け取り、それ以外はアプリに通す (docs/dev/TSF_DESIGN.md「キーの流れ」)。
 
+use std::rc::Rc;
+
 use serde::Deserialize;
 
 use crate::protocol::{Capture, Shortcut};
@@ -178,8 +180,17 @@ impl Shortcut {
 }
 
 /// 応答がまだ無い・つながらないときに受け取るキー: 日本語入力として文字と、入力モードのキー
-/// (半角/全角・US 配列の Alt + `・JIS の半角/全角の 2 つのコード・英数・かな・Shift+Space)
-pub fn fallback_capture() -> Capture {
+/// (半角/全角・US 配列の Alt + `・JIS の半角/全角の 2 つのコード・英数・かな・Shift+Space)。
+/// 打鍵のたびに組み立てないよう、スレッドごとに 1 回だけ作って参照カウントで渡す
+pub fn fallback_capture() -> Rc<Capture> {
+    FALLBACK.with(Rc::clone)
+}
+
+thread_local! {
+    static FALLBACK: Rc<Capture> = Rc::new(fallback());
+}
+
+fn fallback() -> Capture {
     let shortcut = |vk, modifiers| Shortcut { vk, modifiers };
     Capture {
         printable_ascii: true,
@@ -541,5 +552,20 @@ mod tests {
         let alt_grave = preserved_keys(&[Shortcut { vk: VK_GRAVE, modifiers: Modifiers::ALT }], Some(VK_GRAVE));
         let downs: Vec<u8> = alt_grave.iter().filter(|k| k.edge != Edge::Up).map(|k| k.vk).collect();
         assert_eq!(downs, vec![VK_GRAVE, VK_HANKAKU, 0xF3, 0xF4]);
+    }
+
+    /// 応答がまだ無い間に受け取るキー。打鍵のたびに組み立て直さない
+    #[test]
+    fn fallback_capture_is_shared_within_a_thread() {
+        let first = fallback_capture();
+        let second = fallback_capture();
+        assert!(Rc::ptr_eq(&first, &second));
+        let shortcuts = [VK_HANKAKU, VK_GRAVE, 0xF3, 0xF4, VK_EISU, VK_KANA, VK_SPACE];
+        let vks: Vec<u8> = first.shortcuts.iter().map(|s| s.vk).collect();
+        assert_eq!(vks, shortcuts);
+        assert!(captures(&first, VK_HANKAKU, Modifiers::NONE));
+        assert!(captures(&first, VK_GRAVE, Modifiers::ALT));
+        assert!(captures(&first, VK_SPACE, Modifiers::SHIFT));
+        assert!(!captures(&first, VK_SPACE, Modifiers::NONE));
     }
 }
