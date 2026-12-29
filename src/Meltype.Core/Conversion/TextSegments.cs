@@ -42,13 +42,37 @@ internal static class TextSegments
     /// </summary>
     private static IReadOnlyList<CompositionSegment> Adjusted(TypedText text, IReadOnlyList<CompositionSegment> result, List<Func<bool, string>> reasons)
     {
-        bool Fixes(CompositionSegment s) => s.IsEnglish && s.Raw is [var c] && NotationRules.IsPairedSymbol(c) && text.Symbols.IsFixed(c);
-        if (result.Any(Fixes))
+        var angles = AnglesAroundEnglish(result);
+        bool Fixes(CompositionSegment s, int i) => s.IsEnglish && s.Raw is [var c] && (NotationRules.IsPairedSymbol(c) || angles.Contains(i)) && text.Symbols.IsFixed(c);
+        if (result.Where(Fixes).Any())
         {
-            result = [.. result.Select(s => Fixes(s) ? new CompositionSegment(false, s.Raw, s.Raw) : s)];
+            result = [.. result.Select((s, i) => Fixes(s, i) ? new CompositionSegment(false, s.Raw, s.Raw) : s)];
             reasons.Add(_ => "設定「記号の形」で形を決めた記号を日本語に");
         }
         return result;
+    }
+
+    /// <summary>
+    /// 日本語の区間で開いた &lt; が英語を囲むとき (&lt;PP&gt;)、それを閉じる &gt; と、閉じたすぐ後ろの &lt; (&lt;PP&gt;&lt;QQ&gt;) の区間の番号。
+    /// 英語の中で開いた組 (List&lt;int&gt;) と、対の &lt; が無い &gt; は、英語の中の記号なので含めない。
+    /// </summary>
+    private static HashSet<int> AnglesAroundEnglish(IReadOnlyList<CompositionSegment> segments)
+    {
+        var found = new HashSet<int>();
+        var openers = new Stack<bool>();  // まだ閉じていない < が英語を囲む記号か
+        for (var i = 0; i < segments.Count; i++)
+        {
+            foreach (var c in segments[i].Raw)
+            {
+                if (c == '<')
+                {
+                    if (segments[i] is { IsEnglish: true, Raw: "<" } && found.Contains(i - 1)) found.Add(i);
+                    openers.Push(!segments[i].IsEnglish || found.Contains(i));
+                }
+                else if (c == '>' && openers.TryPop(out var around) && around && segments[i] is { IsEnglish: true, Raw: ">" }) found.Add(i);
+            }
+        }
+        return found;
     }
 
     /// <summary>
