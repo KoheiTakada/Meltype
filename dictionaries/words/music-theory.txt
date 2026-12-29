@@ -212,6 +212,8 @@
 サビ転調	CLASS NOUN	READING さびてんちょう RARE
 ラスサビ転調	CLASS NOUN	READING らすさびてんちょう RARE
 重嬰	CLASS NOUN	READING じゅうえい RARE
+# 普段の文と読みが重ならないので RARE を付けない。Zenzai が ゴド県 にする
+五度圏	CLASS NOUN	READING ごどけん
 五度圏表	CLASS NOUN	READING ごどけんひょう RARE
 減四度	CLASS NOUN	READING げんよんど RARE
 増四度	CLASS NOUN	READING ぞうよんど RARE
