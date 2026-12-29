@@ -8,7 +8,8 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -398,7 +399,7 @@ public static class ClauseCandidatesTests
         foreach (var (before, typed) in new[] { ("テスト", "->"), ("", "kore->"), ("これ", "->sore") })
         {
             // 本物の Mozc は これー を これ|ー に分ける
-            using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading == "これー" ? "これ\x1fこれ\x1eー\x1fー" : reading + '\x1f' + reading));
+            using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading == "これー" ? "これ\x1fこれ\x1eー\x1fー" : reading + '\x1f' + reading));
             var k = new Keyboard(converter: mozc);
             k.Host.Document = before;
             k.Type(typed);
@@ -423,7 +424,7 @@ public static class ClauseCandidatesTests
     public static void LongVowelBeforeGreaterThan_StaysInWord()
     {
         // 語の長音 (さーばー) を、-> (ー>) の文節に入れない
-        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading == "さーばー" ? "さーばー\x1fサーバー" : reading + '\x1f' + reading));
+        using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading == "さーばー" ? "さーばー\x1fサーバー" : reading + '\x1f' + reading));
         var k = new Keyboard(converter: mozc);
         k.Type("sa-ba-> ");
         Assert.Equal("サーバー|＞", string.Join("|", k.Host.View!.Clauses!));
@@ -853,28 +854,31 @@ public static class ClauseCandidatesTests
         Assert.True(k.Host.View!.Candidates.Contains("今日は負け"), string.Join(" ", k.Host.View.Candidates));
     }
 
-    /// <summary>Zenzai を使える変換エンジンの代わり。Zenzai にも頼む依頼と頼まない依頼 (<see cref="ConversionRequest.Zenzai"/>) の読みを記録する。</summary>
-    private sealed class RecordingStandaloneConverter : IKanjiConverter
+    /// <summary>Zenzai を使える変換エンジンの代わり。文の変換 (Zenzai にも頼む) と辞書を引く変換 (<see cref="IConversionEngine.LookupAsync"/>) の読みを記録する。</summary>
+    private sealed class RecordingStandaloneConverter : SyncConverter
     {
         private readonly FakeConverter _inner = new();
         public List<string> WithZenzai { get; } = [];
         public List<string> WithoutZenzai { get; } = [];
 
-        public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
+        public override IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before)
         {
-            (request.Zenzai != ZenzaiUse.MozcOnly ? WithZenzai : WithoutZenzai).Add(request.Hiragana);
-            return _inner.Convert(request);
+            lock (WithZenzai) WithZenzai.Add(hiragana);
+            return ((IConversionEngine)_inner).Convert(hiragana, before);
         }
 
-        // 控えを見るだけの問い合わせは、頼んだ読みに数えない
-        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => _inner.Cached(request);
+        public override IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before)
+        {
+            lock (WithoutZenzai) WithoutZenzai.Add(hiragana);
+            return ((IConversionEngine)_inner).Convert(hiragana, before);
+        }
     }
 
     // #1737
     [Fact]
     public static void OtherAlternativesDoNotAskZenzai()
     {
-        // Zenzai は最後に頼まれた 1 件だけを裏で処理するので、2 番目以降の区切りの案 (きょうはぼっと) は Zenzai に頼まない。
+        // 2 番目以降の区切りの案 (きょうはぼっと) は、辞書を引く変換で作り、Zenzai に頼まない (案ごとに推論を待たない)。
         // いちばん良い案 (今日は|bot|と) の日本語は、今までどおり Zenzai に頼む
         var converter = new RecordingStandaloneConverter();
         var k = new Keyboard(converter: converter);

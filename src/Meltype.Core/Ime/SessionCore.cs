@@ -4,7 +4,6 @@
 using System.Text;
 using Meltype.Composition;
 using Meltype.Config;
-using Meltype.Conversion.Engines;
 using Meltype.Input;
 
 namespace Meltype.Ime;
@@ -36,8 +35,6 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
 
     /// <summary>キーをアプリに通さず、表示を消す (view が null)。変換中の表示を残すなら <see cref="ConsumeKey"/>。</summary>
     public static SessionResult Consumed => new(true, [], null);
-
-    private const long UserDictionaryCheckMs = 1000;
 
     // ==== 変換ボックスの状態 ====
 
@@ -271,9 +268,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     /// <summary>入力欄を作り直さないフロント (Meltype キーボード) でも、外で変えたユーザー辞書を使う。</summary>
     private void RefreshUserDictionary(long now)
     {
-        if (IsComposing || now - State.UserDictionaryCheckedMs < UserDictionaryCheckMs) return;
-        State.UserDictionaryCheckedMs = now;
-        Env.UserDictionary?.Refresh();
+        if (!IsComposing) Env.UserDictionary?.RefreshThrottled(now);
     }
 
     /// <summary>変換ボックスを呼び、出した表示を覚える (表示を作り直さない出来事は、この表示を返す)。</summary>
@@ -294,7 +289,6 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         composition = new(env.Parts.Detector, env.Parts.Conversion, settings.LearningEnabled ? env.Parts.Services : env.Parts.Services.WithoutLearning(), settings)
         {
             Keymap = env.Keymap,
-            ReadingOf = env.Parts.ReadingOf,
             PrivateField = ImeFields.ForbidsLearning(state.Field),
             Selection = state.Field?.Selection,
             Clipboard = () => env.Environment.ClipboardText,
@@ -304,8 +298,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
             After = state.Field?.After,
             LateResults = lateResults,
             ShowTypingCandidates = state.Field?.ShowTypingCandidates == true,
-            Deadline = lateResults ? Deadline.Expired : Deadline.Unbounded,
-            Time = env.Parts.Time,
+            WaitsForAnswers = !lateResults,
             Shown = state.ShownView,
             Context = () => CompositionContext.ContextOf(state.Composition, composition),
         };

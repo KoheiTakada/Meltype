@@ -1,4 +1,5 @@
 # Meltype Zenz (Zenzai のモデル) が誤変換し、Mozc だけなら正しく変換できる語句 (Mozc も間違える語句は dictionaries/words/ の語の辞書)。
+# 語の辞書の RARE でない読みの語は、Zenz の答えで置き換わらないので、ここには入れない。
 # Zenz を更新して正しく変換されるようになった語句は消す。形式は語の辞書。
 # Issue #2866: 「メスガキ口調」を文節に分けない
 メスガキ口調	CLASS NOUN	READING めすがきくちょう
@@ -6,12 +7,25 @@
 数研出版	CLASS NOUN	READING すうけんしゅっぱん
 # Zenzai が サバ主 にする (Mozc だけなら 鯖主)
 鯖主	CLASS NOUN	READING さばぬし
-# Zenzai が 決しておく にする (Mozc だけなら 消しておく)
+# Zenzai が 決しておく・決して にする (Mozc だけなら 消しておく・消して)。消す を動詞で登録しても、て は別の語なので 消して の文節は Zenzai の答えで置き換わる
 消しておく	CLASS VERB_GODAN_K	READING けしておく
-# Zenzai が 下車前と向こう にする (#3199。Mozc だけなら 下車前途無効)
-下車前途無効	CLASS NOUN	READING げしゃぜんとむこう
+消して	CLASS NOUN	READING けして
+# Zenzai が ほうっておく のままにする (Mozc だけなら 放っておく)
+放っておく	CLASS VERB_GODAN_K	READING ほうっておく
+# Zenzai が 投機的でコーディング にする (Mozc も同じ)。デコーディング だけを登録すると pythonでコーディング が pythonデコーディング になる
+投機的デコーディング	CLASS NOUN	READING とうきてきでこーでぃんぐ
 # Zenzai が あごでは絵を追う にする (#2976。Mozc だけなら 顎で蠅を追う)
 顎で蠅を追う	CLASS VERB_GODAN_W	READING あごではえをおう
+# Zenzai が 書式指定し・順換算商 などにするソフトウェア開発の用語。初期化子 (初期化した)・圏論 (危険論)・返り値 (返り血) は、普段の文と読みが重なるので入れない
+書式指定子	CLASS NOUN	READING しょしきしていし
+アクセス修飾子	CLASS NOUN	READING あくせすしゅうしょくし
+値渡し	CLASS NOUN	READING あたいわたし
+直和型	CLASS NOUN	READING ちょくわがた
+循環参照	CLASS NOUN	READING じゅんかんさんしょう
+型推論	CLASS NOUN	READING かたすいろん
+基底クラス	CLASS NOUN	READING きていくらす
+# 書式指定した が 書式指定子た にならないように、する の付く語も入れる
+書式指定	CLASS SURU_NOUN	READING しょしきしてい
 # Zenzai が 神崎伊織 にする (Mozc だけなら カンザキイオリ)
 カンザキイオリ	CLASS PROPER_NOUN	READING かんざきいおり
 # 音楽理論の用語。Zenzai が 小室進行 を 小室信行 などの同音の語にする (Mozc だけなら正しい)。
