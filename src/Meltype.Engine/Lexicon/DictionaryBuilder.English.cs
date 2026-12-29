@@ -84,6 +84,8 @@ public sealed partial class DictionaryBuilder
         // Mathematical constant pi after digits (1pi, 2pi)
         EnglishRow("pi").Marks |= EnglishMarks.Unit;
         foreach (var word in ListedWords(Require(Path.Combine(engine, "english-prefixes.txt"), Path.Combine(tables, "english-prefixes.txt"), Path.Combine(special, "english-prefixes.txt"), Path.Combine(dictionariesDir, "english-prefixes.txt")), File.ReadLines)) EnglishRow(word).Marks |= EnglishMarks.Prefix;
+        if (Find(Path.Combine(special, "english-before-suru.txt")) is { } beforeSuru)
+            foreach (var word in ListedWords(beforeSuru, File.ReadLines)) EnglishRow(word).Marks |= EnglishMarks.BeforeSuru;
         foreach (var (spelling, surface, flags) in _spellings)
         {
             // a spelling of something else (a shortcut, a transliteration) is no English word, and the letters of a word of a narrow

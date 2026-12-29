@@ -33,6 +33,8 @@ internal enum EnglishMarks : byte
     /// <summary>A name (GitHub, NEC): few press Shift for one, so it is written like this when it is typed in small letters. Not one that
     /// is an ordinary word too (Apple, Zoom), unless it has capitals inside (TypeScript).</summary>
     Name = 32,
+    /// <summary>Often written in Latin letters before a form of する.</summary>
+    BeforeSuru = 64,
 }
 
 /// <summary>What the dictionary file says about an English word.</summary>

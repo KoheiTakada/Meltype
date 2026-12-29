@@ -6,3 +6,5 @@ amazon 4600
 wiki 5300
 bye 5300
 beta 4900
+repo 4000
+bot 3200

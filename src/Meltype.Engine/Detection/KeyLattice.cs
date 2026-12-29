@@ -117,6 +117,8 @@ internal sealed class KeyLattice
     /// <summary>What an English word that is in no list costs more than its letters, and one that begins with a capital. The names of
     /// files and domains are often in no list.</summary>
     private const int Unknown = 3800, UnknownName = 2800, UnknownFileName = 1000;
+    /// <summary>Evidence for a technical word in Latin letters.</summary>
+    private const int TechnicalWordBonus = 1800;
     /// <summary>What a file name ends in without the name (拡張子は.json), more than its word: right after a predicate the period ends
     /// the sentence instead (できました。jsonも).</summary>
     private const int EndingAlone = 1850;
@@ -565,6 +567,19 @@ internal sealed class KeyLattice
             int unknown = spelling + (unfinished ? 0 : letters.End(state));
             var (id, content) = _words.Dictionary.English.Ids(index, word);
             int cost = EnglishCost(i, j, index, word, known.Cost, unknown, asKana, unusual > 0, capitals) ?? int.MaxValue;
+            // Spelled ん (xn) before a/u/e/o (maxnano = まんあの, boxnaka = ぼんあか) competes with x-ending English + na-row;
+            // keep x-ending English + ni (maxnishitara, fixnisuru) untouched.
+            if (cost != int.MaxValue && !typed && capitals == 0 && word[^1] == 'x' && j + 1 < limit && _lower[j] == 'n' && _lower[j + 1] is 'a' or 'u' or 'e' or 'o')
+                cost += 3500;
+            if (cost != int.MaxValue && capitals == 0 && (marks & EnglishMarks.BeforeSuru) != 0 && IsSuruForm(j, limit, word))
+                cost -= TechnicalWordBonus;
+            // A technical term after another English word is unlikely to begin a Japanese particle (Docker node).
+            if (cost != int.MaxValue && capitals == 0 && (marks & EnglishMarks.BeforeSuru) != 0 && i > 0 && _raw[i - 1] == ' ')
+            {
+                int start = i - 1;
+                while (start > 0 && char.IsAsciiLetter(_raw[start - 1])) start--;
+                if (i - 1 - start >= 3 && lexicon.Listed.Find(_lower.AsSpan(start, i - 1 - start)) >= 0) cost -= TechnicalWordBonus;
+            }
             if (chosen == SpanKind.English)
             {
                 // when nothing else is typed, the choice decides, also over particles (node, site)
@@ -573,6 +588,9 @@ internal sealed class KeyLattice
                     (cost, id, content) = (Math.Min(cost, japanese.Cost - ThanTheNoun), WordWeights.Id(japanese.Surface, 'n'), WordWeights.Id(japanese.Surface));
             }
             if (cost != int.MaxValue) Add(i, j, SpanKind.English, _words.Connections.IdOf(KeyPos.English), cost, "", id, content);
+            // Dictionary entries whose reading starts with ASCII letters followed by kana (Windowsアプリ: windowsあぷり, iOSアプリ: iosあぷり)
+            if (!typed && j < limit && j - i >= 2 && FollowedBy(_words.Dictionary.Readings.All, 0, _lower[i..j]) is var mixed && mixed.First < mixed.End)
+                Spell(i, j, limit, _lower[i..j], mixed, 0, []);
             // A bound prefix (proto, kilo, mega, omni) before another ASCII letter joins only an English word (protopedia, Kilohearts)
             if (j < limit && char.IsAsciiLetter(_raw[j]) && j - i >= 4 && ((marks & EnglishMarks.Prefix) != 0 || s_compoundPrefixes.GetAlternateLookup<ReadOnlySpan<char>>().Contains(word))
                 && (capitals == 0 || capitals == 1 && char.IsAsciiLetterUpper(_raw[i]) || capitals == j - i))
@@ -601,6 +619,32 @@ internal sealed class KeyLattice
     }
 
     private enum Kanas { None, Whole, Unfinished }
+
+    private bool IsSuruForm(int at, int limit, ReadOnlySpan<char> word)
+    {
+        if (at >= limit || UnitAt(at, limit) is not { IsKana: true } first || first.RawEnd >= limit ||
+            UnitAt(first.RawEnd, limit) is not { IsKana: true } second) return false;
+        if ((first.Text, second.Text) is not (("す", "る" or "れ") or ("し", "た" or "て" or "ま" or "な" or "よ" or "と" or "ろ") or ("さ", "れ") or ("せ", "ず"))) return false;
+        // 焦らして is a Japanese verb, even though Jira + して is also possible.
+        var dict = _words.Dictionary;
+        var kana = _words.Romaji.ToKana(word);
+        // ので and ごと can precede する as Japanese grammatical words.
+        int whole = dict.Readings.Find(kana);
+        if (whole >= 0)
+        {
+            var (a, b) = dict.EntryRange(whole);
+            for (int i = a; i < b; i++)
+                if (dict.Cost(i) <= 1000 && (dict.Pos.Kind(dict.Lid(i)) is PosKind.Particle or PosKind.Suffix ||
+                    dict.Pos.Feature(dict.Lid(i)).StartsWith("名詞,非自立", StringComparison.Ordinal))) return false;
+        }
+        var reading = kana + first.Text;
+        int index = dict.Readings.Find(reading);
+        if (index < 0) return true;
+        var (start, end) = dict.EntryRange(index);
+        for (int i = start; i < end; i++)
+            if (dict.Pos.Kind(dict.Lid(i)) == PosKind.Verb) return false;
+        return true;
+    }
 
     /// <summary>Whether the letters are kana when those from <paramref name="start"/> to <paramref name="end"/> are left after the last whole
     /// one: none are, or a last n, or at the end of the keys the first of a kana that is still to come.</summary>
@@ -821,7 +865,7 @@ internal sealed class KeyLattice
     private bool CanBeLoneN(int at, int end, RomajiUnit unit, string kana) => (unit.Text, unit.RawEnd - at) switch
     {
         ("にゃ" or "にゅ" or "にょ", 3) => kana.Length > 0 && kana[^1] != 'ん', // こんにゃく
-        ("ん", 2) => UnitAt(at + 1, end) is { IsKana: true, Text: [>= 'な' and <= 'の', ..] },
+        ("ん", 2) => _lower[at] == 'n' && UnitAt(at + 1, end) is { IsKana: true, Text: [>= 'な' and <= 'の', ..] },
         _ => false,
     };
 
@@ -899,6 +943,7 @@ internal sealed class KeyLattice
                 'c' when i + 1 < _raw.Length => _lower[i + 1] switch { 'a' or 'i' or 'u' or 'e' or 'o' => _cForK, 'y' => CForT, _ => 0 },
                 // ディ・ティ are typed dexi/texi; deli/teli is only exempted after a doubled consonant (bureddeli) so English "deli" stays English
                 'x' when i >= 2 && i + 1 < _raw.Length && _lower[i - 2] is 't' or 'd' && _lower[i - 1] == 'e' && _lower[i + 1] == 'i' => 0,
+                'x' when i + 1 < _raw.Length && _lower[i + 1] == 'n' => 0,
                 'l' when i >= 3 && i + 1 < _raw.Length && _lower[i - 3] == _lower[i - 2] && _lower[i - 2] is 't' or 'd' && _lower[i - 1] == 'e' && _lower[i + 1] == 'i' => 0,
                 'x' or 'l' => SmallKana,
                 'v' => V,

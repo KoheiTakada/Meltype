@@ -195,27 +195,19 @@ scenario("build-cli: --test・--help の振り分け", (work) => {
   assert.deepEqual(calls(work), []);
 });
 
-scenario(
-  "build-cli: 既定・--all・--install の振り分けは変わらない",
-  (work) => {
-    prepareBuildCli(work);
-    for (const args of [
-      [],
-      ["--all"],
-      ["--test", "--install"],
-      ["--install"],
-    ]) {
-      clearCalls(work);
-      runScript(work, "mac/build-cli.sh", ...args);
-      assert.deepEqual(
-        calls(work),
-        args.length === 1 && args[0] === "--install"
-          ? ["build:"]
-          : ["dotnet", "swift", "build:"],
-      );
-    }
-  },
-);
+scenario("build-cli: 既定・--all・--install の振り分けは変わらない", (work) => {
+  prepareBuildCli(work);
+  for (const args of [[], ["--all"], ["--test", "--install"], ["--install"]]) {
+    clearCalls(work);
+    runScript(work, "mac/build-cli.sh", ...args);
+    assert.deepEqual(
+      calls(work),
+      args.length === 1 && args[0] === "--install"
+        ? ["build:"]
+        : ["dotnet", "swift", "build:"],
+    );
+  }
+});
 
 // ---- update.sh・start-input-method.sh
 
