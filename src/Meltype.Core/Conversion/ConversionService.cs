@@ -54,14 +54,25 @@ internal sealed class ConversionService : IDisposable
     public bool HasCachedSentence(string kana, string? before) => _sentences.Peek(Request(kana, before)) is not null;
 
     /// <summary>
+    /// 1 回の表示更新の区間を開く。複数の日本語区間 (英単語を挟む文) や予測・確定表示の参照を 1 つのラウンドにまとめ、
+    /// 区間どうしが互いの進行中 Zenzai 推論を取り消し合うのを防ぐ。閉じるときに、このラウンドで頼まれなかった古い進行中要求だけを取り消す。
+    /// </summary>
+    public LivePassScope BeginLivePass() => _sentences.BeginPass();
+
+    /// <summary>
     /// 答えを後から受け取れるフロントで、打っている間に見せる答えの問い合わせ。待たない。
     /// cachedOnly なら変換エンジンには頼まず、控えにある答えだけを見る。reading の問い合わせに答えがあったかは <see cref="LiveQuery.Outcome"/>。
-    /// 問い合わせを作るたびに、前の問い合わせまでに頼んで、この問い合わせで頼まなかった文の変換を取り消す (打ち進めた読みの推論を続けない)。
+    /// <see cref="BeginLivePass"/> の外で呼んだときは、この問い合わせだけでラウンドを進める。
     /// </summary>
     public LiveQuery Live(string reading, bool cachedOnly)
     {
-        if (!cachedOnly) _sentences.NextRound();
+        if (!cachedOnly) _sentences.NextRoundIfOutsidePass();
         return new(this, reading, cachedOnly);
+    }
+
+    internal readonly struct LivePassScope(Action end) : IDisposable
+    {
+        public void Dispose() => end();
     }
 
     /// <summary>漢字かな交じりの文の読み (再変換)。控えない。変換エンジンの応答を待つ。</summary>
@@ -106,6 +117,7 @@ internal sealed class ConversionService : IDisposable
         private readonly HashSet<Entry> _pending = [];
         // 問い合わせ (Live) の回数。要求を最後に頼んだ回を Entry に覚え、前の回の要求を取り消す
         private long _round;
+        private int _passDepth;
 
         // Round は _gate の中で書き換える
         private sealed class Entry(int generation, Task<IReadOnlyList<ConversionClause>?> answer, CancellationTokenSource cancel, long round)
@@ -116,9 +128,36 @@ internal sealed class ConversionService : IDisposable
             public long Round { get; set; } = round;
         }
 
-        public void NextRound()
+        public LivePassScope BeginPass()
         {
-            lock (_gate) _round++;
+            lock (_gate)
+            {
+                if (_passDepth++ == 0) _round++;
+            }
+            return new LivePassScope(EndPass);
+        }
+
+        private void EndPass()
+        {
+            lock (_gate)
+            {
+                if (--_passDepth != 0) return;
+                if (cancelsStale) CancelStaleLocked();
+            }
+        }
+
+        public void NextRoundIfOutsidePass()
+        {
+            lock (_gate)
+            {
+                if (_passDepth == 0) _round++;
+            }
+        }
+
+        private void CancelStaleLocked()
+        {
+            foreach (var stale in _pending)
+                if (stale.Round < _round) stale.Cancel.Cancel();
         }
 
         public IReadOnlyList<ConversionClause>? Get(Key request, bool wait)
@@ -174,9 +213,7 @@ internal sealed class ConversionService : IDisposable
                     if (!entry.Answer.IsCompleted) _pending.Add(entry);
                     _ = entry.Answer.ContinueWith(answered => Answered(request, entry, answered), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
                 }
-                if (cancelsStale)
-                    foreach (var stale in _pending)
-                        if (stale.Round < _round) stale.Cancel.Cancel();
+                if (cancelsStale && _passDepth == 0) CancelStaleLocked();
             }
             return entry;
         }

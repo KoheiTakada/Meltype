@@ -522,6 +522,7 @@ internal sealed class KeyLattice
         bool all = char.IsAsciiLetter(_raw[i]);
         var lexicon = _words.Lexicon;
         var listed = lexicon.Listed.All;
+        var mixed = _words.Dictionary.Readings.All;
         var letters = lexicon.Letters;
         char prev = PrevChar(i);
         bool typed = i < _typed, afterNumber = char.IsAsciiDigit(prev);
@@ -533,6 +534,7 @@ internal sealed class KeyLattice
         {
             char c = _lower[j - 1];
             if (listed.First < listed.End) listed = lexicon.Listed.GoingOnWith(listed, j - 1 - i, c);
+            if (!typed && mixed.First < mixed.End) mixed = _words.Dictionary.Readings.GoingOnWith(mixed, j - 1 - i, c);
             int index = listed.First < listed.End && lexicon.Listed.Length(listed.First) == j - i ? listed.First : -1;
             var marks = index < 0 ? EnglishMarks.None : lexicon.Marks(index);
             if ((marks & EnglishMarks.Symbols) != 0) Add(i, j, SpanKind.English, KeyPos.English, SymbolName);
@@ -599,7 +601,7 @@ internal sealed class KeyLattice
             }
             if (cost != int.MaxValue) Add(i, j, SpanKind.English, _words.Connections.IdOf(KeyPos.English), cost, "", id, content);
             // Dictionary entries whose reading starts with ASCII letters followed by kana (Windowsアプリ: windowsあぷり, iOSアプリ: iosあぷり)
-            if (!typed && j < limit && j - i >= 2 && FollowedBy(_words.Dictionary.Readings.All, 0, _lower[i..j]) is var mixed && mixed.First < mixed.End)
+            if (!typed && j < limit && j - i >= 2 && mixed.First < mixed.End)
                 Spell(i, j, limit, _lower[i..j], mixed, 0, []);
             // A bound prefix (proto, kilo, mega, omni) before another ASCII letter joins only an English word (protopedia, Kilohearts)
             if (j < limit && char.IsAsciiLetter(_raw[j]) && j - i >= 4 && ((marks & EnglishMarks.Prefix) != 0 || s_compoundPrefixes.GetAlternateLookup<ReadOnlySpan<char>>().Contains(word))

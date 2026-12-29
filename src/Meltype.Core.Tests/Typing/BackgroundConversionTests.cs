@@ -514,6 +514,20 @@ public static class BackgroundConversionTests
         Assert.DoesNotContain("にほんご", cancelled);
     }
 
+    [Fact]
+    public static void Live_MultiSegmentEnglishMiddle_DoesNotCancelOtherSegmentsInSamePass()
+    {
+        // 英単語を挟んで日本語区間が複数ある文 (例: まあ、BingよりGoogleなのは…) でも、1 回の表示更新の中で区間どうしが互いの進行中推論を取り消さない
+        var cancelled = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var session = Session(new Unanswering(cancelled));
+        SessionFacadeTests.Type(session, "maa,bingyorigoogle");
+        cancelled.Clear();
+        SessionFacadeTests.Type(session, "nanoha");
+        Assert.DoesNotContain("まあ、", cancelled);
+        Assert.DoesNotContain("より", cancelled);
+        Assert.DoesNotContain("なのは", cancelled);
+    }
+
     /// <summary>取り消されるまで答えず、取り消された読みを cancelled に入れる変換エンジン。</summary>
     private sealed class Unanswering(System.Collections.Concurrent.ConcurrentBag<string> cancelled) : IConversionEngine
     {
