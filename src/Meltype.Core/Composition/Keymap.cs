@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using Meltype.Config;
 using Meltype.Conversion;
 using Meltype.Input;
@@ -30,11 +31,13 @@ internal sealed record Keymap(
         key.Control && key.Ch is ';' or ':' ? SemicolonOrColon : key.Vk,
         (key.Shift ? ShortcutModifiers.Shift : ShortcutModifiers.None) | (key.Control ? ShortcutModifiers.Control : ShortcutModifiers.None));
 
-    /// <summary>入力中に Ctrl と一緒に押すと、変換ボックスで使うキー (仮想キーコード)。</summary>
-    internal IEnumerable<int> ControlKeys(bool converting) =>
-        Typing.Keys.Concat(converting ? Converting.Keys : [])
-            .Where(chord => chord.Modifiers == ShortcutModifiers.Control && chord.Vk != SemicolonOrColon)
-            .Select(chord => chord.Vk);
+    /// <summary>入力中に Ctrl と一緒に押すと、変換ボックスで使うキー (仮想キーコード)。変換前と変換中で起動設定ごとに一度だけ作る。</summary>
+    internal ImmutableArray<int> TypingControlKeys { get; } = ControlKeysOf(Typing.Keys);
+
+    internal ImmutableArray<int> ConvertingControlKeys { get; } = ControlKeysOf(Typing.Keys.Concat(Converting.Keys));
+
+    private static ImmutableArray<int> ControlKeysOf(IEnumerable<Chord> chords) =>
+        [.. chords.Where(chord => chord.Modifiers == ShortcutModifiers.Control && chord.Vk != SemicolonOrColon).Select(chord => chord.Vk).Distinct().Order()];
 
     /// <summary>キーの働きを決める設定の値。表はこの値だけから作る。</summary>
     private sealed record KeySettings(

@@ -442,7 +442,7 @@ public sealed class Settings
     internal bool? LegacyHankaku { get; set; }
 
     [JsonIgnore, Browsable(false)]
-    public IReadOnlyList<ToggleShortcut> EffectiveToggleShortcuts => ToggleShortcuts ?? ToggleShortcut.Defaults();
+    public IReadOnlyList<ToggleShortcut> EffectiveToggleShortcuts => ToggleShortcuts ?? ToggleShortcut.DefaultList;
 
     /// <summary>旧形式の追加キーを読み込むためだけの項目。正規化時に一覧へ移し、保存時には出力しない。</summary>
     [Browsable(false), JsonInclude, JsonPropertyName("ToggleKeyboardShortcuts")]
