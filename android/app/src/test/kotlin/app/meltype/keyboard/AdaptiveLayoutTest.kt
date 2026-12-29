@@ -4,6 +4,7 @@ package app.meltype.keyboard
 
 import app.meltype.keyboard.layout.FoldSplitLayout
 import app.meltype.keyboard.layout.KeyAction
+import app.meltype.keyboard.layout.LayoutId
 import app.meltype.keyboard.layout.Layouts
 import app.meltype.keyboard.view.KeyboardHeights
 import kotlin.test.Test
@@ -88,6 +89,10 @@ class AdaptiveLayoutTest {
     @Test fun switchingModesNeverReplacesNumbersAndSymbolsScreens() {
         for (width in listOf(410f, 840f, 1100f)) {
             assertSame(Layouts.symbols, FoldSplitLayout.forWindow(Layouts.symbols, width, 650f, 600))
+            for (id in LayoutId.entries - setOf(LayoutId.ROMAJI, LayoutId.QWERTY)) {
+                val layout = Layouts.of(id, keypad = true)
+                assertSame(layout, FoldSplitLayout.forWindow(layout, width, 650f, 600), "$id")
+            }
             assertSame(Layouts.emojiBar(app.meltype.keyboard.layout.LayoutId.ROMAJI),
                 FoldSplitLayout.forWindow(
                     Layouts.emojiBar(app.meltype.keyboard.layout.LayoutId.ROMAJI),

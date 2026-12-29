@@ -9,6 +9,7 @@ import app.meltype.keyboard.input.enterAction
 import app.meltype.keyboard.input.EnterKind
 import app.meltype.keyboard.input.enterKind
 import app.meltype.keyboard.input.fieldPolicy
+import app.meltype.keyboard.layout.LayoutId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -17,8 +18,8 @@ class FieldPolicyTest {
     private fun traits(inputType: Int, imeOptions: Int = 0) = fieldPolicy(inputType, imeOptions).traits
 
     @Test fun normal_text_has_no_traits() {
-        assertEquals(FieldPolicy(emptyList(), symbols = false), fieldPolicy(text(InputType.TYPE_TEXT_VARIATION_NORMAL), 0))
-        assertEquals(FieldPolicy(emptyList(), symbols = false), fieldPolicy(0, 0))
+        assertEquals(FieldPolicy(emptyList(), keypad = null), fieldPolicy(text(InputType.TYPE_TEXT_VARIATION_NORMAL), 0))
+        assertEquals(FieldPolicy(emptyList(), keypad = null), fieldPolicy(0, 0))
         // URL 欄は検索にも使うので、ふつうの欄と同じ。
         assertEquals(emptyList(), traits(text(InputType.TYPE_TEXT_VARIATION_URI) or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
     }
@@ -29,12 +30,40 @@ class FieldPolicyTest {
     }
     @Test fun email() {
         for (v in listOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
-            assertEquals(FieldPolicy(listOf("Email"), symbols = false), fieldPolicy(text(v), 0))
+            assertEquals(FieldPolicy(listOf("Email"), keypad = null), fieldPolicy(text(v), 0))
     }
-    @Test fun numbers_start_with_symbols() {
-        for (c in listOf(InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME,
-            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED))
-            assertEquals(FieldPolicy(listOf("Numeric"), symbols = true), fieldPolicy(c, 0))
+    @Test fun number_fields_start_with_the_keypad_of_their_kind() {
+        val number = InputType.TYPE_CLASS_NUMBER
+        val signed = InputType.TYPE_NUMBER_FLAG_SIGNED
+        val decimal = InputType.TYPE_NUMBER_FLAG_DECIMAL
+        val datetime = InputType.TYPE_CLASS_DATETIME
+        for ((inputType, keypad) in listOf(
+            number to LayoutId.NUMBER,
+            number or signed to LayoutId.NUMBER_SIGNED,
+            number or decimal to LayoutId.NUMBER_DECIMAL,
+            number or signed or decimal to LayoutId.NUMBER_SIGNED_DECIMAL,
+            InputType.TYPE_CLASS_PHONE to LayoutId.PHONE,
+            datetime or InputType.TYPE_DATETIME_VARIATION_NORMAL to LayoutId.DATE_TIME,
+            datetime or InputType.TYPE_DATETIME_VARIATION_DATE to LayoutId.DATE,
+            datetime or InputType.TYPE_DATETIME_VARIATION_TIME to LayoutId.TIME,
+        )) assertEquals(FieldPolicy(listOf("Numeric"), keypad), fieldPolicy(inputType, EditorInfo.IME_ACTION_NEXT), "$inputType")
+    }
+    @Test fun numeric_passwords_get_the_same_keypad_as_numbers() {
+        val pin = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        for ((inputType, keypad) in listOf(
+            pin to LayoutId.NUMBER,
+            pin or InputType.TYPE_NUMBER_FLAG_SIGNED to LayoutId.NUMBER_SIGNED,
+            pin or InputType.TYPE_NUMBER_FLAG_DECIMAL to LayoutId.NUMBER_DECIMAL,
+            pin or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL to LayoutId.NUMBER_SIGNED_DECIMAL,
+        )) assertEquals(FieldPolicy(listOf("Password", "Numeric"), keypad), fieldPolicy(inputType, 0), "$inputType")
+    }
+    @Test fun unknown_variations_and_classes() {
+        assertEquals(LayoutId.NUMBER, fieldPolicy(InputType.TYPE_CLASS_NUMBER or 0x20, 0).keypad)
+        assertEquals(LayoutId.DATE_TIME, fieldPolicy(InputType.TYPE_CLASS_DATETIME or 0x30, 0).keypad)
+        // 0x1000・0x2000 は数字の欄でだけ「符号」「小数点」。ほかの種類の欄では別の意味になる。
+        assertEquals(LayoutId.PHONE, fieldPolicy(InputType.TYPE_CLASS_PHONE or 0x3000, 0).keypad)
+        assertEquals(null, fieldPolicy(InputType.TYPE_CLASS_TEXT or 0x3000, 0).keypad)
+        for (cls in 5..InputType.TYPE_MASK_CLASS) assertEquals(FieldPolicy(emptyList(), keypad = null), fieldPolicy(cls, 0))
     }
     @Test fun phone_and_datetime_variations_are_not_mistaken_for_passwords() {
         // 種類ごとに同じ数値が別の意味になる（数字のパスワード 0x10 は、日付と時刻では「日付」）。
