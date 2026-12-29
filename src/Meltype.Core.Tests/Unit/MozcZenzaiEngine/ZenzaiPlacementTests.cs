@@ -172,6 +172,39 @@ public static class ZenzaiPlacementTests
     }
 
     [Fact]
+    public static void Gpu_IsReadyOnlyAfterTheShadersAreCompiled()
+    {
+        // シェーダーのコンパイル (要求への応答が返らない間) が終わるまで、使えることにしない。CPU ではコンパイルが無いので待たない
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) return;
+        using var app = new TempDirectory();
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var server = app.Write("llama-server", $"#!/bin/sh\nif [ \"$1\" = --list-devices ]; then echo '  Vulkan0: GPU (1 MiB, 1 MiB free)'; exit; fi\necho 'listening on http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}'\nexec sleep 120\n");
+        File.SetUnixFileMode(server, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var model = app.Write("model.gguf", "");
+
+        using var cpu = new ZenzaiConverter(server, model, Cpu, app.File("zenzai-servers"));
+        cpu.WarmUp();
+        Assert.True(SpinWait.SpinUntil(() => cpu.IsReady, 5000), "CPU はすぐに使える");
+        Assert.False(listener.Pending());
+
+        using var gpu = new ZenzaiConverter(server, model, Gpu, app.File("zenzai-servers"));
+        gpu.WarmUp();
+        for (var i = 0; i < ZenzaiConverter.PreparedTokens.Length; i++)
+        {
+            using var client = listener.AcceptTcpClient();
+            Assert.False(gpu.IsReady);
+            var stream = client.GetStream();
+            // 本文を読み切らずに閉じると、接続がリセットされて応答が届かないことがある
+            var request = new StringBuilder();
+            for (var buffer = new byte[4096]; !request.ToString().EndsWith('}');) request.Append(Encoding.UTF8.GetString(buffer, 0, stream.Read(buffer)));
+            stream.Write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"u8);
+        }
+        Assert.True(SpinWait.SpinUntil(() => gpu.IsReady, 5000));
+        Assert.False(gpu.GaveUp);
+    }
+
+    [Fact]
     public static void Holder_WithoutAGpu_StaysOnTheCpu()
     {
         // GPU の無い llama-server (偽物) は、止めずにそのまま CPU で使う

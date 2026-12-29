@@ -32,6 +32,15 @@ public sealed partial class ZenzaiConverter : IDisposable
     private const int MaxReading = 80;
 
     /// <summary>
+    /// GPU で変換を受ける前に、1 回ずつ計算させるトークン数 (<see cref="PrepareGpu"/>)。ggml-vulkan は、一度に計算するトークン数の範囲ごとに違うシェーダーを、
+    /// 初めて使うときにコンパイルする。RTX 3060 Ti (b11719) では、1〜8 がそれぞれ別、あとは 9・32・65・129・257 から先が別だった。1 つに最長で約 6 秒かかる。
+    /// </summary>
+    internal static readonly int[] PreparedTokens = [1, 2, 3, 4, 5, 6, 7, 8, 9, 32, 65, 129, 257];
+
+    // ドライバーのキャッシュが空のときの PrepareGpu は、RTX 3060 Ti で約 28 秒かかった (キャッシュがあれば約 0.1 秒)
+    private static readonly TimeSpan PrepareTimeout = TimeSpan.FromMinutes(3);
+
+    /// <summary>
     /// 前の文脈が無いときに代わりに渡す文脈。文脈なしの入力はモデルの学習データにほとんど無く、迷う (きょう → 強 / 今 / 鏡 / 京 がほぼ同じ確率 0.13、
     /// 答えは 強)。文の始まりの合図の「。」を前に置くと、ふつうの読みに寄る (きょう → 今日 0.65、あした → 明日 0.88、しごと → 仕事 0.97。実測)。
     /// 「「」「これは」「私は」も試したが、「。」がいちばん偏らない (これは だと はし → 箸 のように名詞に寄る)。
@@ -74,7 +83,7 @@ public sealed partial class ZenzaiConverter : IDisposable
     /// <summary>これより遅い答えが <see cref="SlowAnswers"/> 回続いたら、デバイスが遅いとみなす。ライブ変換の表示がこのくらい遅れると、入力が重く感じる。</summary>
     internal static readonly TimeSpan SlowAnswer = TimeSpan.FromMilliseconds(300);
 
-    // 1 回だけ遅い答え (GPU の最初の推論はシェーダーの用意で 300〜500 ms かかる) では、遅いとみなさない
+    // 1 回だけ遅い答え (ほかの処理が一瞬だけ重い) では、遅いとみなさない
     internal const int SlowAnswers = 3;
 
     /// <param name="serverPath">llama-server の実行ファイル。</param>
@@ -455,12 +464,15 @@ public sealed partial class ZenzaiConverter : IDisposable
             {
                 if (listening.Task.Wait(200))
                 {
+                    var endpoint = listening.Task.Result;
+                    var authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                    if (_device is not ZenzaiDevice.Cpu && !_foundNoGpu) PrepareGpu(endpoint, authorization);
                     lock (_gate)
                     {
                         // 待つ間に Dispose されたら、使えるようにせず知らせない (llama-server は Dispose が終わらせた)
                         if (_disposed) return;
-                        _endpoint = listening.Task.Result;
-                        _authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                        _endpoint = endpoint;
+                        _authorization = authorization;
                         _ready = true;
                     }
                     Started?.Invoke();
@@ -469,11 +481,39 @@ public sealed partial class ZenzaiConverter : IDisposable
             }
             Fail();
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or ObjectDisposedException or CryptographicException)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or ObjectDisposedException or CryptographicException
+            or HttpRequestException or OperationCanceledException)
         {
             // 起動した直後に llama-server が終わると、_process に入れる前に投げることがある (Linux の StartStamp は /proc/[pid]/stat が消えて IOException)
             if (process is not null) Abandon(process);
             Fail();
+        }
+    }
+
+    /// <summary>
+    /// GPU のシェーダーをコンパイルさせておく。変換の途中でコンパイルすると時間切れになり、GPU が遅いとみなして CPU に移してしまう。
+    /// 使えるようになる前に行うので、その間は Mozc が変換する。止めると (Dispose) 例外で終わる。
+    /// </summary>
+    private void PrepareGpu(Uri endpoint, AuthenticationHeaderValue authorization)
+    {
+        using var timeout = new CancellationTokenSource(PrepareTimeout);
+        foreach (var count in PreparedTokens)
+        {
+            // トークン数だけが意味を持つので、トークンは語彙にあるどれでもよい。cache_prompt だと、前の要求と同じ部分を計算しない
+            var body = new JsonObject
+            {
+                ["prompt"] = new JsonArray([.. Enumerable.Repeat(1000, count).Select(token => (JsonNode)token)]),
+                ["n_predict"] = 1,
+                ["cache_prompt"] = false,
+            }.ToJsonString();
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint, "completion"))
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                // 接続を使い回さない理由は CompleteAsync と同じ
+                Headers = { Authorization = authorization, ConnectionClose = true },
+            };
+            using var response = _http.SendAsync(request, timeout.Token).GetAwaiter().GetResult();
+            response.EnsureSuccessStatusCode();
         }
     }
 
