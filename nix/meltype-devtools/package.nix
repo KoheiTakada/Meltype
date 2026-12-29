@@ -3,7 +3,7 @@
 #
 # Meltype.Core の調査の CLI (src/Meltype.Core.DevTools。--repro・--jht など)。Discord の bot (meltype/meltype-discord-bot) が、ビルド済みの版で打つのに使う。
 # リポジトリの外で動くので、同じ版の Mozc・Zenzai で打つよう、mozc_server・llama-server・モデルの場所を --engines の JSON で渡す
-# (native/engines.py が出力するものと同じ形。src/Meltype.Core.DevTools/Engines.cs)。
+# (native/engines.py が出力するものと同じ形。src/Meltype.Core.DevTools/EngineFiles.cs)。
 # deps.json は NuGet のパッケージの lock。Core・DevTools の PackageReference を変えたら作り直す:
 #   nix build .#meltype-devtools.fetch-deps && ./result nix/meltype-devtools/deps.json
 {
@@ -27,7 +27,9 @@ buildDotnetModule {
       ../../global.json
       ../../nuget.config
       ../../src/Directory.Build.props
+      ../../src/Meltype.Base
       ../../src/Meltype.Core
+      ../../src/Meltype.MozcZenzaiEngine
       ../../src/Meltype.Core.DevTools
       ../../dictionaries/words
       ../../dictionaries/special

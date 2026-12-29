@@ -7,7 +7,8 @@ using System.Text.Json;
 using Meltype.Config;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -159,7 +160,7 @@ public static class ZenzaiConverterTests
     {
         // #2563, #2604: Zenzai が英字にした文節は、Mozc の最初の候補に英字が無ければその候補にする
         using var server = new FakeServer { Answer = p => ReadingIn(p) switch { "えいすう" => "assuesu", "macOSなー" => "macOSナー", "てぃーしゃつをきる" => "Tシャツを着る", "へいろーのはしをわたる" => "Haloの橋を渡る", _ => "one" } };
-        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading switch
         {
             "わん" => "わん\x1fワン\x1fone",
             "えいすう" => "えいすう\x1f英数",
@@ -218,7 +219,7 @@ public static class ZenzaiConverterTests
             },
         };
         const string DouSuru = "どうする\u001fどうする\u001f動する\u001fどうする？";
-        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading switch
         {
             "どうする" => DouSuru,
             "きしゃはどうする" => "きしゃは\u001f記者は\u001f汽車は\u001e" + DouSuru,
@@ -255,7 +256,7 @@ public static class ZenzaiConverterTests
                 _ => "?",
             },
         };
-        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading switch
         {
             "すいいきろくじょう" => "すいいき\x1f水域\x1f首里行き" + '\x1e' + "ろく\x1f六\x1f録" + '\x1e' + "じょう\x1f条\x1f上",
             "きろくじょう" => "きろく\x1f記録" + '\x1e' + "じょう\x1f上\x1f錠",
@@ -275,7 +276,7 @@ public static class ZenzaiConverterTests
         var answering = false;
         using var server = new FakeServer { Answer = p => ReadingIn(p) == "きしゃがきた" ? "記者が来た</s>" : "ハードウェアウェア</s>" };
         var time = new FakeTimeProvider();
-        using var mozc = new MozcConverter(new FakeMozc((context, reading) => answering ? FakeMozc.Answer(context, reading) : null), time);
+        using var mozc = FakeMozc.Converter(new FakeMozc((context, reading) => answering ? FakeMozc.Answer(context, reading) : null), time);
         using var zenzai = Zenzai(server);
         var hybrid = Hybrid(mozc, () => zenzai);
         for (var i = 0; i < 5; i++)
@@ -300,7 +301,7 @@ public static class ZenzaiConverterTests
             "じょう" => "じょう\x1f上\x1f錠",
             _ => reading + '\x1f' + reading,
         });
-        using var mozc = new MozcConverter(engine);
+        using var mozc = FakeMozc.Converter(engine);
         using var server = new FakeServer { Answer = p => ReadingIn(p) == "すいいきろくじょう" ? "推移記録錠" : "?" };
         using var zenzai = Zenzai(server);
         Assert.Equal("すいい→推移|きろく→記録|じょう→錠", Joined(Answer(zenzai, mozc, "すいいきろくじょう", null)), "Zenzai の答えを Mozc の候補で作る");
@@ -931,12 +932,12 @@ public static class ZenzaiConverterTests
     private static string Joined(IReadOnlyList<ConversionClause>? clauses) => clauses is null ? "(null)" : string.Join("|", clauses.Select(c => $"{c.Reading}→{c.Text}"));
 
     /// <summary>
-    /// 本物の llama-server・zenz のモデル・Mozc (<see cref="Engines"/>)。Zenzai を使えない OS では skip する。
+    /// 本物の llama-server・zenz のモデル・Mozc (<see cref="EngineFiles"/>)。Zenzai を使えない OS では skip する。
     /// </summary>
     private static (string Server, string Model, string Mozc) RealEngines()
     {
-        Assert.SkipWhen(Engines.Unsupported is not null, Engines.Unsupported ?? "");
-        var engines = Engines.Current;
+        Assert.SkipWhen(EngineFiles.Unsupported is not null, EngineFiles.Unsupported ?? "");
+        var engines = EngineFiles.Current;
         Assert.SkipWhen(engines.Zenzai is null, "この OS の llama-server は native/engines.py が用意しない");
         return (engines.Zenzai.Server, engines.Zenzai.Model, engines.Mozc);
     }
@@ -949,7 +950,7 @@ public static class ZenzaiConverterTests
     {
         var (server, model, mozcServer) = RealEngines();
         using var records = new TempDirectory();
-        using var mozc = new MozcConverter(new MozcServer(mozcServer, records.File("mozc")));
+        using var mozc = FakeMozc.Converter(new MozcServer(mozcServer, records.File("mozc")));
         using var zenzai = new ZenzaiConverter(server, model, records.Path);
         zenzai.WarmUp();
         // 起動を待つ (モデルを読み込むので数秒かかる)
@@ -977,7 +978,7 @@ public static class ZenzaiConverterTests
     {
         var (server, model, mozcServer) = RealEngines();
         using var records = new TempDirectory();
-        using var mozc = new MozcConverter(new MozcServer(mozcServer, records.File("mozc")));
+        using var mozc = FakeMozc.Converter(new MozcServer(mozcServer, records.File("mozc")));
         using var zenzai = new ZenzaiConverter(server, model, records.Path);
         zenzai.WarmUp();
         for (var i = 0; i < 100 && !zenzai.IsReady; i++) Thread.Sleep(300);

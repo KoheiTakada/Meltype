@@ -7,7 +7,7 @@ namespace Meltype.Tests;
 /// Typing/ConversionCases/ の TSV (<see cref="CaseFiles"/>) の 1 行を、Mozc で変換して確かめる (<see cref="Checks.Verify"/>)。
 /// Pull Request で直した挙動の例は、PR の本文ではなくここに置く (本文は PR がマージされると残らず、リグレッションを検出できないため)。
 /// 今の実装で期待どおりにならない例は *.skip.tsv に置く (skip になる)。
-/// mozc.data に辞書の語が入るので、この worktree の辞書で組み立てた Mozc (<see cref="Engines"/>) で確かめる。
+/// mozc.data に辞書の語が入るので、この worktree の辞書で組み立てた Mozc (<see cref="EngineFiles"/>) で確かめる。
 /// </summary>
 public sealed class ConversionCaseTests(ConversionCaseTests.Mozc mozc) : IClassFixture<ConversionCaseTests.Mozc>
 {
@@ -24,7 +24,7 @@ public sealed class ConversionCaseTests(ConversionCaseTests.Mozc mozc) : IClassF
         foreach (var row in CaseFiles.Read("ConversionCases"))
         {
             if (row.Data.Item1.EndsWith(".skip.tsv", StringComparison.Ordinal)) row.Skip = "今の実装では期待どおりにならない";
-            else if (Engines.Unsupported is { } reason) row.Skip = reason;
+            else if (EngineFiles.Unsupported is { } reason) row.Skip = reason;
             yield return row;
         }
     }

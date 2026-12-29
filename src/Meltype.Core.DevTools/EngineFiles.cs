@@ -12,7 +12,7 @@ namespace Meltype.DevTools;
 /// </summary>
 /// <param name="Mozc">mozc_server (隣に mozc.data がある)。</param>
 /// <param name="Zenzai">llama-server と zenz のモデル。engines.py が llama-server を用意できない OS (Linux 以外) では null。</param>
-internal sealed record Engines(string Mozc, Engines.ZenzaiFiles? Zenzai)
+internal sealed record EngineFiles(string Mozc, EngineFiles.ZenzaiFiles? Zenzai)
 {
     internal sealed record ZenzaiFiles(string Server, string Model);
 
@@ -23,13 +23,13 @@ internal sealed record Engines(string Mozc, Engines.ZenzaiFiles? Zenzai)
     /// </summary>
     public static string? Unsupported => OperatingSystem.IsWindows() ? "Windows の Mozc は native/engines.py がビルドしない (native/mozc/Build-Mozc.ps1)" : Loaded.Value.Missing;
 
-    private static readonly Lazy<(Engines? Engines, string? Missing)> Loaded = new(Load);
+    private static readonly Lazy<(EngineFiles? Engines, string? Missing)> Loaded = new(Load);
 
     /// <summary>engines.py は、Mozc の版・パッチか辞書を変えた後の初回に Mozc をビルドする (Bazel のキャッシュが無いと 10 分ほど)。</summary>
-    public static Engines Current => Loaded.Value.Engines
+    public static EngineFiles Current => Loaded.Value.Engines
         ?? throw new InvalidOperationException($"変換エンジンを用意できません: {Loaded.Value.Missing} (判定だけで打つなら、コマンドの前に --judge-only を付ける)");
 
-    private static (Engines?, string?) Load()
+    private static (EngineFiles?, string?) Load()
     {
         if (Option() is { } file) return (Parse(File.ReadAllText(file)), null);
         var (exitCode, output) = Run();
@@ -41,8 +41,8 @@ internal sealed record Engines(string Mozc, Engines.ZenzaiFiles? Zenzai)
         };
     }
 
-    private static Engines Parse(string json) =>
-        JsonSerializer.Deserialize<Engines>(json, JsonSerializerOptions.Web) ?? throw new InvalidOperationException($"変換エンジンの JSON を読めません: {json}");
+    private static EngineFiles Parse(string json) =>
+        JsonSerializer.Deserialize<EngineFiles>(json, JsonSerializerOptions.Web) ?? throw new InvalidOperationException($"変換エンジンの JSON を読めません: {json}");
 
     /// <summary>コマンドの前の --engines で渡された JSON のファイル (<see cref="Program"/>)。無ければ null で、native/engines.py を実行する。</summary>
     private static string? Option() => Environment.GetCommandLineArgs() is [_, "--engines", var file, ..] ? file : null;

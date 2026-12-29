@@ -5,12 +5,13 @@ using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Meltype.Libraries.Lexicon;
 
-namespace Meltype.Conversion.Engines;
+namespace Meltype.Dictionary;
 
 /// <summary>
-/// Mozc がこの語にした文節を、Zenzai の答えで置き換えない語 (<see cref="ConversionClause.UserWord"/>)。
+/// Mozc がこの語にした文節を、Zenzai の答えで置き換えない語 (<see cref="Engines.ConversionClause.UserWord"/>)。
 /// 変換エンジンの補正の語句 (dictionaries/special/ の <see cref="WordDictionary.EngineFixNames"/>) と、語の辞書から mozc.data に入れた RARE でない読みの語。
 /// mozc.data の語には、どの辞書の語かを表す印が Mozc の候補に付かないので、読みと表記で見分ける。
+/// 変換エンジンは Meltype の辞書を読まないので、<see cref="Contains"/> を MozcZenzaiEngine.MozcConverter に渡す。
 /// <para>
 /// ワークアラウンド (#3429): 語の辞書の語を守るのは、Zenzai が語の辞書を知らず、辞書にしかない語を別の語に置き換えるため (競プロ → 今日プロ)。
 /// Mozc と Zenzai の答えからはどちらが正しいか決められないので、語の RARE の印で決める。RARE でない語は、文脈によらず Zenzai より優先される。

@@ -8,7 +8,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 
 namespace Meltype.DevTools;
 
@@ -17,7 +18,7 @@ namespace Meltype.DevTools;
 /// 段階ごとの時間・候補の数・控えの使い回し・メモリを JSON に書く。機能を足す前と後で 2 回動かし、--perf-compare で比べる。
 ///   dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf 出力ファイル [例文のファイル] [回数]
 ///   dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf-compare 前.json 後.json
-/// アプリと同じく Mozc (<see cref="Engines"/>) で変換する (--judge-only なら判定だけ)。
+/// アプリと同じく Mozc (<see cref="EngineFiles"/>) で変換する (--judge-only なら判定だけ)。
 /// アプリ本体には計測を組み込まない (ふだんの入力では何も測らず、何も残さない)。例文はファイルのものだけを使い、結果にもそれだけが入る。
 /// </summary>
 internal static class Performance
@@ -290,7 +291,7 @@ internal static class Performance
     }
 
     /// <summary>変換エンジンを呼んだ回数と時間を数える (覚えさせない: Learn は何もしない)。</summary>
-    private sealed class TimedConverter(IKanjiConverter inner) : IKanjiConverter
+    private sealed class TimedConverter(IConversionEngine inner) : IConversionEngine
     {
         private long _ticks;
         private int _calls;
@@ -315,6 +316,10 @@ internal static class Performance
             add => inner.Changed += value;
             remove => inner.Changed -= value;
         }
+
+        public string? Reading(string text) => inner.Reading(text);
+
+        public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => inner.SetUserDictionary(words);
 
         private async Task<T> Time<T>(Task<T> call)
         {

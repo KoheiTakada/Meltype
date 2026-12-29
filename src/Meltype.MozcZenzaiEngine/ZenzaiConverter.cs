@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Collections.Frozen;
 using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
@@ -11,10 +10,10 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Meltype.Engines;
 using Meltype.Libraries.Chars;
-using Meltype.Libraries.Lexicon;
 
-namespace Meltype.Conversion.Engines;
+namespace Meltype.MozcZenzaiEngine;
 
 /// <summary>
 /// Zenzai (azooKey のニューラルかな漢字変換モデル zenz) で変換する。モデルは llama.cpp の llama-server を別のプロセスで動かして使う。
@@ -23,7 +22,7 @@ namespace Meltype.Conversion.Engines;
 /// 貪欲に生成した文字列を答えにする。サーバーが無い・起動できない・応答しないときは null を返すので、呼び出し側で別の変換エンジンを使う。
 /// 起動はバックグラウンドで行い、準備できるまでは待たずに null を返す。答えを文節に分けて確かめるのは <see cref="HybridConverter"/>。
 /// </summary>
-internal sealed partial class ZenzaiConverter : IDisposable
+public sealed partial class ZenzaiConverter : IDisposable
 {
     private const char InputMark = '';
     private const char OutputMark = '';
@@ -98,7 +97,7 @@ internal sealed partial class ZenzaiConverter : IDisposable
     }
 
     /// <summary>すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。</summary>
-    internal ZenzaiConverter(Uri endpoint, TimeProvider? time = null) : this("", "", "", time)
+    public ZenzaiConverter(Uri endpoint, TimeProvider? time = null) : this("", "", "", time)
     {
         _fixedEndpoint = endpoint;
         _endpoint = endpoint;
@@ -459,7 +458,7 @@ internal sealed partial class ZenzaiConverter : IDisposable
     // 起動した llama-server 1 つにつき 1 ファイル。同じ PC で Meltype が複数動く (IME と自己診断など) ので、持ち主の Meltype も書く。
     // 置き場所はユーザーのデータフォルダー。一時フォルダーは Linux ではすべてのユーザーが書ける /tmp なので、ほかのユーザーが置いた記録を読まないように使わない。
     // 前の版が一時フォルダー (meltype-zenzai) に書いた記録は読まない
-    internal static string ServerRecords(string dataDirectory) => Path.Combine(dataDirectory, "zenzai-servers");
+    public static string ServerRecords(string dataDirectory) => Path.Combine(dataDirectory, "zenzai-servers");
 
     private readonly string _serverRecords;
     private string? _pidFile;
