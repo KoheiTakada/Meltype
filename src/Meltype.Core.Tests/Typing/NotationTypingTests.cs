@@ -1249,4 +1249,28 @@ public static class NotationTypingTests
             Assert.Equal(expected, EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, text), before, after, english, numbers: true).Text, text);
         }
     }
+
+    [Fact]
+    public static void AngleBrackets_FollowSymbolSettingAroundEnglish()
+    {
+        // 「記号の形」で < > を全角にしても、英語を囲むと > だけ半角になっていた (＜PP>)。( ) { } [ ] と同じく、決めた形にする
+        foreach (var (typed, expected) in new[]
+        {
+            ("<PP>", "＜PP＞"), ("<PP>desu", "＜PP＞です"), ("kore<PP>", "これ＜PP＞"), ("<PP><QQ>", "＜PP＞＜QQ＞"), ("<kyou>", "＜きょう＞"), ("<taro@example.com>", "＜taro@example.com＞"),
+            // 英語の中で開いた組・対の < が無い > は、英語の中の記号なので打ったまま
+            ("List<int>", "List<int>"), ("x<y", "x<y"), ("PP>", "PP>"),
+        })
+        {
+            var k = new Keyboard { Symbols = { ["<"] = "＜", [">"] = "＞" } };
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+        var half = new Keyboard { Symbols = { ["<"] = "<", [">"] = ">" } };
+        half.Type("<PP>\n");
+        Assert.Equal("<PP>", half.Host.Document);
+        // Space で変換しても同じ
+        var converted = new Keyboard { Symbols = { ["<"] = "＜", [">"] = "＞" } };
+        converted.Type("<PP> \n");
+        Assert.Equal("＜PP＞", converted.Host.Document.TrimEnd());
+    }
 }
