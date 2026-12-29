@@ -1,16 +1,27 @@
 diff --git a/src/base/system_util.cc b/src/base/system_util.cc
-index 0981fa1..2a6b0dc 100644
+index 0981fa1..f4b12ed 100644
 --- a/src/base/system_util.cc
 +++ b/src/base/system_util.cc
-@@ -168,6 +168,11 @@ void UserProfileDirectoryImpl::SetDir(const std::string& dir) {
+@@ -168,6 +168,22 @@ void UserProfileDirectoryImpl::SetDir(const std::string& dir) {
  }
  
  std::string UserProfileDirectoryImpl::GetUserProfileDirectory() const {
 +  // Meltype: the profile (and the IPC key file in it) is Meltype's own, not
 +  // that of a Mozc the user installed.
++#ifdef _WIN32
++  // Fix: read the value as UTF-16. getenv() returns ANSI code page text,
++  // which breaks a path with non-ASCII characters.
++  wchar_t value[32768];
++  const DWORD length = ::GetEnvironmentVariableW(
++      L"MELTYPE_MOZC_PROFILE", value, static_cast<DWORD>(std::size(value)));
++  if (length > 0 && length < std::size(value)) {
++    return win32::WideToUtf8(std::wstring_view(value, length));
++  }
++#else   // _WIN32
 +  if (std::string dir = Environ::GetEnv("MELTYPE_MOZC_PROFILE"); !dir.empty()) {
 +    return dir;
 +  }
++#endif  // _WIN32
    if constexpr (port::IsChromeos()) {
      // TODO(toka): Must use passed in user profile dir which passed in. If mojo
      // platform the user profile is determined on runtime.
