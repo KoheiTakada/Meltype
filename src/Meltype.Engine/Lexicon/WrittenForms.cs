@@ -18,10 +18,13 @@ internal readonly unsafe struct WrittenForms
     /// <param name="alphabet">The characters, the most frequent first.</param>
     public WrittenForms(ReadOnlySpan<int> blocks, ReadOnlySpan<char> alphabet, ReadOnlySpan<byte> bytes)
     {
-        _words = new FrontCoded(blocks, bytes);
+        if (alphabet.Length > char.MaxValue + 1) throw new InvalidDataException("corrupt alphabet");
         fixed (char* a = alphabet) _alphabet = a;
         (_letters, _firstOfTwo) = (alphabet.Length, FirstOfTwo(alphabet.Length));
+        _words = new FrontCoded(blocks, bytes, _letters, _firstOfTwo);
     }
+
+    public int Count => _words.Count;
 
     public string this[int index]
     {

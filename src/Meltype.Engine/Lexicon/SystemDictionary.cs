@@ -48,7 +48,7 @@ public readonly record struct DictEntry(string Reading, string Surface, int Lid,
 /// <summary>The compiled dictionary (meltype.dic): words by reading, the connection costs between parts of speech and
 /// the bunsetsu boundary rules. Built by <see cref="DictionaryBuilder"/> from the Mozc OSS data, the Mozc-UT
 /// dictionaries and the Meltype word dictionaries. The file is mapped into memory (read only, shared by every session):
-/// only the pages that conversion touches are loaded, and the system may drop them again under memory pressure.</summary>
+/// the system may drop its pages again under memory pressure.</summary>
 public sealed unsafe class SystemDictionary : IDisposable
 {
     internal const string Magic = "MLTDIC08";
@@ -81,17 +81,19 @@ public sealed unsafe class SystemDictionary : IDisposable
         _pinned = pinned;
         try
         {
-            Validate(out _posCount, out _spellingCount, out _sections, out var pos);
-            Pos = pos;
+            (_posCount, _spellingCount, _sections) = ReadHeader(Data);
+            Pos = ReadPos();
             var weights = _sections[(int)Section.Weights];
             Weights = new WordWeights(_base + weights.Offset, weights.Length);
             _connections = new ConnectionTable(Bytes(Section.Connection), _posCount);
             Readings = new SortedWords(Ints(Section.ReadingBlocks), Chars(Section.ReadingAlphabet), Bytes(Section.Readings));
             _entryStarts = new PackedStarts(Bytes(Section.EntryStarts), Readings.Count, Entries.Length);
             _surfaces = new WrittenForms(Ints(Section.SurfaceBlocks), Chars(Section.SurfaceAlphabet), Bytes(Section.Surfaces));
+            ValidateEntries();
+            ValidateSpellings();
             English = new EnglishWords(new SortedWords(Ints(Section.EnglishBlocks), Chars(Section.EnglishAlphabet), Bytes(Section.EnglishWords)),
                 Ints(Section.EnglishRows), MemoryMarshal.Cast<byte, RawEnglish>(Bytes(Section.English)), MemoryMarshal.Cast<byte, uint>(Bytes(Section.EnglishMeanings)),
-                MemoryMarshal.Cast<byte, short>(Bytes(Section.EnglishLetters)));
+                MemoryMarshal.Cast<byte, short>(Bytes(Section.EnglishLetters)), _surfaces.Count);
         }
         catch
         {
@@ -102,41 +104,87 @@ public sealed unsafe class SystemDictionary : IDisposable
 
     private ReadOnlySpan<byte> Data => new(_base, _length);
 
-    private void Validate(out int posCount, out int spellingCount, out (int Offset, int Length)[] sections, out PosTable pos)
+    private static (int PosCount, int SpellingCount, (int Offset, int Length)[] Sections) ReadHeader(ReadOnlySpan<byte> data)
     {
-        var data = Data;
         if (data.Length < 64 || Encoding.ASCII.GetString(data[..8]) != Magic)
             throw new InvalidDataException("not a Meltype dictionary (bad magic)");
         int p = 8;
-        posCount = BinaryPrimitives.ReadInt32LittleEndian(data[p..]); p += 4;
-        spellingCount = BinaryPrimitives.ReadInt32LittleEndian(data[p..]); p += 4;
+        int posCount = BinaryPrimitives.ReadInt32LittleEndian(data[p..]); p += 4;
+        int spellingCount = BinaryPrimitives.ReadInt32LittleEndian(data[p..]); p += 4;
         if (data.Length < p + SectionCount * 8) throw new InvalidDataException("corrupt section table");
-        sections = new (int, int)[SectionCount];
+        var sections = new (int, int)[SectionCount];
         for (int i = 0; i < SectionCount; i++)
         {
             int off = BinaryPrimitives.ReadInt32LittleEndian(data[p..]); p += 4;
             int len = BinaryPrimitives.ReadInt32LittleEndian(data[p..]); p += 4;
-            // sections of ints, chars and entries must be aligned to their element size
-            if (off < 0 || len < 0 || (long)off + len > data.Length || off % 4 != 0) throw new InvalidDataException("corrupt section table");
+            // MemoryMarshal.Cast silently drops an incomplete final element.
+            int size = (Section)i switch
+            {
+                Section.PosOffsets or Section.ReadingBlocks or Section.SurfaceBlocks or Section.Spellings
+                    or Section.EnglishBlocks or Section.EnglishRows or Section.EnglishMeanings => sizeof(int),
+                Section.PosChars or Section.ReadingAlphabet or Section.SurfaceAlphabet or Section.SpellingChars
+                    or Section.EnglishAlphabet or Section.EnglishLetters => sizeof(char),
+                Section.Entries => sizeof(RawEntry),
+                Section.Classes => sizeof(RawClass),
+                Section.BySurface => sizeof(UInt24),
+                Section.English => sizeof(RawEnglish),
+                _ => 1,
+            };
+            if (off < 0 || len < 0 || (long)off + len > data.Length || off % 4 != 0 || len % size != 0)
+                throw new InvalidDataException("corrupt section table");
             sections[i] = (off, len);
         }
-        _sectionsForValidation = sections;
         if (posCount <= 0 || spellingCount < 0) throw new InvalidDataException("corrupt header");
+        return (posCount, spellingCount, sections);
+    }
+
+    private PosTable ReadPos()
+    {
         var posOffsets = Ints(Section.PosOffsets);
         var posChars = Chars(Section.PosChars);
-        if (posOffsets.Length != posCount + 1) throw new InvalidDataException("corrupt part-of-speech table");
-        if (Bytes(Section.Boundary).Length < ((long)posCount * posCount + 7) / 8) throw new InvalidDataException("corrupt boundary table");
-        var features = new List<string>(posCount);
-        for (int i = 0; i < posCount; i++)
+        if (posOffsets.Length != _posCount + 1L) throw new InvalidDataException("corrupt part-of-speech table");
+        if (Bytes(Section.Boundary).Length < ((long)_posCount * _posCount + 7) / 8) throw new InvalidDataException("corrupt boundary table");
+        var features = new List<string>(_posCount);
+        for (int i = 0; i < _posCount; i++)
         {
             int a = posOffsets[i], b = posOffsets[i + 1];
             if (a < 0 || b < a || b > posChars.Length) throw new InvalidDataException("corrupt part-of-speech table");
             features.Add(posChars[a..b].ToString());
         }
-        pos = new PosTable(features);
+        return new PosTable(features);
     }
 
-    private (int Offset, int Length)[]? _sectionsForValidation;
+    private void ValidateEntries()
+    {
+        var classes = MemoryMarshal.Cast<byte, RawClass>(Bytes(Section.Classes));
+        foreach (var c in classes)
+            if (c.Lid >= _posCount || c.Rid >= _posCount) throw new InvalidDataException("corrupt word class");
+
+        var entries = Entries;
+        // PieceAt must find a reading for every entry reachable from BySurface.
+        if (_entryStarts[Readings.Count] != entries.Length) throw new InvalidDataException("corrupt entry index");
+        foreach (var entry in entries)
+        {
+            var surface = entry.Surface;
+            if (entry.Class >= classes.Length || surface.Value >= _surfaces.Count && surface != RawEntry.AsRead && surface != RawEntry.InKatakana)
+                throw new InvalidDataException("corrupt entry");
+        }
+        foreach (var index in MemoryMarshal.Cast<byte, UInt24>(Bytes(Section.BySurface)))
+            if (index.Value >= entries.Length) throw new InvalidDataException("corrupt surface index");
+    }
+
+    private void ValidateSpellings()
+    {
+        var table = Ints(Section.Spellings);
+        var chars = Chars(Section.SpellingChars);
+        if (table.Length != (long)_spellingCount * 3) throw new InvalidDataException("corrupt spelling table");
+        for (int i = 0; i < table.Length; i += 3)
+        {
+            int offset = table[i];
+            if ((uint)offset >= (uint)chars.Length || chars[offset] > chars.Length - offset - 1 || (uint)table[i + 1] >= (uint)_surfaces.Count)
+                throw new InvalidDataException("corrupt spelling");
+        }
+    }
 
     internal enum Section
     {
@@ -197,7 +245,7 @@ public sealed unsafe class SystemDictionary : IDisposable
         }
     }
 
-    /// <summary>A dictionary in memory (tests, and tools that build one).</summary>
+    /// <summary>Load in place. The caller must keep the bytes unchanged until disposal.</summary>
     public static SystemDictionary Load(byte[] data)
     {
         var pin = GCHandle.Alloc(data, GCHandleType.Pinned);
@@ -231,7 +279,7 @@ public sealed unsafe class SystemDictionary : IDisposable
 
     private ReadOnlySpan<byte> Bytes(Section s)
     {
-        var sec = (_sections ?? _sectionsForValidation!)[(int)s];
+        var sec = _sections[(int)s];
         return Data.Slice(sec.Offset, sec.Length);
     }
     private ReadOnlySpan<int> Ints(Section s) => MemoryMarshal.Cast<byte, int>(Bytes(s));

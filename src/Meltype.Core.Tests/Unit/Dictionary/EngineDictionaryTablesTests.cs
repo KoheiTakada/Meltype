@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Meltype.Engine.Lexicon;
+using Section = Meltype.Engine.Lexicon.SystemDictionary.Section;
 
 namespace Meltype.Tests;
 
@@ -63,15 +64,16 @@ public static class EngineDictionaryTablesTests
         Assert.All(Enumerable.Range(0, packed.Count), i => Assert.Equal((i, i), (packed.PieceAt(starts[i]), packed.PieceAt(starts[i + 1] - 1))));
     }
 
-    [Fact]
-    public static void ConnectionTable_KeepsEveryCost()
+    [Theory]
+    [InlineData(64)]
+    [InlineData(130)]
+    public static void ConnectionTable_KeepsEveryCost(int count)
     {
-        const int Count = 130;
-        short[] costs = [.. Enumerable.Range(0, Count * Count).Select(i => (short)(i * 31 % 11 < 8 ? i / Count * 10 : i % 7919 - 3000))];
-        var bytes = ConnectionTable.Pack(costs, Count);
+        short[] costs = [.. Enumerable.Range(0, count * count).Select(i => (short)(i * 31 % 11 < 8 ? i / count * 10 : i % 7919 - 3000))];
+        var bytes = ConnectionTable.Pack(costs, count);
         using var pinned = new Pinned(bytes);
-        var table = new ConnectionTable(bytes, Count);
-        for (var i = 0; i < costs.Length; i++) Assert.Equal(costs[i], table[i / Count, i % Count]);
+        var table = new ConnectionTable(bytes, count);
+        for (var i = 0; i < costs.Length; i++) Assert.Equal(costs[i], table[i / count, i % count]);
     }
 
     [Fact]
@@ -91,6 +93,193 @@ public static class EngineDictionaryTablesTests
         for (var i = 5000; i < 100_000; i++) Assert.Equal(0, read[Key(i)]);
 
         static ulong Key(int i) => WordWeights.Next((uint)i / 50, (uint)i % 50 + 1);
+    }
+
+    [Fact]
+    public static void ConnectionTable_RejectsInconsistentRanksAndPadding()
+    {
+        Assert.Throws<InvalidDataException>(() => new ConnectionTable([], int.MaxValue));
+        const int Count = 65, Words = Count * 2;
+        var costs = new short[Count * Count];
+        costs[0] = costs[64] = 1;
+        var bytes = ConnectionTable.Pack(costs, Count);
+        using var pinned = new Pinned(bytes);
+        var first = MemoryMarshal.Cast<byte, int>(bytes.AsSpan(Words * sizeof(ulong), (Count + 1) * sizeof(int)));
+        var before = MemoryMarshal.Cast<byte, ushort>(bytes.AsSpan(Words * sizeof(ulong) + (Count + 1) * sizeof(int) + Count * sizeof(short)));
+        before[1] = ushort.MaxValue;
+        Reject();
+        before[1] = 0;
+        Reject();
+        before[1] = 1;
+        first[0] = 1;
+        Reject();
+        first[0] = 0;
+        first[1] = 1;
+        Reject();
+        first[1] = 2;
+        first[Count] = -1;
+        Reject();
+        first[Count] = 2;
+        bytes[8] = 2; // Same popcount, but the bit is beyond the last column.
+        Reject();
+
+        void Reject() => Assert.Throws<InvalidDataException>(() => new ConnectionTable(bytes, Count));
+    }
+
+    [Fact]
+    public static void PackedStarts_RejectsInvalidIntermediateStartsAndSizeOverflow()
+    {
+        var bytes = PackedStarts.Pack([0, 1, 2, 3]);
+        using var pinned = new Pinned(bytes);
+        MemoryMarshal.Cast<byte, ushort>(bytes)[3] = 3;
+        Assert.Throws<InvalidDataException>(() => new PackedStarts(bytes, 3, 3));
+        var blocks = PackedStarts.Pack(new int[258]);
+        using var pinnedBlocks = new Pinned(blocks);
+        MemoryMarshal.Cast<byte, int>(blocks)[1] = -1;
+        MemoryMarshal.Cast<byte, ushort>(blocks)[^1] = 1;
+        Assert.Throws<InvalidDataException>(() => new PackedStarts(blocks, 257, 0));
+        MemoryMarshal.Cast<byte, int>(blocks)[1] = int.MaxValue;
+        Assert.Throws<InvalidDataException>(() => new PackedStarts(blocks, 257, int.MaxValue));
+        // The declared size is 2^32 + 6 bytes.
+        Assert.Throws<InvalidDataException>(() => new PackedStarts(new byte[6], 2_130_836_488, 0));
+    }
+
+    [Fact]
+    public static unsafe void WordWeights_RejectsTablesWithoutAProbeTerminator()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WordWeights(-2));
+        var own = new WordWeights(0);
+        Assert.Throws<InvalidOperationException>(() => own[1] = 1);
+        Assert.Equal(0, own[2]);
+        var bytes = own.Bytes.ToArray();
+        using var pinned = new Pinned(bytes);
+        var slots = (byte*)Marshal.UnsafeAddrOfPinnedArrayElement(bytes, 0);
+        bytes[0] = 1;
+        Assert.Equal(0, new WordWeights(slots, bytes.Length)[2]);
+        bytes[^1] = 1;
+        Assert.Throws<InvalidDataException>(() => new WordWeights(slots, bytes.Length));
+    }
+
+    [Fact]
+    public static void Dictionary_ReadsFourByteAlignedTables()
+    {
+        var data = DictionaryBytes();
+        using var dictionary = SystemDictionary.Load(data);
+        Assert.Equal(0, dictionary.Connection(0, 0));
+        Assert.Equal("犬", Assert.Single(dictionary.Lookup("いぬ")).Surface);
+        Assert.Equal("いぬ", Assert.Single(dictionary.WrittenAs("犬")).Reading);
+        Assert.Equal("犬", Assert.Single(dictionary.LookupSpelling("dog")).Surface);
+        Assert.Equal("犬", dictionary.JapaneseFor(0));
+    }
+
+    [Fact]
+    public static void Dictionary_RejectsBrokenEntryReferences()
+    {
+        Reject(Section.Entries, b => b[..^1]);
+        Reject(Section.Entries, _ => Table<RawEntry>([new() { Class = 1 }]));
+        Reject(Section.Entries, _ => Table<RawEntry>([new() { Surface = new UInt24(1) }]));
+        Reject(Section.Classes, _ => Table<RawClass>([new(0, 1, WordFlags.None)]));
+        Reject(Section.Classes, _ => Table<RawClass>([new(1, 0, WordFlags.None)]));
+        Reject(Section.BySurface, _ => Table<UInt24>([new(1)]));
+        Reject(Section.EntryStarts, _ => PackedStarts.Pack([0, 0]));
+    }
+
+    [Fact]
+    public static void Dictionary_RejectsInvalidSpellings()
+    {
+        Reject(Section.Spellings, b => b[..^1]);
+        Reject(Section.Spellings, b => b[..^sizeof(int)]);
+        Reject(Section.Spellings, _ => Table<int>([-1, 0, 0]));
+        Reject(Section.Spellings, _ => Table<int>([4, 0, 0]));
+        Reject(Section.Spellings, _ => Table<int>([0, 1, 0]));
+        Reject(Section.SpellingChars, b => b[..^2]);
+        var data = DictionaryBytes();
+        MemoryMarshal.Cast<byte, int>(data)[3] = int.MaxValue;
+        Assert.Throws<InvalidDataException>(() => SystemDictionary.Load(data));
+    }
+
+    [Fact]
+    public static void Dictionary_RejectsInvalidEnglishReferences()
+    {
+        Reject(Section.EnglishRows, _ => Table<int>([-1]));
+        Reject(Section.EnglishRows, _ => Table<int>([1]));
+        Reject(Section.English, _ => Table<RawEnglish>([new() { FirstMeaning = int.MaxValue, MeaningCount = 1 }]));
+        Reject(Section.English, _ => Table<RawEnglish>([new() { FirstMeaning = -1 }]));
+        Reject(Section.English, _ => Table<RawEnglish>([new() { MeaningCount = 1 }]));
+        Reject(Section.English, _ => Table<RawEnglish>([new() { Written = 1 }]));
+        Reject(Section.English, _ => Table<RawEnglish>([new() { Japanese = 1 }]));
+        Reject(Section.EnglishLetters, b => b[..^1]);
+    }
+
+    [Fact]
+    public static void Dictionary_RejectsBrokenWordBlocksAndAlphabetReferences()
+    {
+        Reject(Section.ReadingBlocks, _ => Table<int>([1, 1]));
+        Reject(Section.Readings, _ => [0x11, 0]);
+        Reject(Section.Readings, _ => [0x0f]);
+        Reject(Section.Readings, b => b[..^1]);
+        Reject(Section.Readings, _ => [1, 2]);
+        Reject(Section.EnglishWords, _ => [1, 3]);
+        Reject(Section.Surfaces, _ => [1, 1]);
+        var (blocks, _, _) = WrittenForms.Pack(["犬"]);
+        Assert.Throws<InvalidDataException>(() => new WrittenForms(Cast<int>(blocks), new char[257], [1, 255]));
+        Assert.Throws<InvalidDataException>(() => new WrittenForms(Cast<int>(blocks), new char[257], [2, 255, 2]));
+    }
+
+    [Fact]
+    public static void SortedWords_RejectsPrefixesThatExceedThePreviousWordOrBuffer()
+    {
+        var (blocks, alphabet, _) = SortedWords.Pack(["a", "aa"]);
+        Assert.Throws<InvalidDataException>(() => new SortedWords(Cast<int>(blocks), Cast<char>(alphabet), [1, 0, 0x20]));
+        byte[] tooLong = [1, 0, 0x1f, byte.MaxValue, .. new byte[FrontCoded.Longest]];
+        Assert.Throws<InvalidDataException>(() => new SortedWords(Cast<int>(blocks), Cast<char>(alphabet), tooLong));
+    }
+
+    private static void Reject(Section section, Func<byte[], byte[]> corrupt)
+    {
+        var data = DictionaryBytes(tables => tables[section] = corrupt(tables[section]));
+        Assert.Throws<InvalidDataException>(() => SystemDictionary.Load(data));
+    }
+
+    private static byte[] Table<T>(ReadOnlySpan<T> values) where T : struct => MemoryMarshal.AsBytes(values).ToArray();
+
+    private static byte[] DictionaryBytes(Action<Dictionary<Section, byte[]>>? corrupt = null)
+    {
+        var tables = new Dictionary<Section, byte[]>
+        {
+            [Section.PosOffsets] = Table<int>([0, 1]),
+            [Section.PosChars] = Table<char>("名"),
+            [Section.Connection] = ConnectionTable.Pack([0], 1),
+            [Section.Boundary] = [0],
+            [Section.EntryStarts] = PackedStarts.Pack([0, 1]),
+            [Section.Entries] = Table<RawEntry>([default]),
+            [Section.Classes] = Table<RawClass>([default]),
+            [Section.Spellings] = Table<int>([0, 0, 0]),
+            [Section.SpellingChars] = Table<char>("\u0003dog"),
+            [Section.BySurface] = Table<UInt24>([default]),
+            [Section.Weights] = new WordWeights(0).Bytes.ToArray(),
+            [Section.EnglishRows] = Table<int>([0]),
+            [Section.English] = Table<RawEnglish>([new() { Written = -1, Japanese = 0 }]),
+            [Section.EnglishLetters] = new byte[LetterCosts.Size * sizeof(short)],
+        };
+        (tables[Section.ReadingBlocks], tables[Section.ReadingAlphabet], tables[Section.Readings]) = SortedWords.Pack(["いぬ"]);
+        (tables[Section.SurfaceBlocks], tables[Section.SurfaceAlphabet], tables[Section.Surfaces]) = WrittenForms.Pack(["犬"]);
+        (tables[Section.EnglishBlocks], tables[Section.EnglishAlphabet], tables[Section.EnglishWords]) = SortedWords.Pack(["dog"]);
+        corrupt?.Invoke(tables);
+        var offset = 16 + SystemDictionary.SectionCount * 8;
+        var data = new byte[offset + tables.Values.Sum(b => (b.Length + 3) & ~3)];
+        "MLTDIC08"u8.CopyTo(data);
+        var header = MemoryMarshal.Cast<byte, int>(data);
+        header[2] = header[3] = 1;
+        for (int i = 0; i < SystemDictionary.SectionCount; i++)
+        {
+            var bytes = tables.GetValueOrDefault((Section)i) ?? [];
+            header[4 + i * 2] = offset;
+            header[5 + i * 2] = bytes.Length;
+            bytes.CopyTo(data, offset);
+            offset += (bytes.Length + 3) & ~3;
+        }
+        return data;
     }
 
     private static ReadOnlySpan<T> Cast<T>(byte[] bytes) where T : struct => MemoryMarshal.Cast<byte, T>(bytes);

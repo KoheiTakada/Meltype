@@ -20,7 +20,7 @@ internal readonly unsafe struct SortedWords
     public SortedWords(ReadOnlySpan<int> blocks, ReadOnlySpan<char> alphabet, ReadOnlySpan<byte> bytes)
     {
         if (alphabet.Length > byte.MaxValue + 1) throw new InvalidDataException("corrupt alphabet");
-        _words = new FrontCoded(blocks, bytes);
+        _words = new FrontCoded(blocks, bytes, alphabet.Length);
         fixed (char* a = alphabet) _alphabet = a;
         _letters = alphabet.Length;
         _asciiMap = new short[128];

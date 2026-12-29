@@ -19,14 +19,21 @@ internal readonly unsafe struct PackedStarts
     public PackedStarts(ReadOnlySpan<byte> bytes, int count, int end)
     {
         int blocks = (count >> BlockBits) + 1;
-        if (count < 0 || bytes.Length != blocks * sizeof(int) + (count + 1) * sizeof(ushort)) throw new InvalidDataException("corrupt index");
+        if (count < 0 || bytes.Length != blocks * sizeof(int) + (count + 1L) * sizeof(ushort)) throw new InvalidDataException("corrupt index");
         fixed (byte* b = bytes)
         {
             _blocks = (int*)b;
             _within = (ushort*)(b + blocks * sizeof(int));
         }
         Count = count;
-        if (this[0] != 0 || this[count] > end) throw new InvalidDataException("corrupt index");
+        if (this[0] != 0 || end < 0) throw new InvalidDataException("corrupt index");
+        int previous = 0;
+        for (int i = 1; i <= count; i++)
+        {
+            int start = this[i];
+            if (start < previous || start > end) throw new InvalidDataException("corrupt index");
+            previous = start;
+        }
     }
 
     /// <summary>How many pieces there are.</summary>

@@ -22,13 +22,57 @@ internal readonly unsafe struct FrontCoded
     private readonly int _length;
 
     /// <param name="blocks">Where each block starts, and after them how many words there are.</param>
-    public FrontCoded(ReadOnlySpan<int> blocks, ReadOnlySpan<byte> bytes)
+    public FrontCoded(ReadOnlySpan<int> blocks, ReadOnlySpan<byte> bytes, int letters, int firstOfTwo = 256)
     {
-        if (blocks.Length == 0 || blocks[^1] < 0 || (blocks[^1] + InBlock) >> BlockBits != blocks.Length - 1 || blocks[..^1].ContainsAnyExceptInRange(0, bytes.Length))
+        if (blocks.Length == 0 || blocks[^1] < 0 || (blocks[^1] + (long)InBlock) >> BlockBits != blocks.Length - 1)
             throw new InvalidDataException("corrupt words");
+        Validate(blocks, bytes, letters, firstOfTwo);
         fixed (int* b = blocks) _blocks = b;
         fixed (byte* b = bytes) _bytes = b;
         (Count, _length) = (blocks[^1], bytes.Length);
+    }
+
+    private static void Validate(ReadOnlySpan<int> blocks, ReadOnlySpan<byte> bytes, int letters, int firstOfTwo)
+    {
+        var reader = new Reader(bytes);
+        Span<byte> word = stackalloc byte[Longest];
+        int previous = 0;
+        for (int i = 0; i < blocks[^1]; i++)
+        {
+            if ((i & InBlock) == 0)
+            {
+                if (blocks[i >> BlockBits] != bytes.Length - reader.Remaining) throw new InvalidDataException("corrupt word block");
+                previous = 0;
+            }
+            try
+            {
+                reader.MoveNext();
+            }
+            catch (Exception e) when (e is IndexOutOfRangeException or ArgumentOutOfRangeException)
+            {
+                throw new InvalidDataException("truncated word", e);
+            }
+            if (reader.Shared > previous || reader.Length > Longest) throw new InvalidDataException("corrupt word prefix");
+            previous = reader.Length;
+            if (firstOfTwo == 256)
+            {
+                foreach (byte letter in reader.Rest)
+                    if (letter >= letters) throw new InvalidDataException("corrupt letter");
+            }
+            else
+            {
+                // A shared prefix may end in the middle of a two-byte letter.
+                reader.Rest.CopyTo(word[reader.Shared..]);
+                for (int j = 0; j < previous; j++)
+                {
+                    int letter = word[j];
+                    if (letter < firstOfTwo) continue;
+                    if (++j == previous || firstOfTwo + ((letter - firstOfTwo) << 8) + word[j] >= letters)
+                        throw new InvalidDataException("corrupt written form");
+                }
+            }
+        }
+        if (reader.Remaining != 0) throw new InvalidDataException("corrupt words");
     }
 
     public int Count { get; }
@@ -154,6 +198,7 @@ internal readonly unsafe struct FrontCoded
     {
         private ReadOnlySpan<byte> _bytes = bytes;
 
+        public readonly int Remaining => _bytes.Length;
         public int Shared { get; private set; }
 
         /// <summary>What the word has after the bytes that it shares.</summary>
