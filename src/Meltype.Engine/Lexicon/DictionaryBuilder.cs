@@ -263,12 +263,18 @@ public sealed partial class DictionaryBuilder
         return added;
     }
 
+    /// <summary>The (reading, surface, lid, rid) tuples already present in Mozc's OSS dictionary at high (rare) cost.</summary>
+    private HashSet<(string, string, ushort, ushort)>? _mozcRareExact;
+
     /// <summary>Adds the words of a Meltype word dictionary file, for <paramref name="cost"/> instead of that of their class if it is
-    /// given.</summary>
-    public int AddWordDictionary(string path, WordFlags extraFlags = WordFlags.None, int? cost = null)
+    /// given. When <paramref name="keepRareMozcCost"/> is true, entries whose exact (reading, surface, POS) already exist in Mozc's
+    /// OSS dictionary at rare cost (>= 7500, e.g. 下属調 8077) are skipped so Meltype's flat base cost does not make them beat common words.</summary>
+    public int AddWordDictionary(string path, WordFlags extraFlags = WordFlags.None, int? cost = null, bool keepRareMozcCost = false)
     {
         var pos = Pos;
         int added = 0;
+        if (keepRareMozcCost) _mozcRareExact ??= _items.Where(i => (i.Flags & WordFlags.Meltype) == 0 && i.Cost >= 7500 && _mozcWords?.Contains((i.Reading, i.Surface)) != false)
+            .Select(i => (i.Reading, i.Surface, i.Lid, i.Rid)).ToHashSet();
         foreach (var w in WordDictionaryFile.Parse(File.ReadLines(path), Path.GetFileName(path)))
         {
             var baseFlags = WordFlags.Meltype | extraFlags | (w.Class == WordClass.Symbol ? WordFlags.Symbol : 0);
@@ -281,6 +287,7 @@ public sealed partial class DictionaryBuilder
                 var flags = baseFlags | r.Flags;
                 foreach (var (surface, reading, id) in Expand(w.Surface, r.Reading.ToLowerInvariant(), w.Class, pos))
                 {
+                    if (keepRareMozcCost && _mozcRareExact!.Contains((reading, surface, (ushort)id, (ushort)id))) continue;
                     _items.Add(new Item(reading, surface, (ushort)id, (ushort)id, (short)Math.Min(wordCost + FlagCost(r.Flags), short.MaxValue), flags));
                     added++;
                 }
@@ -607,21 +614,55 @@ public sealed partial class DictionaryBuilder
     /// <summary>Adds the pairs of a file of cues (<see cref="WordWeights.ReadCues"/>).</summary>
     public void AddCues(string path)
     {
+        var pos = Pos;
         var minCost = new Dictionary<string, int>(StringComparer.Ordinal);
+        var minContentCost = new Dictionary<string, int>(StringComparer.Ordinal);
         var wordCost = new Dictionary<(string Reading, string Surface), int>();
+        var contentWordCost = new Dictionary<(string Reading, string Surface), int>();
         foreach (var item in _items)
         {
             minCost[item.Reading] = Math.Min(minCost.GetValueOrDefault(item.Reading, int.MaxValue), item.Cost);
             var key = (item.Reading, item.Surface);
             wordCost[key] = Math.Min(wordCost.GetValueOrDefault(key, int.MaxValue), item.Cost);
+            if (pos.Kind(item.Lid) is not (PosKind.Suffix or PosKind.Particle or PosKind.AuxVerb))
+            {
+                minContentCost[item.Reading] = Math.Min(minContentCost.GetValueOrDefault(item.Reading, int.MaxValue), item.Cost);
+                contentWordCost[key] = Math.Min(contentWordCost.GetValueOrDefault(key, int.MaxValue), item.Cost);
+            }
+        }
+        var entries = WordWeights.ReadCueEntries(path).ToList();
+        // A symmetric Near(word, cue) weight also boosts cue when word appears. When word is already the cheapest
+        // content candidate for its reading (e.g. きょく→曲) and cue is a non-default target of another rule
+        // (e.g. てんちょう→転調, ひょうし→拍子) that does not list word as a cue, skip the pair so 曲 does not
+        // pull 店長の好きな曲 → 転調の好きな曲 or 曲の表紙 → 曲の拍子.
+        var nonDefaultTargets = new HashSet<uint>();
+        var targetCues = new Dictionary<uint, HashSet<uint>>();
+        foreach (var (reading, surface, _, word, cue) in entries)
+        {
+            if (contentWordCost.TryGetValue((reading, surface), out var c) && minContentCost.TryGetValue(reading, out var best) && c > best)
+                nonDefaultTargets.Add(word);
+            if (!targetCues.TryGetValue(word, out var set)) targetCues[word] = set = [];
+            set.Add(cue);
         }
         var seen = new HashSet<(uint Word, uint Cue)>();
-        foreach (var (reading, surface, word, cue) in WordWeights.ReadCueEntries(path))
+        var phrases = _items.Where(i => (i.Flags & WordFlags.Meltype) != 0 && (i.Flags & WordFlags.Emoji) == 0 && i.Surface.Length >= 4)
+            .Select(i => i.Surface).Distinct(StringComparer.Ordinal).ToList();
+        foreach (var (reading, surface, cueText, word, cue) in entries)
         {
             if (!seen.Add((word, cue))) continue;
+            bool isDefault = contentWordCost.TryGetValue((reading, surface), out var cc) && minContentCost.TryGetValue(reading, out var bestContent) && cc <= bestContent;
+            if (isDefault && nonDefaultTargets.Contains(cue) && !(targetCues.TryGetValue(cue, out var reverse) && reverse.Contains(word)))
+                continue;
             int cost = wordCost.GetValueOrDefault((reading, surface), 0);
             int gap = cost > 0 && minCost.TryGetValue(reading, out var best) ? Math.Max(0, cost - best) : 0;
-            AddNear(word, cue, cost >= 8000 && gap > 2000 ? -(gap + 500) : WordWeights.Cue);
+            int weight = cost >= 8000 && gap > 2000 ? -(gap + 500) : WordWeights.Cue;
+            AddNear(word, cue, weight);
+            // A multi-word Meltype phrase (e.g. 長調から短調) collapses its ending cue word (短調) into one node,
+            // so also link phrases ending with the cue text so 長調から短調に転調 still fires the cue for 転調.
+            if (cueText.Length >= 2)
+                foreach (var phrase in phrases)
+                    if (phrase.Length > cueText.Length && phrase.EndsWith(cueText, StringComparison.Ordinal))
+                        AddNear(word, WordWeights.Id(phrase), weight);
         }
     }
 
@@ -656,7 +697,7 @@ public sealed partial class DictionaryBuilder
             foreach (var (name, feature) in UtDictionaries)
                 b.AddUtDictionary(Path.Combine(utDir, $"mozcdic-ut-{name}.txt"), feature);
         foreach (var f in Directory.GetFiles(Path.Combine(dictionariesDir, "words"), "*.txt").Order(StringComparer.Ordinal))
-            b.AddWordDictionary(f);
+            b.AddWordDictionary(f, keepRareMozcCost: true);
         var special = Path.Combine(dictionariesDir, "special");
         var engine = Path.Combine(dictionariesDir, "engine");
         foreach (var name in (string[])["latin-compounds.txt", "modern.txt"])

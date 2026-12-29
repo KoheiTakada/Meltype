@@ -69,20 +69,26 @@ public sealed unsafe class WordWeights
     public static IEnumerable<(uint Word, uint Cue)> ReadCues(string path) =>
         ReadCueEntries(path).Select(e => (e.Word, e.Cue));
 
-    internal static IEnumerable<(string Reading, string Surface, uint Word, uint Cue)> ReadCueEntries(string path)
+    internal static IEnumerable<(string Reading, string Surface, string CueText, uint Word, uint Cue)> ReadCueEntries(string path)
     {
         foreach (var line in File.ReadLines(path))
         {
             if (line.StartsWith('#') || line.Split(" : ") is not [var head, var cues] || head.Split(' ') is not [var reading, var word]) continue;
             foreach (var cue in cues.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
-                yield return (reading, word, Id(Stem(word)), Id(cue));
-                if (Stem(cue).Length < cue.Length) yield return (reading, word, Id(Stem(word)), Id(Stem(cue)));
+                yield return (reading, word, cue, Id(Stem(word)), Id(cue));
+                var stem = Stem(cue);
+                if (stem.Length < cue.Length) yield return (reading, word, stem.ToString(), Id(Stem(word)), Id(stem));
             }
         }
 
-        // 暑 for 暑い: the part of a verb or an adjective that the converter knows it by
-        static ReadOnlySpan<char> Stem(string word) => word.AsSpan(0, word.AsSpan().LastIndexOfAnyInRange('一', '龯') is >= 0 and var last ? last + 1 : word.Length);
+        // 暑 for 暑い, サビ for サビで: the stem of a verb/adjective or a katakana word before a particle
+        static ReadOnlySpan<char> Stem(string word)
+        {
+            var span = word.AsSpan();
+            int last = Math.Max(span.LastIndexOfAnyInRange('一', '龯'), span.LastIndexOfAnyInRange('ァ', 'ヶ'));
+            return span[..(last >= 0 ? last + 1 : word.Length)];
+        }
     }
 
     public int this[ulong key]
