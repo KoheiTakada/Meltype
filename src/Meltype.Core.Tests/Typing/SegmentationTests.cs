@@ -8,7 +8,6 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -508,6 +507,18 @@ public static class SegmentationTests
         k.Type("hello ");
         k.Type("sushiga");
         Assert.Equal("すしが", k.Showing, "英語の後でも、後ろに日本語が続けば日本語");
+    }
+    [Fact]
+    public static void ReadableEnglishWord_StaysEnglishAfterJapaneseContext()
+    {
+        // 日本語の文脈の後ろで うぃふぃせってい・まいんぶらんち になっていた
+        foreach (var (typed, expected) in new[] { ("wifisettei", "wifiせってい"), ("mainburanchi", "mainぶらんち"), ("mainichi", "まいにち"), ("mainasu", "まいなす") })
+        {
+            var k = new Keyboard();
+            k.Type("sumahonohouga\n");
+            k.Type(typed);
+            Assert.Equal(expected, k.Showing);
+        }
     }
     [Fact]
     public static void JapaneseSentences_StayJapanese()
