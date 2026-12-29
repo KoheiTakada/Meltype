@@ -137,10 +137,12 @@ internal static class EngineClauses
     }
 
     /// <summary>
-    /// 変換エンジンに渡さずにそのままの文節にする文字。ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @)。
-    /// 記号が隣にあると、変換エンジンは語の順位を変える (Mozc の #きょう → #強、Zenzai の *きょう* → *京*)。
-    /// 数字は、記号・英字とつながっていればそのまま (変換エンジンに渡すと 10:30に が 10|:|30に に分かれる)、それ以外は変換エンジンに渡す (2026ねん → 2026年)。
-    /// 語の辞書の ASCII とかなが混ざる読み (みとうjr・iggそがいやく・み=ご) は Mozc のデータにあるので、ASCII も変換エンジンに渡す。
+    /// 変換エンジンに渡さずにそのままの文節にする文字。ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @) は、
+    /// 変換エンジンに渡すと別の記号 (© ．．． ＠) にされるので、そのままの文節にする。数字は、記号・英字とつながっていればそのまま
+    /// (3.0 の 3 を 1 文字だけ渡すと ❸ にされる)、それ以外は変換エンジンに渡す (2026ねん → 2026年)。
+    /// 語の辞書の ASCII とかなが混ざる読み (みとうjr・iggそがいやく・み=ご) は変換の辞書にあるので、ASCII も変換エンジンに渡す。
+    /// 語の辞書の記号の語の ASCII とかなが混ざる読み (→ の ー>) は変換の辞書に無いので、かなもそのままにして 1 つの文節にし、候補を語の辞書で引く (KeptClause)。
+    /// かなだけを変換エンジンに渡すと、ー と > の 2 つの文節に分かれ、読み全体の語 (→) が出ない (#3064)。
     /// </summary>
     private static bool[] KeptChars(string kana)
     {
@@ -175,7 +177,9 @@ internal static class EngineClauses
         var context = new AnswerContext(EngineClauses.CueBefore(env) + EnglishInComposition(text, env), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", TypedLetterOrDigit(text),
             ContextRule: (reading, surrounding, text) => env.Sources.ContextRules?.Choose(reading, surrounding, text),
             Learned: reading => env.LearnedConversion(reading, text),
-            IsListedReading: reading => env.Sources.Candidates?.Contains(reading) == true);
+            IsListedReading: reading => env.Sources.Candidates?.Contains(reading) == true,
+            ContextualLearned: (reading, beforeClauses, engineText) => env.ContextualLearnedConversion(reading, before + beforeClauses, engineText),
+            ContextualRanked: (reading, beforeClauses, engineText, afterClauses) => env.ContextualRankedConversions(reading, before + beforeClauses, engineText, afterClauses));
         return [.. AnswerFixes.Fix(parts, kana, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
         {
             EngineAnswer = a.Engine, Zenzai = a.Zenzai, UserWord = a.UserWord,
@@ -250,50 +254,8 @@ internal static class EngineClauses
                 Candidates = last.Candidates?.Where(c => c.EndsWith(mark) || c.EndsWith(following.Value)).Select(c => c[..^1]).ToList(),
             }];
         }
-        var (reading, context) = EngineRequest(kana, before);
-        var result = env.LiveQuery is { } live ? live.Convert(reading, context, use) : env.Conversion.Convert(reading, context, use, env.WaitsForAnswers);
-        if (result is null) return null;
-        return (reading.Length == kana.Length ? result : WithoutHead(result, reading[..^kana.Length]) as IReadOnlyList<ConversionClause>)?.SelectMany(SplitAtMarks).ToList();
-    }
-
-    /// <summary>
-    /// 読み kana を変換エンジンに頼むときの読みと前の文脈。前の文字の最後の英数字の語 (python + なら・2026 + ねん) は読みの頭に付けて、前の文脈からは除く。
-    /// Mozc は前の文字列のうち最後の英数字の語しか文脈にせず、それも後ろのかなを付属語にしない (python + なら → 奈良) が、読みに入れれば付属語にする (pythonなら)。
-    /// </summary>
-    internal static (string Reading, string? Before) EngineRequest(string kana, string? before)
-    {
-        var start = before?.Length ?? 0;
-        while (start > 0 && char.IsAsciiLetterOrDigit(before![start - 1])) start--;
-        return (before?[start..] + kana, before?[..start]);
-    }
-
-    /// <summary>
-    /// 読みの頭に付けた語 head の分を、答えの文節から除く。head の途中で終わる文節は除き、head にまたがる文節は読みと候補から head を除く
-    /// (Mozc は英字を全角にした候補も返すので、半角にそろえて比べる)。head で始まる候補が無い文節は、かなのまま。
-    /// </summary>
-    private static List<ConversionClause>? WithoutHead(IReadOnlyList<ConversionClause> clauses, string head)
-    {
-        var rest = head;
-        var result = new List<ConversionClause>();
-        foreach (var clause in clauses)
-        {
-            if (rest.Length == 0)
-            {
-                result.Add(clause);
-                continue;
-            }
-            if (clause.Reading.Length <= rest.Length)
-            {
-                rest = rest[clause.Reading.Length..];
-                continue;
-            }
-            var (prefix, reading) = (rest, clause.Reading[rest.Length..]);
-            rest = "";
-            bool StartsWithPrefix(string text) => text.Length > prefix.Length && NormalizeHalfWidth(text[..prefix.Length], prefix).Equals(prefix, StringComparison.OrdinalIgnoreCase);
-            List<string> candidates = [.. new[] { clause.Text }.Concat(clause.Candidates ?? []).Where(StartsWithPrefix).Select(c => c[prefix.Length..]).Distinct()];
-            result.Add(StartsWithPrefix(clause.Text) ? clause with { Reading = reading, Text = candidates[0], Candidates = candidates } : new ConversionClause(reading, reading));
-        }
-        return result.Count > 0 ? result : null;
+        var result = env.LiveQuery is { } live ? live.Convert(kana, before, use) : env.Conversion.Convert(kana, before, use, env.WaitsForAnswers);
+        return result?.SelectMany(SplitAtMarks).ToList();
     }
 
     /// <summary>
