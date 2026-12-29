@@ -101,11 +101,11 @@ OS に依存しない部分 (`src/Meltype.Core`) とそのテストは、Mac・L
 
 ```bash
 dotnet test --project src/Meltype.Core.Tests                    # すべてのテスト
-dotnet test --project src/Meltype.Core.Tests --filter-class '*ConversionCaseTests'  # Mozc で変換する例
+dotnet test --project src/Meltype.Core.Tests --filter-class '*ConversionCaseTests'  # 変換のテスト例
 dotnet run --project src/Meltype.Core.DevTools -- --eval        # 品質テストの正解率と外れた例
 dotnet run --project src/Meltype.Core.DevTools -- --version     # 版 (Meltype.Core)
 dotnet run --project src/Meltype.Core.DevTools -- --repro kyouhagoogle enter   # 打ったときの見え方と確定の結果
-dotnet run --project src/Meltype.Core.DevTools -- --repro                       # 打つキーを 1 行ずつ入れて、Enter で確定した結果と Space で変換した結果を続けて見る (空の行で終わり。Mozc だけで打つ)
+dotnet run --project src/Meltype.Core.DevTools -- --repro                       # 打つキーを 1 行ずつ入れて、Enter で確定した結果と Space で変換した結果を続けて見る (空の行で終わり。辞書だけで打つ)
 (echo kyouhagoogle; echo exit node) | dotnet run --project src/Meltype.Core.DevTools -- --repro  # 標準入力から何語もまとめて試す
 dotnet run --project src/Meltype.Core.DevTools -- --repro 26niti space --learn "niti → （日）"  # 先に niti を （日） と確定して学習させてから打つ (--learn は 5 つまで)
 dotnet run --project src/Meltype.Core.DevTools -- --mixed-context  # 英単語が決め手になる変換の、種類ごとの正解率
@@ -117,7 +117,7 @@ dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  #
 - `meltype.dic`: Mozc 辞書データ・Mozc-UT 辞書・`dictionaries/` から `dotnet run -c Release --project src/Meltype.Core.DevTools -- --build-dictionary ...` で生成します
 - Zenzai: 環境変数 `MELTYPE_ZENZAI_SERVER`・`MELTYPE_ZENZAI_MODEL` があるとき、`--repro`・`--jht` は Zenzai も使った結果を `zenzai` に出します
 
-`mixed-context-cases.tsv` は、変換ボックスの中の英単語で同音の語が決まる例 (`TypeScriptの型`・`mergeしたら競合`・`pianoを弾く`) と、その対照 (英単語の無い文・英単語が関係ない文) です。どの例も英単語が英語として区切られることを確かめてあります。1 行に「打つキー<Tab>期待する確定結果<Tab>種類」で、種類は技術・ゲーム・日常・対照・表記ゆれです。表記ゆれ (`coffeeを淹れる` / `coffeeを入れる`) の例は、4 列目からほかの正しい表記を書いてあります。`--mixed-context` は、種類ごとに Mozc だけ (A)・Zenzai も使ったとき (B) の Enter で確定した結果の正解率と、Space で変換したときに出てほしい表記が文節ごとに候補の 10 番目以内にある割合 (C) を表にします (B は Zenzai を使える Linux だけ)。
+`mixed-context-cases.tsv` は、変換ボックスの中の英単語で同音の語が決まる例 (`TypeScriptの型`・`mergeしたら競合`・`pianoを弾く`) と、その対照 (英単語の無い文・英単語が関係ない文) です。どの例も英単語が英語として区切られることを確かめてあります。1 行に「打つキー<Tab>期待する確定結果<Tab>種類」で、種類は技術・ゲーム・日常・対照・表記ゆれです。表記ゆれ (`coffeeを淹れる` / `coffeeを入れる`) の例は、4 列目からほかの正しい表記を書いてあります。`--mixed-context` は、種類ごとに `meltype.dic` だけ (A)・Zenzai も使ったとき (B) の Enter で確定した結果の正解率と、Space で変換したときに出てほしい表記が文節ごとに候補の 10 番目以内にある割合 (C) を表にします (B は Zenzai を使える Linux だけ)。
 多くの文の正解率を測るときは、`--jht-batch 1` に「出てほしい文 / 読み」を 1 行ずつ渡します (打ち方を 1 通りだけ試す)。結果の `rank` は、文節ごとに出てほしい表記が候補の何番目にあるかの最大で、候補から選び直せば届くかを数えるのに使えます。
 
 Windows のアプリ本体・Mac / Linux の IME も同じ形で版を出せます (`Meltype.exe --version`、`Meltype.app/.../Meltype --version`、`ibus-engine-meltype --version`)。
@@ -149,7 +149,7 @@ dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/cu
 node bots/github/pr-checks.ts compare "$tmp/base.json" "$tmp/current.json" "$tmp/changes.tsv"
 ```
 
-Mozc で変換した結果は、`Meltype.Core.Tests` の `ConversionCaseTests` が確かめます ([src/Meltype.Core.Tests/AGENTS.md](../../src/Meltype.Core.Tests/AGENTS.md))。
+`Meltype.Engine` で変換した結果は、`Meltype.Core.Tests` の `ConversionCaseTests` が確かめます ([src/Meltype.Core.Tests/AGENTS.md](../../src/Meltype.Core.Tests/AGENTS.md))。
 
 ### 品質テスト
 
@@ -176,7 +176,7 @@ powershell -ExecutionPolicy Bypass -File .\Build-Package.ps1
 新規インストール・アプリ内の自動更新・winget・`Install-Meltype.ps1` は、どれもこのインストーラーで入れます。
 あわせて作る `Meltype-<版>-windows.zip` は、1.6.0 以前の Meltype の自動更新用です (インストーラーと、それを実行するだけの `install.ps1` が入っています)。
 
-先に Mozc (mozc_server) を `native\mozc\bin\` に作っておきます ([native/mozc/README.md](../../native/mozc/README.md))。無ければ `Build-Package.ps1` は止まります。Zenzai (llama-server とモデル) は `Build-Package.ps1` が `native\zenzai\Get-Zenzai.ps1` で取ってきます。
+先に変換辞書 (`meltype.dic`) を `native\dictionary\meltype.dic` に用意するか環境変数 `MELTYPE_DIC` で指定しておきます ([native/mozc/README.md](../../native/mozc/README.md))。無ければ `Build-Package.ps1` は止まります。Zenzai (llama-server とモデル) は `Build-Package.ps1` が `native\zenzai\Get-Zenzai.ps1` で取ってきます。
 
 - .NET のランタイムを `app\dotnet` に同梱しているので、使う人の PC に .NET は要りません (`Meltype.exe` がそこを使う: `AppHostDotNetSearch=AppRelative`)
 - 同梱ランタイムを小さくするために、ランタイムから Meltype が使わない部品を削ります
@@ -232,12 +232,12 @@ flowchart TD
     capi --> host
     host --> composition["CompositionController"]
     composition --> detection["日英判定 / ローマ字"]
-    composition --> engine["HybridConverter"]
-    engine --> mozc["Mozc"]
+    composition --> engine["EngineConverter"]
+    engine --> dic["Meltype.Engine (meltype.dic)"]
     engine --> zenzai["Zenzai"]
 ```
 
-デスクトップ・TTY は Mozc (mozc_server) と llama-server を別プロセスで動かします。Android は同じプロセス内の Mozc に JNI コールバックで要求し、Zenzai は同梱しません。辞書・学習・エンジンの組み立ては [MeltypeRuntime](../../src/Meltype.Core/Ime/MeltypeRuntime.cs) が受け持ちます。
+デスクトップ・TTY・Android のどれも、同じプロセス内で `Meltype.Engine` が `meltype.dic` を使って変換します。デスクトップ・TTY は Zenzai の llama-server を別プロセスで動かします (Android は Zenzai を同梱しません)。辞書・学習・エンジンの組み立ては [MeltypeRuntime](../../src/Meltype.Core/Ime/MeltypeRuntime.cs) が受け持ちます。
 
 ### Meltype キーボード
 

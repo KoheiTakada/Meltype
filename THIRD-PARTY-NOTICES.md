@@ -600,7 +600,7 @@ Meltype 本体と同じライセンス (GPL-3.0-or-later) です。
 
 ### Mozc-UT の辞書
 
-Mozc のデータ (`mozc.data`) には、[Mozc-UT](https://github.com/utuhiro78) の次の 6 つの辞書の語が入っています (版は `native/mozc/UT_DICTIONARIES`)。
+変換辞書 (`meltype.dic`) には、[Mozc-UT](https://github.com/utuhiro78) の次の 6 つの辞書の語が入っています (版は `native/mozc/UT_DICTIONARIES`)。
 Meltype は、コストに 1000 を足し、品詞 ID を Meltype が使う Mozc の版のものに置き換え、Mozc の辞書と重複する語と読みがひらがなでない語を除いて組み込んでいます。
 ライセンスと帰属の表示、上流の `LEGAL` (SudachiDict)・`COPYING` (mecab-ipadic-NEologd)、Apache License 2.0 の全文は、`meltype.dic` の隣の `MOZC-UT-NOTICE.txt` にあります。
 

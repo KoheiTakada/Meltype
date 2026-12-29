@@ -57,8 +57,33 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
             return Convert(hiragana, prev, null);
         Subscribe(z);
         using var late = new CancellationTokenSource(_budget, _time);
-        var answer = await z.AnswerAsync(hiragana, engine.Converter.InJapanese(prev), late.Token, cancel).ConfigureAwait(false);
+        var (reading, context, head) = ZenzaiRequest(hiragana, prev);
+        var answer = await z.AnswerAsync(reading, engine.Converter.InJapanese(context), late.Token, cancel).ConfigureAwait(false);
+        if (answer is not null && head.Length > 0) answer = StripHead(answer, head, hiragana);
         return Convert(hiragana, prev, answer is null ? null : InWidthsOf(hiragana, answer));
+    }
+
+    /// <summary>
+    /// Zenzai に頼む読み・前の文脈・読みの頭に足した英数字の語。直前が英数字の語 (github + についてはなす) なら、
+    /// 読みの頭に付けて頼み、前の文脈からは除く (日本語の区間だけを頼むと、Zenzai が「に」を語の頭と読む)。
+    /// </summary>
+    internal static (string Reading, string Context, string Head) ZenzaiRequest(string hiragana, string before)
+    {
+        var start = before.Length;
+        while (start > 0 && char.IsAsciiLetterOrDigit(before[start - 1])) start--;
+        var head = before[start..];
+        return (head + hiragana, before[..start], head);
+    }
+
+    /// <summary>Zenzai の答えから、読みの頭に付けた英数字の語 <paramref name="head"/> を外す。一致しなければ null。</summary>
+    internal static string? StripHead(string answer, string head, string hiragana)
+    {
+        if (answer.Length <= head.Length) return null;
+        if (!TextChars.NormalizeHalfWidth(answer[..head.Length], head).Equals(head, StringComparison.OrdinalIgnoreCase))
+            return null;
+        var rest = answer[head.Length..];
+        if (rest.StartsWith(' ') && !hiragana.StartsWith(' ')) rest = rest[1..];
+        return rest.Length > 0 ? rest : null;
     }
 
     public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>

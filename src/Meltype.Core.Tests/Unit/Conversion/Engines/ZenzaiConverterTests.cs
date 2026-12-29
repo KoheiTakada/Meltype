@@ -4,6 +4,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Meltype.Config;
 using Meltype.Conversion;
 using Meltype.Conversion.Engines;
 using Meltype.Engines;
@@ -148,6 +149,56 @@ public static class ZenzaiConverterTests
         Assert.Equal("今日", Answer(zenzai, "きょう", null));
         Assert.Single(server.Prompts);
         Assert.Equal("。キョウ", server.Prompts[0], "文脈が無いときは「。」を文脈にする");
+    }
+
+    [Fact]
+    public static void Context_IsTheTextBeforeTheCaret_EnglishIncluded()
+    {
+        using var server = new FakeServer { Answer = _ => "答え</s>" };
+        using var zenzai = Zenzai(server);
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider());
+        // Zenzai に渡した文脈 (文の U+EE02 から、読みの U+EE00 の前まで)
+        string ContextOf(string reading, string? before)
+        {
+            _ = converter.ConvertAsync(reading, before, CancellationToken.None).GetAwaiter().GetResult();
+            string prompt;
+            lock (server.Prompts) prompt = server.Prompts.Last(p => ReadingIn(p) == reading);
+            return prompt[(prompt.IndexOf('\uEE02') + 1)..prompt.IndexOf('\uEE00')];
+        }
+        // 英単語の後ろの「に」は助詞 (GitHub + にわたるこうじ → に渡る工事)。英語の文脈を捨てると、Zenzai は 庭田るこうじ と読む
+        Assert.Equal("GitHub", ContextOf("にわたるこうじ", "GitHub "), "英語もそのまま");
+        Assert.Equal("昨日は雨でしたが、今日は", ContextOf("きょう", "昨日は雨でしたが、\n今日は"), "改行を除いて文をまたぐ");
+        Assert.Equal("。", ContextOf("にわにはながさいている", null), "前の文脈が無ければ文の始まり");
+    }
+
+    [Fact]
+    public static void JapaneseAfterEnglish_InTheSameComposition_IsAskedWithTheEnglish()
+    {
+        // github と続けて打った についてはなす は、github も読みに入れて Zenzai に頼む (日本語の区間だけを頼むと、「に」を語の頭と読む)。英字は表記 (GitHub) でなく打ったまま
+        using var server = new FakeServer { Answer = p => ReadingIn(p) == "githubについてはなす" ? "githubについて話す</s>" : ReadingIn(p) };
+        using var zenzai = Zenzai(server);
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider());
+        var session = new TestSession(() => new Settings { LiveConversion = true }, converter);
+        SessionFacadeTests.Type(session, "githubnitsuitehanasu", before: "昨日は");
+        SpinWait.SpinUntil(() => { lock (server.Prompts) return server.Prompts.Any(p => ReadingIn(p) == "githubについてはなす"); }, 5000);
+        List<string> asked;
+        lock (server.Prompts) asked = server.Prompts.Where(p => ReadingIn(p) == "githubについてはなす").ToList();
+        Assert.True(asked.Count > 0 && asked.All(p => p.Contains("昨日は" + (char)0xEE00, StringComparison.Ordinal)), "依頼: " + string.Join(" / ", asked));
+    }
+
+    [Theory]
+    [InlineData("GitHubに付いて話す</s>", "に付いて話す", true)]
+    [InlineData("GitHub に付いて話す</s>", "に付いて話す", true)]
+    [InlineData("ＧｉｔＨｕｂに付いて話す</s>", "に付いて話す", true)]
+    [InlineData("別の答え</s>", "について話す", false)]
+    public static void EngineConverter_StripsEnglishPrefixFromZenzaiAnswer(string answer, string expected, bool fromZenzai)
+    {
+        using var server = new FakeServer { Answer = _ => answer };
+        using var zenzai = Zenzai(server);
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider());
+        var clauses = converter.ConvertAsync("についてはなす", "昨日はgithub", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.Equal(expected, Text(clauses));
+        Assert.Equal(fromZenzai, clauses!.All(c => c.Zenzai));
     }
 
     [Fact]
