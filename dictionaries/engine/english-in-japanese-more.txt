@@ -8,3 +8,6 @@ bye 5300
 beta 4900
 repo 4000
 bot 3200
+rate 4000
+hide 4000
+dome 4200

@@ -289,4 +289,32 @@ public static class ContextualLearningTests
 
         Assert.Equal("墜とす", history.GetContextual("おとす", "VRCに", surfaceCost: dict.MinSurfaceCost));
     }
+
+    [Fact]
+    public static void DeleteAndForget_PersistEvenAfterExternalFileUpdate()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.File("conversions.json");
+
+        // 設定アプリと IME の 2 インスタンスが同じファイルを読む
+        var ime = new ConversionHistory(path);
+        ime.Remember("おとす", "墜とす", preceding: "VRCに", changed: true);
+        var settings = new ConversionHistory(path);
+
+        // 設定アプリが読んだ後、IME 側が別エントリを書き足してファイルを更新する
+        ime.Remember("はし", "箸", preceding: "昼食に", changed: true);
+
+        // 設定アプリ側で Forget しても、Reload で消えずに永続化され、IME 側の別エントリも保持される
+        settings.Forget("おとす");
+        var afterForget = new ConversionHistory(path);
+        Assert.Null(afterForget.GetContextual("おとす", "VRCに"));
+        Assert.Equal("箸", afterForget.GetContextual("はし", "昼食に"));
+
+        // Clear も別インスタンス更新後に永続化される
+        ime.Remember("おとす", "墜とす", preceding: "VRCに", changed: true);
+        settings.Clear();
+        var afterClear = new ConversionHistory(path);
+        Assert.Equal(0, afterClear.Count);
+        Assert.Null(afterClear.GetContextual("おとす", "VRCに"));
+    }
 }

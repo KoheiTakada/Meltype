@@ -35,6 +35,7 @@ internal sealed class ContextualLearning
     private readonly object _fileGate = new();
     private readonly DeferredSaver _saver;
     private readonly FileStamp _stamp;
+    private bool _forceWrite;
     private Dictionary<(string Cue, string Reading), Dictionary<string, ContextualEntry>> _exact = new();
 
     internal sealed class ContextualEntry
@@ -206,15 +207,21 @@ internal sealed class ContextualLearning
 
     public bool Forget(string reading)
     {
-        var removed = false;
-        lock (_gate)
+        bool removed;
+        lock (_fileGate)
         {
-            foreach (var key in _exact.Keys.Where(k => k.Reading == reading).ToList())
+            if (_path is not null && _stamp.Changed) Reload();
+            removed = false;
+            lock (_gate)
             {
-                _exact.Remove(key);
-                removed = true;
+                foreach (var key in _exact.Keys.Where(k => k.Reading == reading).ToList())
+                {
+                    _exact.Remove(key);
+                    removed = true;
+                }
+                if (removed) Version++;
             }
-            if (removed) Version++;
+            if (removed) _forceWrite = true;
         }
         if (removed) _saver.WriteNow();
         return removed;
@@ -223,20 +230,26 @@ internal sealed class ContextualLearning
     /// <summary>設定アプリの「学習した語」に表示される 1 行 ("表記 (文脈)") だけを削除する。</summary>
     public bool ForgetEntry(string reading, string displayText)
     {
-        var removed = false;
-        lock (_gate)
+        bool removed;
+        lock (_fileGate)
         {
-            foreach (var key in _exact.Keys.Where(k => k.Reading == reading).ToList())
+            if (_path is not null && _stamp.Changed) Reload();
+            removed = false;
+            lock (_gate)
             {
-                var candidates = _exact[key];
-                foreach (var text in candidates.Keys.Where(t => $"{t} ({key.Cue})" == displayText).ToList())
+                foreach (var key in _exact.Keys.Where(k => k.Reading == reading).ToList())
                 {
-                    candidates.Remove(text);
-                    removed = true;
+                    var candidates = _exact[key];
+                    foreach (var text in candidates.Keys.Where(t => $"{t} ({key.Cue})" == displayText).ToList())
+                    {
+                        candidates.Remove(text);
+                        removed = true;
+                    }
+                    if (candidates.Count == 0) _exact.Remove(key);
                 }
-                if (candidates.Count == 0) _exact.Remove(key);
+                if (removed) Version++;
             }
-            if (removed) Version++;
+            if (removed) _forceWrite = true;
         }
         if (removed) _saver.WriteNow();
         return removed;
@@ -245,10 +258,15 @@ internal sealed class ContextualLearning
     public int ForgetSince(DateTime sinceUtc)
     {
         int removed;
-        lock (_gate)
+        lock (_fileGate)
         {
-            removed = RemoveSince(_exact, sinceUtc);
-            if (removed > 0) Version++;
+            if (_path is not null && _stamp.Changed) Reload();
+            lock (_gate)
+            {
+                removed = RemoveSince(_exact, sinceUtc);
+                if (removed > 0) Version++;
+            }
+            if (removed > 0) _forceWrite = true;
         }
         if (removed > 0) _saver.WriteNow();
         return removed;
@@ -256,14 +274,21 @@ internal sealed class ContextualLearning
 
     public void Clear()
     {
-        var hadData = false;
-        lock (_gate)
+        bool write;
+        lock (_fileGate)
         {
-            hadData = _exact.Count > 0;
-            _exact.Clear();
-            Version++;
+            if (_path is not null && _stamp.Changed) Reload();
+            bool hadData;
+            lock (_gate)
+            {
+                hadData = _exact.Count > 0;
+                _exact.Clear();
+                Version++;
+            }
+            write = hadData || _path is not null && File.Exists(_path);
+            if (write) _forceWrite = true;
         }
-        if (hadData || _path is not null && File.Exists(_path)) _saver.WriteNow();
+        if (write) _saver.WriteNow();
     }
 
     private bool Write()
@@ -273,7 +298,7 @@ internal sealed class ContextualLearning
         {
             lock (_fileGate)
             {
-                if (_stamp.Changed)
+                if (!_forceWrite && _stamp.Changed)
                 {
                     Reload();
                     return true;
@@ -281,6 +306,7 @@ internal sealed class ContextualLearning
                 string json;
                 lock (_gate) json = JsonSerializer.Serialize(BuildSnapshot(), LearningJsonContext.Default.ContextualConversions);
                 DataFile.Write(_path, temp => File.WriteAllText(temp, json));
+                _forceWrite = false;
                 _stamp.Synced();
             }
             return true;

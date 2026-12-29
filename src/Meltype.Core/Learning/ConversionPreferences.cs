@@ -106,6 +106,7 @@ internal sealed class ConversionHistory
     private readonly object _fileGate = new();
     private readonly DeferredSaver _saver;
     private readonly FileStamp _stamp;
+    private bool _forceWrite;
     private (int Version, (string Reading, string Text, DateTime Used, int Order)[] Items)? _index;
 
     /// <summary>文脈の手がかり (語 + 助詞) と語のレア度に基づく共起学習テーブル。</summary>
@@ -243,11 +244,16 @@ internal sealed class ConversionHistory
     public void Forget(string reading)
     {
         var contextualRemoved = Contextual.Forget(reading);
-        var removed = false;
-        lock (_gate)
+        bool removed;
+        lock (_fileGate)
         {
-            removed = _entries.Remove(reading);
-            if (removed || contextualRemoved) Version++;
+            if (_path is not null && _stamp.Changed) Reload();
+            lock (_gate)
+            {
+                removed = _entries.Remove(reading);
+                if (removed || contextualRemoved) Version++;
+            }
+            if (removed) _forceWrite = true;
         }
         if (removed) _saver.WriteNow();
     }
@@ -260,15 +266,21 @@ internal sealed class ConversionHistory
             lock (_gate) Version++;
             return;
         }
-        var removed = false;
-        lock (_gate)
+        bool removed;
+        lock (_fileGate)
         {
-            if (_entries.TryGetValue(reading, out var entry) && entry.Text == text)
+            if (_path is not null && _stamp.Changed) Reload();
+            removed = false;
+            lock (_gate)
             {
-                _entries.Remove(reading);
-                removed = true;
-                Version++;
+                if (_entries.TryGetValue(reading, out var entry) && entry.Text == text)
+                {
+                    _entries.Remove(reading);
+                    removed = true;
+                    Version++;
+                }
             }
+            if (removed) _forceWrite = true;
         }
         if (removed) _saver.WriteNow();
     }
@@ -320,10 +332,15 @@ internal sealed class ConversionHistory
     public void Clear()
     {
         Contextual.Clear();
-        lock (_gate)
+        lock (_fileGate)
         {
-            _entries.Clear();
-            Version++;
+            if (_path is not null && _stamp.Changed) Reload();
+            lock (_gate)
+            {
+                _entries.Clear();
+                Version++;
+            }
+            _forceWrite = true;
         }
         _saver.WriteNow();
     }
@@ -341,19 +358,26 @@ internal sealed class ConversionHistory
     public int ForgetSince(DateTime sinceUtc)
     {
         var contextualRemoved = Contextual.ForgetSince(sinceUtc);
-        var recent = RecentKeys(sinceUtc);
-        if (recent.Count == 0)
+        int removedCount;
+        lock (_fileGate)
         {
-            if (contextualRemoved > 0) lock (_gate) Version++;
-            return contextualRemoved;
-        }
-        lock (_gate)
-        {
-            foreach (var reading in recent) _entries.Remove(reading);
-            Version++;
+            if (_path is not null && _stamp.Changed) Reload();
+            var recent = RecentKeys(sinceUtc);
+            removedCount = recent.Count;
+            if (removedCount == 0)
+            {
+                if (contextualRemoved > 0) lock (_gate) Version++;
+                return contextualRemoved;
+            }
+            lock (_gate)
+            {
+                foreach (var reading in recent) _entries.Remove(reading);
+                Version++;
+            }
+            _forceWrite = true;
         }
         _saver.WriteNow();
-        return recent.Count + contextualRemoved;
+        return removedCount + contextualRemoved;
     }
 
     private bool Write()
@@ -363,7 +387,7 @@ internal sealed class ConversionHistory
         {
             lock (_fileGate)
             {
-                if (_stamp.Changed)
+                if (!_forceWrite && _stamp.Changed)
                 {
                     Reload();
                     return true;
@@ -371,6 +395,7 @@ internal sealed class ConversionHistory
                 string json;
                 lock (_gate) json = JsonSerializer.Serialize(_entries, LearningJsonContext.Default.Conversions);
                 Config.DataFile.Write(_path, temp => File.WriteAllText(temp, json));
+                _forceWrite = false;
                 _stamp.Synced();
             }
             return true;

@@ -16,6 +16,8 @@ pachi	ぱち
 kosupa	こすぱ
 taipa	たいぱ
 # 日本語の語のあいだの英単語 (cube・sha・time・rate・dome) と、英単語 1 語は英語のまま
+rate	rate
+dome	dome
 kicube	きcube
 konocubekudasai	このcubeください
 koreshasuru	これshaする
@@ -31,10 +33,12 @@ kyounobesupurawo	きょうのべすぷらを
 konndohoragegasuki	こんどほらげがすき
 # 重みの大きい日本語の語 (そりゃ・やっぱ)・JMdict に無い語 (てか・それか・まじ・ばずる) の後ろの英単語は、前の語と合わせて略語 (てかあぴ・ばずるめぬ) にしない
 tekaapiwo	てかapiを
+tekarepowo	てかrepoを
 tekahopekana	てかhopeかな
 sorekapagekana	それかpageかな
 soryarebasekana	そりゃrebaseかな
 yapparebasekana	やっぱrebaseかな
+yapparate	やっぱrate
 majidepagekana	まじでpageかな
 uzaidome	うざいdome
 bazurumenu	ばずるmenu
@@ -42,3 +46,4 @@ bazurutimeni	ばずるtimeに
 bagutta	ばぐった
 # タイパ が、前の語の っ の後ろ (ぜっ|たいぱ|げ) に当たらない
 zettaipagekana	ぜったいpageかな
+zettairatekana	ぜったいrateかな
