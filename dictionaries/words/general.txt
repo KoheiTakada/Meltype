@@ -92,6 +92,11 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 # 〜づけ の duke が英単語になる。複合語 (名前づけ・採用づけ) は数えきれないので、2 文字でローマ字が英単語でも づけ を語にする。
 # 小文字の duke だけを打つと 付け になる (Duke と英文の中の duke は英字のまま)
 付け	CLASS NOUN	READING づけ
+# 連濁した読み。コミュニケーション不足 が コミュニケーションbus置く になっていた (JMdict には ふそく だけがある)
+不足	CLASS NOUN	READING ぶそく
+# 綴りの切れ目が window|サプリ・いお|サプリ とも読める
+Windowsアプリ	CLASS NOUN	READING windowsあぷり
+iOSアプリ	CLASS NOUN	READING iosあぷり
 # ぴんどめ (pindome) が ピンdome、すぺしゃりて (supesyarite) が スペシャrite になっていた (辞書追加リクエストのメモ)
 ピン留め	CLASS NOUN	READING ぴんどめ
 スペシャリテ	CLASS NOUN	READING すぺしゃりて
