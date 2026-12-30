@@ -61,10 +61,13 @@ GitHub のアカウントが無い場合は、[公式サイトの報告フォー
 <img src="docs/images/headings/contributing/02.svg" alt="辞書の追加" height="53"><br>
 
 
-`dictionaries/` の辞書 (英単語・固有名詞・同音異義語の候補・文脈の手がかり) への追加は、Issue か Pull Request でお送りください。語の数で次のように選んでもらえると、メンテナーが助かります。
+辞書の追加は、次の 3 段階です。特に 1・2 の Issue を歓迎します。
 
-- **数語なら Issue** ([変換・判定の間違い](https://github.com/meltype/Meltype/issues/new?template=2-misdetection.yml)): 語がたまるのを待たずに、気づいたときに出してください。複数の語は「ほかの例・辞書に足してほしい語」に 1 行に 1 つ書けます。メンテナーがほかの語とまとめて辞書に足します。
-- **10 語くらいまとまったら Pull Request**: 語ごとに分けず、1 つの Pull Request にまとめてください。これより少ない数の Pull Request も受け付けます。
+1. どういう分野の辞書が欲しいか
+2. 分野の詳細調査 (分野の区切り、情報源、分野で使う単語など)
+3. 辞書起こし
+
+分野で使う単語は、フルで集めてください (固有名詞、特殊な表記をする単語、関連する企業/サービス名などを含む)。
 
 外部の辞書から作る分野の辞書 (`dictionaries/words/*.generated.txt`) は、ライセンスが GPL-3.0 と両立するもの (CC0・CC BY・CC BY-SA・Apache-2.0・GPL-2.0-or-later・修正 BSD など) だけを同梱します。分野ごとにファイルを分け、先頭のコメントと [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) に出典とライセンスを書きます。再配布できないもの・条件が分からないものは同梱せず、利用者が自分で `candidates.txt` の形式にしてデータのフォルダーに置きます。
 
