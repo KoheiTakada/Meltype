@@ -7,7 +7,6 @@ import kotlin.test.*
 
 class LayoutsTest {
     private val layouts = LayoutId.entries.flatMap { listOf(Layouts.of(it), Layouts.of(it, keypad = true)) }
-    private val keypads = LayoutId.entries - setOf(LayoutId.ROMAJI, LayoutId.QWERTY, LayoutId.SYMBOLS, LayoutId.SYMBOLS2)
     private fun typed(layout: KeyboardLayout) = layout.keys.mapNotNull { (it.action as? KeyAction.Text)?.text }.sorted().joinToString("")
     private fun names(layout: KeyboardLayout, row: Int) =
         layout.keys.filter { it.row == row }.sortedBy { it.col }.map { it.name }
@@ -18,23 +17,27 @@ class LayoutsTest {
             assertEquals(id, Layouts.of(id, keypad = true).id)
         }
     }
-    @Test fun keypadsOfferTheDigitsAndOnlyTheMarksOfTheField() {
-        for ((id, marks) in mapOf(
-            LayoutId.NUMBER to "", LayoutId.NUMBER_SIGNED to "-", LayoutId.NUMBER_DECIMAL to ".",
-            LayoutId.NUMBER_SIGNED_DECIMAL to "-.", LayoutId.PHONE to "*#+-",
-            LayoutId.DATE to "/", LayoutId.TIME to ":", LayoutId.DATE_TIME to "/:",
-        )) assertEquals(("0123456789$marks").toList().sorted().joinToString(""), typed(Layouts.of(id)), "$id")
+    @Test fun keypadTypesTheDigitsAndTheMarksOfNumericFieldsDirectly() {
+        assertEquals("0123456789-./:+*#,".toList().sorted().joinToString(""), typed(Layouts.keypad))
     }
-    @Test fun keypadsHaveNoGapsAndKeepDeleteAndEnterOnTheUsualRows() {
-        for (id in keypads) {
-            val layout = Layouts.of(id)
-            for (row in 0 until layout.rows) for (step in 0 until 100)
-                assertNotNull(layout.keyAt(step / 10f + 0.05f, row + 0.5f), "$id row $row col ${step / 10f}")
-            for (action in listOf(KeyAction.Delete, KeyAction.Enter))
-                assertEquals(Layouts.symbols.keys.single { it.action == action }.row, layout.keys.single { it.action == action }.row)
-            assertEquals(1, layout.keys.count { it.action == KeyAction.Back })
-            assertEquals(1, layout.keys.count { it.action == KeyAction.Switch(LayoutId.SYMBOLS) })
+    @Test fun keypadKeepsPhoneOrderAndLargerDigitsThanMarks() {
+        val digits = Layouts.keypad.keys.filter { it.label.singleOrNull()?.isDigit() == true }
+        fun at(label: String) = digits.single { it.label == label }.let { it.row to it.col }
+        for ((row, labels) in listOf("123", "456", "789").withIndex()) {
+            assertEquals(listOf(row, row, row), labels.map { at("$it").first })
+            assertEquals(labels.map { at("$it").second }.sorted(), labels.map { at("$it").second })
         }
+        assertEquals(3 to at("8").second, at("0"))
+        // 数字は、ほかの配列の文字のキー (幅 1) の 2 倍より小さくしない。
+        assertTrue(digits.all { it.width >= 2f })
+        assertTrue(Layouts.keypad.keys.all { it.width >= 1f })
+    }
+    @Test fun keypadHasNoGapsAndKeepsTheControlsOnTheUsualRows() {
+        for (row in 0 until 4) for (step in 0 until 100)
+            assertNotNull(Layouts.keypad.keyAt(step / 10f + 0.05f, row + 0.5f), "row $row col ${step / 10f}")
+        for (action in listOf(KeyAction.Delete, KeyAction.Enter, KeyAction.Switch(LayoutId.SYMBOLS)))
+            assertEquals(Layouts.qwerty.keys.single { it.action == action }.row, Layouts.keypad.keys.single { it.action == action }.row)
+        assertEquals(1, Layouts.keypad.keys.count { it.action == KeyAction.Back })
     }
     @Test fun symbolPagesOfferTheKeypadOnlyInFieldsThatHaveOne() {
         for (id in listOf(LayoutId.SYMBOLS, LayoutId.SYMBOLS2)) {
@@ -71,6 +74,6 @@ class LayoutsTest {
         assertEquals("あa", Layouts.emojiBar(LayoutId.ROMAJI).keys.first().label)
         assertEquals("abc", Layouts.emojiBar(LayoutId.QWERTY).keys.first().label)
         assertEquals("?123", Layouts.emojiBar(LayoutId.SYMBOLS).keys.first().label)
-        for (id in keypads) assertEquals(KeyAction.Switch(id) to "1234", Layouts.emojiBar(id).keys.first().let { it.action to it.label })
+        assertEquals(KeyAction.Switch(LayoutId.KEYPAD) to "1234", Layouts.emojiBar(LayoutId.KEYPAD).keys.first().let { it.action to it.label })
     }
 }

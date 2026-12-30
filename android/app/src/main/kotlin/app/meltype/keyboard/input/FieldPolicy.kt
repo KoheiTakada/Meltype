@@ -4,16 +4,15 @@ package app.meltype.keyboard.input
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
-import app.meltype.keyboard.layout.LayoutId
 
-/**
- * 入力欄の種類から分かる事実。[traits] は Core に送る ImeTrait の名前 (変換するか・英数で始めるか・覚えるかは Core が決める)、
- * [keypad] は最初に出すテンキー (文字の配列で始める欄では null)。
- */
-data class FieldPolicy(val traits: List<String>, val keypad: LayoutId?) {
+/** 入力欄の種類から分かる事実。[traits] は Core に送る ImeTrait の名前 (変換するか・英数で始めるか・覚えるかは Core が決める)。 */
+data class FieldPolicy(val traits: List<String>) {
     /** パスワードの欄（数字だけのパスワードを含む）。 */
     val isPassword: Boolean get() = PASSWORD in traits
     val isPrivate: Boolean get() = PRIVATE in traits
+
+    /** 数字・電話番号・日付と時刻の欄（数字だけのパスワードを含む）。テンキーで始める。 */
+    val isNumeric: Boolean get() = NUMERIC in traits
 
     /**
      * 絵文字の画面で選んだ絵文字を「最近使ったもの」に足すか。パスワードの欄と、覚えないように求める欄では足さない（spec 04・09）。
@@ -35,38 +34,18 @@ data class FieldPolicy(val traits: List<String>, val keypad: LayoutId?) {
 fun fieldPolicy(inputType: Int, imeOptions: Int): FieldPolicy {
     val cls = inputType and InputType.TYPE_MASK_CLASS
     val variation = inputType and InputType.TYPE_MASK_VARIATION
-    val keypad = keypad(inputType)
     val traits = buildList {
         // 種類ごとに同じ数値が別の意味になる（数字のパスワード 0x10 は、日付と時刻では「日付」）ので、種類と組で見る。
         if (cls == InputType.TYPE_CLASS_TEXT && variation in passwordVariations ||
             cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) add(FieldPolicy.PASSWORD)
         if (cls == InputType.TYPE_CLASS_TEXT && variation in emailVariations) add(FieldPolicy.EMAIL)
-        if (keypad != null) add(FieldPolicy.NUMERIC)
+        if (cls in numericClasses) add(FieldPolicy.NUMERIC)
         if (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) add(FieldPolicy.PRIVATE)
     }
-    return FieldPolicy(traits, keypad)
+    return FieldPolicy(traits)
 }
 
-/** 数字・電話番号・日付と時刻の欄に合うテンキー。欄が受け付ける記号だけを、数字と一緒に出す。ほかの種類の欄なら null。 */
-private fun keypad(inputType: Int): LayoutId? = when (inputType and InputType.TYPE_MASK_CLASS) {
-    InputType.TYPE_CLASS_NUMBER -> {
-        val signed = inputType and InputType.TYPE_NUMBER_FLAG_SIGNED != 0
-        val decimal = inputType and InputType.TYPE_NUMBER_FLAG_DECIMAL != 0
-        when {
-            signed && decimal -> LayoutId.NUMBER_SIGNED_DECIMAL
-            signed -> LayoutId.NUMBER_SIGNED
-            decimal -> LayoutId.NUMBER_DECIMAL
-            else -> LayoutId.NUMBER
-        }
-    }
-    InputType.TYPE_CLASS_PHONE -> LayoutId.PHONE
-    InputType.TYPE_CLASS_DATETIME -> when (inputType and InputType.TYPE_MASK_VARIATION) {
-        InputType.TYPE_DATETIME_VARIATION_DATE -> LayoutId.DATE
-        InputType.TYPE_DATETIME_VARIATION_TIME -> LayoutId.TIME
-        else -> LayoutId.DATE_TIME
-    }
-    else -> null
-}
+private val numericClasses = setOf(InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME)
 
 private val passwordVariations = setOf(
     InputType.TYPE_TEXT_VARIATION_PASSWORD,

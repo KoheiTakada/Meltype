@@ -4,11 +4,10 @@ package app.meltype.keyboard.layout
 
 /**
  * 入力配列。日本語は ROMAJI QWERTY、英語は QWERTY。
- * NUMBER から後ろは、入力欄の種類ごとのテンキー。
+ * KEYPAD は、数字・電話番号・日付と時刻の欄に出すテンキー。
  */
 enum class LayoutId {
-    ROMAJI, QWERTY, SYMBOLS, SYMBOLS2,
-    NUMBER, NUMBER_SIGNED, NUMBER_DECIMAL, NUMBER_SIGNED_DECIMAL, PHONE, DATE, TIME, DATE_TIME;
+    ROMAJI, QWERTY, SYMBOLS, SYMBOLS2, KEYPAD;
 
     val isJapanese: Boolean get() = this == ROMAJI
     val isEnglish: Boolean get() = this == QWERTY
@@ -32,7 +31,7 @@ sealed interface KeyAction {
     data class Switch(val to: LayoutId) : KeyAction
     /** 数字・記号のページ、テンキーから文字の配列へ。 */
     data object Back : KeyAction
-    /** 数字・記号のページから、いまの入力欄のテンキーへ。 */
+    /** 数字・記号のページから、テンキーへ。 */
     data object Keypad : KeyAction
     /** 絵文字の画面へ。 */
     data object Emoji : KeyAction

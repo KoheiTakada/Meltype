@@ -19,7 +19,7 @@ class ScreenCoordinator(private val nav: LayoutNavigator, private val screen: Sc
     }
 
     /** 入力欄に入った。絵文字の画面は閉じて、その欄の最初のページを出す。 */
-    fun fieldStarted(keypad: LayoutId?) = navigate { nav.start(keypad) }
+    fun fieldStarted(keypad: Boolean) = navigate { nav.start(keypad) }
 
     /** ?123、または絵文字の画面の戻るキー（[target] は開く前の配列）。 */
     fun switchTo(target: LayoutId) = navigate { nav.switchTo(target) }

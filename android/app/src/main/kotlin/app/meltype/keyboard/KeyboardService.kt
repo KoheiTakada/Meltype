@@ -443,7 +443,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     private data class CursorUpdates(val connection: InputConnection, val report: CursorReport? = null)
     private var cursorUpdates: CursorUpdates? = null
 
-    private var policy = FieldPolicy(emptyList(), keypad = null)
+    private var policy = FieldPolicy(emptyList())
     private var imeOptions = 0
     /** いまのページと、?123・絵文字・戻るキーの行き先。文字のページの言語は Core の言語モード。 */
     private val nav = LayoutNavigator()
@@ -1202,7 +1202,7 @@ class KeyboardService : InputMethodService(), KeyListener {
             lastUiMode = currentUiMode
             applyPaletteToViews(Palette.of(resources.configuration))
         }
-        screens.fieldStarted(policy.keypad)
+        screens.fieldStarted(policy.isNumeric)
         syncPresentation(forceWindowUpdate = nightModeChanged)
         applyCurrentInsets()
         if (clipboardViewField() != null) {
@@ -2025,7 +2025,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun renderKeys() {
         val view = keyboardView ?: return
         view.hapticEnabled = Settings(this).hapticEnabled
-        val baseLayout = Layouts.of(nav.current, keypad = nav.keypad != null)
+        val baseLayout = Layouts.of(nav.current, keypad = nav.keypad)
         val layout = if (Settings(this).emojiEnabled) baseLayout else
             noEmojiLayouts.getOrPut(baseLayout) { baseLayout.withoutEmoji() }
         if (view.layout !== layout) view.layout = layout

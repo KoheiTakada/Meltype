@@ -10,11 +10,11 @@ class LayoutNavigator {
     /** Core の言語モードが日本語か（応答の state.languageMode）。 */
     var japanese: Boolean = true
 
-    /** いまの入力欄のテンキー。テンキーを出さない欄なら null。 */
-    var keypad: LayoutId? = null
+    /** いまの入力欄がテンキーの欄か。 */
+    var keypad: Boolean = false
         private set
 
-    /** 数字・記号のページ（SYMBOLS・SYMBOLS2）か [keypad]。文字のページなら null。 */
+    /** 数字・記号のページ（SYMBOLS・SYMBOLS2）かテンキー。文字のページなら null。 */
     private var page: LayoutId? = null
 
     /** 文字のページの配列。数字・記号のページとテンキーの戻るキーの行き先でもある。 */
@@ -26,11 +26,11 @@ class LayoutNavigator {
     var emojiOpen: Boolean = false
         private set
 
-    /** 入力欄に入ったとき。[keypad] があればテンキーで、なければ文字のページで始める。 */
-    fun start(keypad: LayoutId?) {
+    /** 入力欄に入ったとき。[keypad] ならテンキーで、ほかは文字のページで始める。 */
+    fun start(keypad: Boolean) {
         emojiOpen = false
         this.keypad = keypad
-        page = keypad
+        openFirstPage()
     }
 
     /** ?123・#+=・123（[target] は数字・記号のページ）。絵文字の画面の戻るキーも、開く前の配列を [target] にしてここへ来る。 */
@@ -49,7 +49,7 @@ class LayoutNavigator {
 
     /** 入力欄の最初のページ（[start]）へ戻る。数字・記号のページのテンキーのキーと、物理キーボードのメニューの「画面キーボードを表示」。 */
     fun openFirstPage() {
-        if (!emojiOpen) page = keypad
+        if (!emojiOpen) page = if (keypad) LayoutId.KEYPAD else null
     }
 
     fun openEmoji() { emojiOpen = true }
