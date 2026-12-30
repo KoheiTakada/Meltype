@@ -83,7 +83,7 @@ public sealed partial class ZenzaiConverter : IDisposable
     /// <summary>これより遅い答えが <see cref="SlowAnswers"/> 回続いたら、デバイスが遅いとみなす。ライブ変換の表示がこのくらい遅れると、入力が重く感じる。</summary>
     internal static readonly TimeSpan SlowAnswer = TimeSpan.FromMilliseconds(300);
 
-    // 1 回だけ遅い答え (ほかの処理が一瞬だけ重い) では、遅いとみなさない
+    // 1 回だけ遅い答え (ほかの処理が一瞬だけ重い・GPU が省電力から戻る) では、時間切れでも遅いとみなさない
     internal const int SlowAnswers = 3;
 
     /// <param name="serverPath">llama-server の実行ファイル。</param>
@@ -151,7 +151,7 @@ public sealed partial class ZenzaiConverter : IDisposable
     /// <summary>応答が遅かったので、しばらく使わずに休んでいるか。</summary>
     public bool IsResting => Interlocked.Read(ref _pausedAt) is not 0 and var pausedAt && _time.GetElapsedTime(pausedAt) < Pause;
 
-    /// <summary>デバイスが遅いとき、読み 1 文字あたりの時間 (ms)。時間切れなら無限大。遅くなければ null。</summary>
+    /// <summary>デバイスが遅いとき、読み 1 文字あたりの時間 (ms)。続いた遅い答えに時間切れがあれば無限大。遅くなければ null。</summary>
     public double? SlowPace { get { lock (_gate) return _slowPace; } }
 
     /// <summary>AnyGpu で起動しようとしたが GPU が無く、CPU で動かしているか。</summary>
@@ -222,11 +222,10 @@ public sealed partial class ZenzaiConverter : IDisposable
     {
         lock (_gate)
         {
-            _slowRun = timedOut || elapsed <= SlowAnswer ? default
-                : (_slowRun.Count + 1, _slowRun.Milliseconds + elapsed.TotalMilliseconds, _slowRun.Characters + characters);
-            _slowPace = timedOut ? double.PositiveInfinity
-                : _slowRun.Count >= SlowAnswers ? _slowRun.Milliseconds / _slowRun.Characters
-                : null;
+            // 時間切れは、かかったはずの時間が分からないので無限大にする。上限は変換 1 回の分割した要求で共有するので、後の要求は経過時間が短くても時間切れになる
+            _slowRun = !timedOut && elapsed <= SlowAnswer ? default
+                : (_slowRun.Count + 1, _slowRun.Milliseconds + (timedOut ? double.PositiveInfinity : elapsed.TotalMilliseconds), _slowRun.Characters + characters);
+            _slowPace = _slowRun.Count >= SlowAnswers ? _slowRun.Milliseconds / _slowRun.Characters : null;
         }
     }
 

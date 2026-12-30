@@ -22,8 +22,6 @@ public sealed class ZenzaiHolder(Func<string, string, ZenzaiDevice, ZenzaiConver
     private ZenzaiConverter? _zenzai;
     private string _key = "";
     private ZenzaiPlacement _placement = ZenzaiPlacement.Parse(null);
-    // 遅いのでデバイスを移した時刻 (_time.GetTimestamp)
-    private long? _movedAt;
     // 止めた時刻 (_time.GetTimestamp) と、作り直すまで待つ時間 (待たないなら 0)
     private long _stoppedAt;
     private TimeSpan _wait;
@@ -64,7 +62,6 @@ public sealed class ZenzaiHolder(Func<string, string, ZenzaiDevice, ZenzaiConver
             Stop();
             _key = key;
             _placement = ZenzaiPlacement.Parse(device);
-            _movedAt = null;
             _wait = TimeSpan.Zero;
             _failures = 0;
             _loggedCreateError = false;
@@ -127,14 +124,9 @@ public sealed class ZenzaiHolder(Func<string, string, ZenzaiDevice, ZenzaiConver
             _placement = _placement.AfterGpuFailure();
             return;
         }
-        var next = _placement;
-        if (current.GaveUp) next = _placement.AfterGpuFailure();
-        // どちらのデバイスも時間切れになる間は、作り直しを繰り返さず、休む時間 (ZenzaiConverter.Pause) に 1 回までにする
-        else if (current.SlowPace is { } pace && (_movedAt is not { } movedAt || _time.GetElapsedTime(movedAt) >= ZenzaiConverter.Pause))
-        {
-            next = _placement.AfterSlow(pace);
-            if (next != _placement) _movedAt = _time.GetTimestamp();
-        }
+        var next = current.GaveUp ? _placement.AfterGpuFailure()
+            : current.SlowPace is { } pace ? _placement.AfterSlow(pace)
+            : _placement;
         if (next == _placement) return;
         Diagnostics.Log.Info($"Zenzai を動かすデバイスを変えます: {_placement} → {next}");
         _placement = next;
