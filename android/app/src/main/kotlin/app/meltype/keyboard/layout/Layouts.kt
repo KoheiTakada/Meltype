@@ -26,18 +26,21 @@ object Layouts {
     private fun emoji(width: Float = 1f) = picture(KeyAction.Emoji, "絵文字", width)
     private fun symbols(width: Float) = key(KeyAction.Switch(LayoutId.SYMBOLS), "?123", "記号", width)
     private fun language(width: Float = 1f) = key(KeyAction.Language, "あa", "かな・英字切り替え", width)
-    private fun comma() = key(KeyAction.Text(","), ",")
     private fun period() = key(KeyAction.Text("."), ".")
     private fun punct(label: String, width: Float = 1f) = key(KeyAction.Text(label), label, width = width)
     private fun moreSymbols() = key(KeyAction.Switch(LayoutId.SYMBOLS2), "#+=", "記号2ページ", 1.5f)
     private fun firstSymbols() = key(KeyAction.Switch(LayoutId.SYMBOLS), "123", "記号1ページ", 1.5f)
 
-    val qwerty: KeyboardLayout by lazy {
-        KeyboardLayout(LayoutId.QWERTY, 10f, 4, build(listOf(
+    val qwerty: KeyboardLayout get() = english(",")
+
+    private val englishLayouts = mutableMapOf<String, KeyboardLayout>()
+
+    private fun english(comma: String): KeyboardLayout = englishLayouts.getOrPut(comma) {
+        KeyboardLayout(LayoutId.QWERTY, 10f, 4, comma = comma, keys = build(listOf(
             0f to texts("qwertyuiop"),
             0.5f to texts("asdfghjkl"),
             0f to listOf(picture(KeyAction.Shift, "シフト", 1.5f)) + texts("zxcvbnm") + delete(1.5f),
-            0f to listOf(symbols(1.65f), comma(), space(4.45f), period(), enter(1.9f)),
+            0f to listOf(symbols(1.65f), punct(comma), space(4.45f), period(), enter(1.9f)),
         )))
     }
 
@@ -121,10 +124,10 @@ object Layouts {
         }
     }
 
-    /** [keypad] は、いまの入力欄にテンキーがあるか（数字・記号のページに、テンキーへ戻るキーを置く）。 */
-    fun of(id: LayoutId, keypad: Boolean = false): KeyboardLayout = when (id) {
+    /** [keypad] は、いまの入力欄にテンキーがあるか（数字・記号のページに、テンキーへ戻るキーを置く）。[comma] は [KeyboardLayout.comma]。 */
+    fun of(id: LayoutId, keypad: Boolean = false, comma: String = ","): KeyboardLayout = when (id) {
         LayoutId.ROMAJI -> romaji
-        LayoutId.QWERTY -> qwerty
+        LayoutId.QWERTY -> english(comma)
         LayoutId.SYMBOLS -> if (keypad) symbolsWithKeypad else symbols
         LayoutId.SYMBOLS2 -> if (keypad) symbols2WithKeypad else symbols2
         LayoutId.KEYPAD -> Layouts.keypad

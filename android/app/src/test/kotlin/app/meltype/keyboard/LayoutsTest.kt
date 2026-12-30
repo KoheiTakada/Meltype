@@ -53,6 +53,16 @@ class LayoutsTest {
         assertEquals(listOf("記号","、","空白","。","確定"), names(Layouts.romaji, 3))
         assertEquals(listOf("記号",",","空白",".","確定"), names(Layouts.qwerty, 3))
     }
+    @Test fun addressFieldsReplaceOnlyTheCommaOfTheEnglishLayout() {
+        for (mark in listOf("@", "/")) {
+            val address = Layouts.of(LayoutId.QWERTY, comma = mark).keys
+            assertEquals(Layouts.qwerty.keys.map { listOf(it.col, it.row, it.width) }, address.map { listOf(it.col, it.row, it.width) })
+            assertEquals(listOf(KeyAction.Text(",") to KeyAction.Text(mark)),
+                Layouts.qwerty.keys.zip(address).filter { (a, b) -> a != b }.map { (a, b) -> a.action to b.action })
+            assertTrue(address.any { it.action == KeyAction.Text(".") })
+            for (id in LayoutId.entries - LayoutId.QWERTY) assertSame(Layouts.of(id), Layouts.of(id, comma = mark))
+        }
+    }
     @Test fun japaneseLettersProduceRomajiEvents() {
         val sent = Layouts.romaji.keys.mapNotNull { (it.action as? KeyAction.Romaji)?.char }.joinToString("")
         assertEquals("qwertyuiopasdfghjkl-zxcvbnm", sent)

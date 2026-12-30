@@ -51,7 +51,8 @@ data class Key(
     val rowSpan: Int = 1,
 )
 
-data class KeyboardLayout(val id: LayoutId, val columns: Float, val rows: Int, val keys: List<Key>) {
+/** [comma] は、英字の配列で「,」の場所に置く記号 ([app.meltype.keyboard.input.FieldPolicy.comma])。ほかの配列では使わない。 */
+data class KeyboardLayout(val id: LayoutId, val columns: Float, val rows: Int, val keys: List<Key>, val comma: String = ",") {
     /** x は 0..columns、y は 0..rows の座標。キーの範囲は左・上を含み、右・下を含まない。 */
     fun keyAt(x: Float, y: Float): Key? = keys.firstOrNull {
         x >= it.col && x < it.col + it.width && y >= it.row && y < it.row + it.rowSpan

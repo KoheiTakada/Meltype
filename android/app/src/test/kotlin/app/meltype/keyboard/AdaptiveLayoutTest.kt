@@ -64,8 +64,8 @@ class AdaptiveLayoutTest {
     }
 
     @Test fun splitModesKeepPunctuationSpacesAndDoNotOverlap() {
-        for (layout in listOf(FoldSplitLayout.romaji, FoldSplitLayout.english,
-            FoldSplitLayout.romajiCompact, FoldSplitLayout.englishCompact)) {
+        for (layout in listOf(Layouts.romaji, Layouts.qwerty).flatMap { listOf(
+            FoldSplitLayout.forWindow(it, 960f, 680f, 600), FoldSplitLayout.forWindow(it, 1050f, 470f, 600)) }) {
             assertEquals(2, layout.keys.count { it.action == KeyAction.Space })
             assertTrue(layout.keys.any { it.action == KeyAction.Enter })
             assertTrue(layout.keys.any { it.action == KeyAction.Delete })
@@ -84,6 +84,22 @@ class AdaptiveLayoutTest {
         assertTrue(FoldSplitLayout.isDeadZone(6.5f, FoldSplitLayout.COLUMNS))
         assertTrue(FoldSplitLayout.isDeadZone(11.5f, FoldSplitLayout.COLUMNS))
         assertFalse(FoldSplitLayout.isDeadZone(8.5f, FoldSplitLayout.COLUMNS))
+    }
+
+    @Test fun splitEnglishKeepsTheMarkOfAddressFields() {
+        for (mark in listOf(",", "@", "/")) {
+            val base = Layouts.of(LayoutId.QWERTY, comma = mark)
+            for ((width, height) in listOf(412f to 915f, 840f to 390f, 960f to 680f, 1050f to 470f)) {
+                val layout = FoldSplitLayout.forWindow(base, width, height, 600)
+                val texts = layout.keys.map { it.action }.filterIsInstance<KeyAction.Text>().map { it.text }
+                for (text in listOf(",", "@", "/")) assertEquals(if (text == mark) 1 else 0, texts.count { it == text }, "$mark $width $text")
+                assertTrue("." in texts)
+                assertSame(layout, FoldSplitLayout.forWindow(base, width, height, 600))
+            }
+            // 開いて閉じても、日本語に替えて戻しても、その欄の配列のまま。
+            assertSame(base, FoldSplitLayout.forWindow(base, 412f, 915f, 412))
+            assertSame(FoldSplitLayout.romaji, FoldSplitLayout.forWindow(Layouts.of(LayoutId.ROMAJI, comma = mark), 960f, 680f, 600))
+        }
     }
 
     @Test fun switchingModesNeverReplacesNumbersAndSymbolsScreens() {

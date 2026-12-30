@@ -34,8 +34,8 @@ object FoldSplitLayout {
         if (base.rows != 4 || (base.id != LayoutId.ROMAJI && base.id != LayoutId.QWERTY)) return base
         return when (mode(widthDp, heightDp, smallestWidthDp)) {
             Mode.FULL -> base
-            Mode.SPLIT -> if (base.id == LayoutId.ROMAJI) romajiCompact else englishCompact
-            Mode.SPLIT_WITH_NUMPAD -> if (base.id == LayoutId.ROMAJI) romaji else english
+            Mode.SPLIT -> if (base.id == LayoutId.ROMAJI) romajiCompact else english(base.comma, withNumpad = false)
+            Mode.SPLIT_WITH_NUMPAD -> if (base.id == LayoutId.ROMAJI) romaji else english(base.comma, withNumpad = true)
         }
     }
 
@@ -55,7 +55,7 @@ object FoldSplitLayout {
     private fun button(row: Int, x: Float, w: Float, action: KeyAction, name: String, label: String = "") =
         Key(action, label, name, x, row, w)
 
-    private fun build(japanese: Boolean, withNumpad: Boolean): KeyboardLayout {
+    private fun build(japanese: Boolean, withNumpad: Boolean, comma: String = ","): KeyboardLayout {
         val right = if (withNumpad) RIGHT_START else COMPACT_RIGHT_START
         val keys = ArrayList<Key>(if (withNumpad) 60 else 50)
         fun letters(row: Int, start: Float, text: String, width: Float) {
@@ -72,8 +72,8 @@ object FoldSplitLayout {
         keys.add(button(2, right + 4.8f, 1.2f, KeyAction.Delete, "削除"))
 
         keys.add(button(3, 0f, 1.4f, KeyAction.Switch(LayoutId.SYMBOLS), "記号", "123"))
-        keys.add(button(3, 1.4f, 1f, KeyAction.Text(if (japanese) "、" else ","), "読点",
-            if (japanese) "、" else ","))
+        val leftMark = if (japanese) "、" else comma
+        keys.add(button(3, 1.4f, 1f, KeyAction.Text(leftMark), if (leftMark == "、" || leftMark == ",") "読点" else leftMark, leftMark))
         keys.add(button(3, 2.4f, 3.6f, KeyAction.Space, "左スペース"))
         keys.add(button(3, right, 3.6f, KeyAction.Space, "右スペース"))
         keys.add(button(3, right + 3.6f, 1f, KeyAction.Text(if (japanese) "。" else "."), "句点",
@@ -91,12 +91,15 @@ object FoldSplitLayout {
         }
         return KeyboardLayout(
             if (japanese) LayoutId.ROMAJI else LayoutId.QWERTY,
-            if (withNumpad) COLUMNS else COMPACT_COLUMNS, 4, keys,
+            if (withNumpad) COLUMNS else COMPACT_COLUMNS, 4, keys, comma,
         )
     }
 
     val romaji by lazy { build(japanese = true, withNumpad = true) }
-    val english by lazy { build(japanese = false, withNumpad = true) }
     val romajiCompact by lazy { build(japanese = true, withNumpad = false) }
-    val englishCompact by lazy { build(japanese = false, withNumpad = false) }
+
+    private val englishLayouts = mutableMapOf<Pair<String, Boolean>, KeyboardLayout>()
+
+    private fun english(comma: String, withNumpad: Boolean): KeyboardLayout =
+        englishLayouts.getOrPut(comma to withNumpad) { build(japanese = false, withNumpad, comma) }
 }

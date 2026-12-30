@@ -2025,7 +2025,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun renderKeys() {
         val view = keyboardView ?: return
         view.hapticEnabled = Settings(this).hapticEnabled
-        val baseLayout = Layouts.of(nav.current, keypad = nav.keypad)
+        val baseLayout = Layouts.of(nav.current, keypad = nav.keypad, comma = policy.comma)
         val layout = if (Settings(this).emojiEnabled) baseLayout else
             noEmojiLayouts.getOrPut(baseLayout) { baseLayout.withoutEmoji() }
         if (view.layout !== layout) view.layout = layout

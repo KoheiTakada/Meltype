@@ -19,7 +19,7 @@ class FieldPolicyTest {
     @Test fun normal_text_has_no_traits() {
         assertEquals(FieldPolicy(emptyList()), fieldPolicy(text(InputType.TYPE_TEXT_VARIATION_NORMAL), 0))
         assertEquals(FieldPolicy(emptyList()), fieldPolicy(0, 0))
-        // URL 欄は検索にも使うので、ふつうの欄と同じ。
+        // URL 欄は検索にも使うので、変換と学習はふつうの欄と同じ。
         assertEquals(emptyList(), traits(text(InputType.TYPE_TEXT_VARIATION_URI) or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
     }
     @Test fun passwords() {
@@ -29,7 +29,18 @@ class FieldPolicyTest {
     }
     @Test fun email() {
         for (v in listOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
-            assertEquals(FieldPolicy(listOf("Email")), fieldPolicy(text(v), 0))
+            assertEquals(FieldPolicy(listOf("Email"), comma = "@"), fieldPolicy(text(v), 0))
+    }
+    @Test fun only_email_and_url_fields_replace_the_comma() {
+        val url = InputType.TYPE_TEXT_VARIATION_URI
+        for (flags in listOf(0, InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, InputType.TYPE_TEXT_FLAG_MULTI_LINE))
+            assertEquals("/", fieldPolicy(text(url) or flags, EditorInfo.IME_ACTION_GO).comma)
+        val email = setOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+        for (variation in 0..InputType.TYPE_MASK_VARIATION step 0x10)
+            if (variation != url && variation !in email) assertEquals(",", fieldPolicy(text(variation), 0).comma, "$variation")
+        // 0x10・0x20 は、文字の欄でだけ URL・メールアドレス。
+        for (cls in listOf(InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME))
+            for (variation in listOf(0x10, 0x20)) assertEquals(",", fieldPolicy(cls or variation, 0).comma)
     }
     @Test fun numeric_fields_are_told_by_their_class_alone() {
         val number = InputType.TYPE_CLASS_NUMBER
