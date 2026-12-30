@@ -7,10 +7,11 @@ import android.view.inputmethod.EditorInfo
 
 /**
  * 入力欄の種類から分かる事実。[traits] は Core に送る ImeTrait の名前 (変換するか・英数で始めるか・覚えるかは Core が決める)。
- * [comma] は、英字の配列で「,」の場所に置く記号。アドレスでは「,」を打たないので、メールアドレスの欄は「@」、URL の欄は「/」にする。
- * URL の欄にはブラウザーのアドレスバーも含まれ、日本語で検索もするので、日本語の配列と入力モードは変えない。
+ * [addressMark] は、アドレスを打つ欄で、文字の配列の「,」「、」の場所に置く記号。メールアドレスの欄は「@」、URL の欄は「/」で、ほかの欄は null。
+ * この欄では「。」も「.」にする。アドレスでは「,」「、」「。」を打たないので、キーを足さずに置き換える。
+ * URL の欄にはブラウザーのアドレスバーも含まれ、日本語で検索もするので、かなのキーと入力モードは変えない。
  */
-data class FieldPolicy(val traits: List<String>, val comma: String = ",") {
+data class FieldPolicy(val traits: List<String>, val addressMark: String? = null) {
     /** パスワードの欄（数字だけのパスワードを含む）。 */
     val isPassword: Boolean get() = PASSWORD in traits
     val isPrivate: Boolean get() = PRIVATE in traits
@@ -30,6 +31,7 @@ data class FieldPolicy(val traits: List<String>, val comma: String = ",") {
         const val PASSWORD = "Password"
         const val PRIVATE = "Private"
         const val EMAIL = "Email"
+        const val URL = "Url"
         const val NUMERIC = "Numeric"
     }
 }
@@ -45,10 +47,11 @@ fun fieldPolicy(inputType: Int, imeOptions: Int): FieldPolicy {
         if (cls == InputType.TYPE_CLASS_TEXT && variation in passwordVariations ||
             cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) add(FieldPolicy.PASSWORD)
         if (email) add(FieldPolicy.EMAIL)
+        if (url) add(FieldPolicy.URL)
         if (cls in numericClasses) add(FieldPolicy.NUMERIC)
         if (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) add(FieldPolicy.PRIVATE)
     }
-    return FieldPolicy(traits, comma = if (email) "@" else if (url) "/" else ",")
+    return FieldPolicy(traits, addressMark = if (email) "@" else if (url) "/" else null)
 }
 
 private val numericClasses = setOf(InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME)

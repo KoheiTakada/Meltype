@@ -775,6 +775,75 @@ public static class ImeContractTests
         Assert.Equal(address, front.Document, front.Trace);
     }
 
+    /// <summary>
+    /// アドレスを打つ欄では、日本語の入力モードでも . / は半角のまま入り、アドレスはかなにならない。文の中の . / も半角なだけで、日本語の検索語は変換する。
+    /// ふだんの欄の結果 (normal) は変わらない (変換エンジンの代わりは「きょう。」を知らないので、かなのまま)。
+    /// </summary>
+    [Theory]
+    [InlineData("Url", "example.com/path", "example.com/path", "example.com/path")]
+    [InlineData("Url", "note.com/kana/", "note.com/kana/", "note.com/かな/")]
+    [InlineData("Url", "example.", "example.", "example。")]
+    [InlineData("Url", "quiz/", "quiz/", null)]
+    [InlineData("Url", "kyou/", "今日/", "今日/")]
+    [InlineData("Url", "kyou.", "今日.", "きょう。")]
+    [InlineData("Url", "kyou/example.com", "今日/example.com", null)]
+    [InlineData("Url", "3.14no", "3.14の", "3.14の")]
+    [InlineData("Url", "/", "/", "・")]
+    [InlineData("Url", ".", ".", "。")]
+    [InlineData("Url", "kyou///", "今日///", "きょう…")]
+    [InlineData("Email", "taro@example.com", "taro@example.com", "taro@example.com")]
+    [InlineData("Email", "yamada.taro", "yamada.taro", "やまだ。たろ")]
+    public static void AddressField_KeepsTypedMarksHalfWidth(string trait, string typed, string expected, string? normal)
+    {
+        // 設定で / を ・ にしていても同じ
+        foreach (var symbols in new Dictionary<string, string>[] { [], new() { ["/"] = "・" } })
+            Assert.Equal(expected, Commit(trait, symbols));
+        if (normal is not null) Assert.Equal(normal, Commit(null, []));
+
+        string Commit(string? field, Dictionary<string, string> symbols)
+        {
+            var front = new Front { SendsImeOpen = false, Settings = new() { LiveConversion = true, Symbols = symbols } };
+            if (field is not null) front.Traits.Add(field);
+            front.Event("CaretMoved", extra: Entered);
+            foreach (var ch in typed) front.Key(0, ch);
+            front.Event("CommitRequested", extra: LeftField);
+            return front.Document;
+        }
+    }
+
+    [Fact]
+    public static void AddressField_MarkAfterAChosenCandidateCommitsItAndStaysHalfWidth()
+    {
+        foreach (var (trait, mark) in new[] { ("Url", '/'), ("Url", '.'), ("Email", '@') })
+        {
+            var front = new Front { SendsImeOpen = false };
+            front.Traits.Add(trait);
+            front.Event("CaretMoved", extra: Entered);
+            front.Type("kyou ");
+            front.Key(0, mark);
+            front.Event("CommitRequested", extra: LeftField);
+            Assert.Equal("今日" + mark, front.Document);
+        }
+    }
+
+    [Fact]
+    public static void AddressField_DoesNotChangeTheNextField()
+    {
+        var front = new Front { SendsImeOpen = false, Settings = new() { LiveConversion = true } };
+        front.Traits.Add("Url");
+        front.Event("CaretMoved", extra: Entered);
+        foreach (var ch in "kyou.") front.Key(0, ch);
+        front.Event("CommitRequested", extra: LeftField);
+        Assert.Equal("今日.", front.Document);
+
+        front.Document = "";
+        front.Traits.Clear();
+        front.Event("CaretMoved", extra: Entered);
+        foreach (var ch in "kyou.") front.Key(0, ch);
+        front.Event("CommitRequested", extra: LeftField);
+        Assert.Equal("きょう。", front.Document);
+    }
+
     [Fact]
     public static void Password_PassesKeysWithoutCreatingASession()
     {

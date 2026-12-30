@@ -86,19 +86,19 @@ class AdaptiveLayoutTest {
         assertFalse(FoldSplitLayout.isDeadZone(8.5f, FoldSplitLayout.COLUMNS))
     }
 
-    @Test fun splitEnglishKeepsTheMarkOfAddressFields() {
-        for (mark in listOf(",", "@", "/")) {
-            val base = Layouts.of(LayoutId.QWERTY, comma = mark)
+    @Test fun splitLayoutsKeepTheMarksOfAddressFields() {
+        val marks = listOf(",", "、", "。", ".", "@", "/")
+        for ((id, plain) in listOf(LayoutId.QWERTY to setOf(",", "."), LayoutId.ROMAJI to setOf("、", "。"))) for (mark in listOf(null, "@", "/")) {
+            val base = Layouts.of(id, addressMark = mark)
             for ((width, height) in listOf(412f to 915f, 840f to 390f, 960f to 680f, 1050f to 470f)) {
                 val layout = FoldSplitLayout.forWindow(base, width, height, 600)
-                val texts = layout.keys.map { it.action }.filterIsInstance<KeyAction.Text>().map { it.text }
-                for (text in listOf(",", "@", "/")) assertEquals(if (text == mark) 1 else 0, texts.count { it == text }, "$mark $width $text")
-                assertTrue("." in texts)
+                val texts = layout.keys.map { it.action }.filterIsInstance<KeyAction.Text>().map { it.text }.filter { it in marks }
+                assertEquals(if (mark == null) plain else setOf(mark, "."), texts.toSet(), "$id $mark $width")
+                assertEquals(2, texts.size)
                 assertSame(layout, FoldSplitLayout.forWindow(base, width, height, 600))
             }
-            // 開いて閉じても、日本語に替えて戻しても、その欄の配列のまま。
+            // 開いて閉じても、その欄の配列のまま。
             assertSame(base, FoldSplitLayout.forWindow(base, 412f, 915f, 412))
-            assertSame(FoldSplitLayout.romaji, FoldSplitLayout.forWindow(Layouts.of(LayoutId.ROMAJI, comma = mark), 960f, 680f, 600))
         }
     }
 

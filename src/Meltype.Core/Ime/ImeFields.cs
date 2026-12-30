@@ -25,6 +25,9 @@ internal static class ImeFields
     internal static bool IsTerminal(ImeField field) =>
         field.Traits.Contains(ImeTrait.Terminal) || field.App is { } app && LineContext.ClassifyFocus(app, field.Element) == CodeFocus.Terminal;
 
+    /// <summary>アドレスを打つ欄か。. / は句読点・中黒にせず、打った半角のまま入れる。</summary>
+    internal static bool IsAddress(ImeField? field) => field?.Traits.Any(trait => trait is ImeTrait.Email or ImeTrait.Url) == true;
+
     /// <summary>入力を学習しない欄か。メールアドレスの欄では、打っている途中のアドレスや打ち間違いを、ほかの欄の候補に出さないために学習しない。</summary>
     internal static bool ForbidsLearning(ImeField? field) =>
         IsPassword(field) || field?.Traits.Any(trait => trait is ImeTrait.Private or ImeTrait.Email) == true;

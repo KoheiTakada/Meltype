@@ -31,28 +31,31 @@ object Layouts {
     private fun moreSymbols() = key(KeyAction.Switch(LayoutId.SYMBOLS2), "#+=", "記号2ページ", 1.5f)
     private fun firstSymbols() = key(KeyAction.Switch(LayoutId.SYMBOLS), "123", "記号1ページ", 1.5f)
 
-    val qwerty: KeyboardLayout get() = english(",")
+    val qwerty: KeyboardLayout get() = english(null)
 
-    private val englishLayouts = mutableMapOf<String, KeyboardLayout>()
+    private val englishLayouts = mutableMapOf<String?, KeyboardLayout>()
+    private val romajiLayouts = mutableMapOf<String?, KeyboardLayout>()
 
-    private fun english(comma: String): KeyboardLayout = englishLayouts.getOrPut(comma) {
-        KeyboardLayout(LayoutId.QWERTY, 10f, 4, comma = comma, keys = build(listOf(
+    private fun english(addressMark: String?): KeyboardLayout = englishLayouts.getOrPut(addressMark) {
+        KeyboardLayout(LayoutId.QWERTY, 10f, 4, addressMark = addressMark, keys = build(listOf(
             0f to texts("qwertyuiop"),
             0.5f to texts("asdfghjkl"),
             0f to listOf(picture(KeyAction.Shift, "シフト", 1.5f)) + texts("zxcvbnm") + delete(1.5f),
-            0f to listOf(symbols(1.65f), punct(comma), space(4.45f), period(), enter(1.9f)),
+            0f to listOf(symbols(1.65f), punct(addressMark ?: ","), space(4.45f), period(), enter(1.9f)),
         )))
     }
 
     /** QWERTY でローマ字を打つ配列。英字配列と同じ大きさのキーで、2行目の右の端に長音のキーがある。 */
-    val romaji: KeyboardLayout by lazy {
+    val romaji: KeyboardLayout get() = romaji(null)
+
+    private fun romaji(addressMark: String?): KeyboardLayout = romajiLayouts.getOrPut(addressMark) {
         fun letters(chars: String) = chars.map { key(KeyAction.Romaji(it), it.toString()) }
         fun mark(char: Char, label: String) = key(KeyAction.Romaji(char), label)
-        KeyboardLayout(LayoutId.ROMAJI, 10f, 4, build(listOf(
+        KeyboardLayout(LayoutId.ROMAJI, 10f, 4, addressMark = addressMark, keys = build(listOf(
             0f to letters("qwertyuiop"),
             0f to letters("asdfghjkl") + mark('-', "ー"),
             0f to listOf(picture(KeyAction.Shift, "シフト", 1.5f)) + letters("zxcvbnm") + delete(1.5f),
-            0f to listOf(symbols(1.65f), punct("、"), space(4.45f), punct("。"), enter(1.9f)),
+            0f to listOf(symbols(1.65f), punct(addressMark ?: "、"), space(4.45f), if (addressMark == null) punct("。") else period(), enter(1.9f)),
         )))
     }
 
@@ -119,10 +122,10 @@ object Layouts {
         }
     }
 
-    /** [keypad] は、いまの入力欄にテンキーがあるか（数字・記号のページに、テンキーへ戻るキーを置く）。[comma] は [KeyboardLayout.comma]。 */
-    fun of(id: LayoutId, keypad: Boolean = false, comma: String = ","): KeyboardLayout = when (id) {
-        LayoutId.ROMAJI -> romaji
-        LayoutId.QWERTY -> english(comma)
+    /** [keypad] は、いまの入力欄にテンキーがあるか（数字・記号のページに、テンキーへ戻るキーを置く）。[addressMark] は [KeyboardLayout.addressMark]。 */
+    fun of(id: LayoutId, keypad: Boolean = false, addressMark: String? = null): KeyboardLayout = when (id) {
+        LayoutId.ROMAJI -> romaji(addressMark)
+        LayoutId.QWERTY -> english(addressMark)
         LayoutId.SYMBOLS -> if (keypad) symbolsWithKeypad else symbols
         LayoutId.SYMBOLS2 -> if (keypad) symbols2WithKeypad else symbols2
         LayoutId.KEYPAD -> Layouts.keypad

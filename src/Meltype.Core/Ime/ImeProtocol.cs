@@ -230,6 +230,8 @@ public enum ImeTrait
     Password,
     /// <summary>メールアドレスの入力欄 (Android の inputType の EMAIL_ADDRESS・TSF の IS_EMAIL_SMTPEMAILADDRESS / IS_EMAIL_USERNAME)。学習しない。Windows では受け持たない。</summary>
     Email,
+    /// <summary>URL の入力欄 (Android の inputType の URI)。ブラウザーのアドレスバーも含むので、日本語の検索語も打つ。</summary>
+    Url,
     /// <summary>数字・電話番号・日時の入力欄 (Android の inputType の NUMBER・PHONE・DATETIME)。受け持たない。</summary>
     Numeric,
     /// <summary>入力を覚えないように求める (TSF の IS_PRIVATE・IBus の InputHints.PRIVATE・fcitx5 の CapabilityFlag::Sensitive・Android の IME_FLAG_NO_PERSONALIZED_LEARNING)。</summary>
