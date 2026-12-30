@@ -120,7 +120,7 @@ public static class EngineDictionaryTablesTests
         first[Count] = -1;
         Reject();
         first[Count] = 2;
-        bytes[8] = 2; // Same popcount, but the bit is beyond the last column.
+        bytes[8] = 2; // 立っているビットの数は同じだが、最後の列を超えた位置にある。
         Reject();
 
         void Reject() => Assert.Throws<InvalidDataException>(() => new ConnectionTable(bytes, Count));
@@ -145,7 +145,7 @@ public static class EngineDictionaryTablesTests
         Assert.Throws<InvalidDataException>(() => negative[256]);
         MemoryMarshal.Cast<byte, int>(blocks)[1] = int.MaxValue;
         Assert.Throws<InvalidDataException>(() => new PackedStarts(blocks, 257, int.MaxValue));
-        // The declared size is 2^32 + 6 bytes.
+        // 宣言された大きさは 2^32 + 6 バイト。
         Assert.Throws<InvalidDataException>(() => new PackedStarts(new byte[6], 2_130_836_488, 0));
     }
 
@@ -202,6 +202,17 @@ public static class EngineDictionaryTablesTests
         });
         using var dictionary = SystemDictionary.Load(data);
         Assert.Throws<InvalidDataException>(() => dictionary.EntryRange(1));
+    }
+
+    [Fact]
+    public static void Dictionary_RejectsOutOfRangeBoundaryIndices()
+    {
+        using var dictionary = SystemDictionary.Load(DictionaryBytes());
+        Assert.False(dictionary.IsBoundary(0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => dictionary.IsBoundary(-1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => dictionary.IsBoundary(0, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => dictionary.IsBoundary(1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => dictionary.IsBoundary(0, 1));
     }
 
     [Fact]

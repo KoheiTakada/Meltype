@@ -121,9 +121,11 @@ public sealed unsafe class SystemDictionary : IDisposable
             int size = (Section)i switch
             {
                 Section.PosOffsets or Section.ReadingBlocks or Section.SurfaceBlocks or Section.Spellings
-                    or Section.EnglishBlocks or Section.EnglishRows or Section.EnglishMeanings => sizeof(int),
+                    or Section.EnglishBlocks or Section.EnglishRows => sizeof(int),
+                Section.EnglishMeanings => sizeof(uint),
                 Section.PosChars or Section.ReadingAlphabet or Section.SurfaceAlphabet or Section.SpellingChars
-                    or Section.EnglishAlphabet or Section.EnglishLetters => sizeof(char),
+                    or Section.EnglishAlphabet => sizeof(char),
+                Section.EnglishLetters => sizeof(short),
                 Section.Entries => sizeof(RawEntry),
                 Section.Classes => sizeof(RawClass),
                 Section.BySurface => sizeof(UInt24),
@@ -280,6 +282,8 @@ public sealed unsafe class SystemDictionary : IDisposable
     /// <summary>True when a bunsetsu boundary is placed between the two words (segmenter.def).</summary>
     public bool IsBoundary(int rid, int lid)
     {
+        if ((uint)rid >= (uint)_posCount || (uint)lid >= (uint)_posCount)
+            throw new ArgumentOutOfRangeException(nameof(rid), $"no parts of speech {rid}, {lid}");
         long bit = (long)rid * _posCount + lid;
         return (Bytes(Section.Boundary)[(int)(bit >> 3)] & (1 << (int)(bit & 7))) != 0;
     }
