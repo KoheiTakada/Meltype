@@ -721,11 +721,11 @@ public static class ImeContractTests
     }
 
     [Fact]
-    public static void EmailAndNumericFields_AreNotHandled()
+    public static void NumericFields_AndEmailFieldsOnWindows_AreNotHandled()
     {
-        foreach (var trait in new[] { "Email", "Numeric" })
+        foreach (var (trait, method) in new (string, InputMode?)[] { ("Numeric", null), ("Numeric", InputMode.Tsf), ("Email", InputMode.Tsf) })
         {
-            var front = new Front { SendsImeOpen = false };
+            var front = new Front { SendsImeOpen = false, InputMethod = method };
             front.Traits.Add(trait);
             var entered = front.Event("CaretMoved", extra: Entered);
             Assert.True(!Active(entered) && entered.GetProperty("state").GetProperty("languageMode").GetString() == "Alphanumeric", $"{trait}: 受け持たない (英数)\n" + front.Trace);
@@ -734,6 +734,45 @@ public static class ImeContractTests
             front.Traits.Clear();
             Assert.True(front.Event("CaretMoved", extra: Entered).GetProperty("state").GetProperty("languageMode").GetString() == "Japanese", $"{trait}: ふつうの欄では日本語\n" + front.Trace);
         }
+    }
+
+    [Fact]
+    public static void EmailField_OffersTheAddressInTheUserDictionary()
+    {
+        const string address = "taro@example.com";
+        var dictionary = new UserDictionary(null, builtIn: false);
+        dictionary.Add("たろう", address);
+        var front = new Front { SendsImeOpen = false, Services = new CompositionServices { UserDictionary = dictionary } };
+        front.Traits.Add("Email");
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "入力モードはふつうの欄と同じ\n" + front.Trace);
+        var index = Candidates(front.Type("tarou ")[^1]).IndexOf(address);
+        Assert.True(index >= 0, front.Trace);
+        front.Event("CandidateClicked", extra: $",\"index\":{index},\"commitThroughClause\":true");
+        Assert.Equal(address, front.Document, front.Trace);
+
+        // 英数では、読みを打ってもそのまま入る
+        front.Document = "";
+        Assert.True(!Japanese(front.Event("AlphanumericModeSelected")), front.Trace);
+        front.Type("tarou");
+        Assert.Equal("tarou", front.Document, front.Trace);
+        Assert.True(Japanese(front.Event("JapaneseModeSelected")), front.Trace);
+    }
+
+    [Theory]
+    [InlineData("taro@example.com")]
+    [InlineData("yamada.taro@example.com")]
+    [InlineData("sasaki_ken@example.co.jp")]
+    [InlineData("k-tanaka+shop@example.ne.jp")]
+    [InlineData("info2@mail.example.jp")]
+    public static void EmailField_KeepsTypedAddressesAsTyped(string address)
+    {
+        var front = new Front { SendsImeOpen = false };
+        front.Traits.Add("Email");
+        front.Event("CaretMoved", extra: Entered);
+        foreach (var ch in address) front.Key(0, ch);
+        // 確定キー・別の欄への移動のどちらでも、打ったアドレスのまま入る
+        front.Event("CommitRequested", extra: LeftField);
+        Assert.Equal(address, front.Document, front.Trace);
     }
 
     [Fact]
@@ -1262,7 +1301,7 @@ public static class ImeContractTests
     [Fact]
     public static void PrivateAndLearningOff_ConvertButDoNotLearn()
     {
-        foreach (var mode in new[] { "通常", "設定OFF", "Private", "Privateから通常欄へ移動", "Password" })
+        foreach (var mode in new[] { "通常", "設定OFF", "Email", "Private", "Privateから通常欄へ移動", "Password" })
         {
             using var directory = new TempDirectory();
             // 時計を進めないので、学習データは FlushAll のときだけ書く
@@ -1301,6 +1340,7 @@ public static class ImeContractTests
         {
             front.Traits.Clear();
             if (mode == "Private" || mode == "Privateから通常欄へ移動" && !beforeCommit) front.Traits.Add("Private");
+            if (mode == "Email") front.Traits.Add("Email");
             if (mode == "Password" && beforeCommit) front.Traits.Add("Password");
         }
 
