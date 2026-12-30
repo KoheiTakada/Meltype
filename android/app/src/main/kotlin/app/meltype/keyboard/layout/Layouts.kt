@@ -84,22 +84,17 @@ object Layouts {
 
     /**
      * テンキー。欄の種類を問わず同じ配列にして、キーの場所を覚えられるようにする。数字は電話と同じく 123 を上にして並べる。
-     * 記号は、数字・電話番号・日付と時刻の欄で打つものだけ。左の 2 列は、上から電話番号・日付と時刻・数字に使うもの。
-     * ?123・削除・確定は、ほかの配列と同じ段に置く。
+     * 記号は、数字・電話番号・日付と時刻の欄で打つものだけ。数字のキーを大きくするため、使う欄の少ない * # は置かない (?123 で打つ)。
      */
     val keypad: KeyboardLayout by lazy {
-        val side = 1.1f
-        val digit = 2.05f
-        val control = 1.65f
-        fun row(marks: String, digits: String) = marks.map { punct("$it", side) } + digits.map { punct("$it", digit) }
-        val keys = build(listOf(
-            0f to row("*#", "123"),
-            0f to row("/:", "456"),
-            0f to row("+,", "789") + delete(control),
-            0f to listOf(symbols(2 * side)) + row("", "-0.") + enter(control),
-        ))
-        KeyboardLayout(LayoutId.KEYPAD, 10f, 4,
-            keys + Key(KeyAction.Back, "あいう", "前の配列に戻る", 10f - control, 0, control, rowSpan = 2))
+        val side = 1.7f
+        fun row(mark: String, digits: String) = listOf(punct(mark, side)) + digits.map { punct("$it", 2.2f) }
+        KeyboardLayout(LayoutId.KEYPAD, 10f, 4, build(listOf(
+            0f to row("+", "123") + key(KeyAction.Back, "あいう", "前の配列に戻る", side),
+            0f to row("/", "456") + symbols(side),
+            0f to row(":", "789") + delete(side),
+            0f to row(",", "-0.") + enter(side),
+        )))
     }
 
     /** 数字・記号の配列とテンキーの戻るキーに書く文字。行き先（日本語の配列 または 英語の配列）を示す。 */

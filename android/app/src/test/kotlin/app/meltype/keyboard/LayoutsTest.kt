@@ -18,7 +18,7 @@ class LayoutsTest {
         }
     }
     @Test fun keypadTypesTheDigitsAndTheMarksOfNumericFieldsDirectly() {
-        assertEquals("0123456789-./:+*#,".toList().sorted().joinToString(""), typed(Layouts.keypad))
+        assertEquals("0123456789-./:+,".toList().sorted().joinToString(""), typed(Layouts.keypad))
     }
     @Test fun keypadKeepsPhoneOrderAndLargerDigitsThanMarks() {
         val digits = Layouts.keypad.keys.filter { it.label.singleOrNull()?.isDigit() == true }
@@ -28,16 +28,16 @@ class LayoutsTest {
             assertEquals(labels.map { at("$it").second }.sorted(), labels.map { at("$it").second })
         }
         assertEquals(3 to at("8").second, at("0"))
-        // 数字は、ほかの配列の文字のキー (幅 1) の 2 倍より小さくしない。
-        assertTrue(digits.all { it.width >= 2f })
-        assertTrue(Layouts.keypad.keys.all { it.width >= 1f })
+        val side = Layouts.keypad.keys.filter { it.label in listOf("+", "/", ":", ",") }
+        assertTrue(side.size == 4 && side.all { it.col == 0f && it.width < digits.minOf { digit -> digit.width } })
     }
-    @Test fun keypadHasNoGapsAndKeepsTheControlsOnTheUsualRows() {
+    @Test fun keypadHasNoGapsAndKeepsDeleteAndEnterOnTheUsualRows() {
         for (row in 0 until 4) for (step in 0 until 100)
             assertNotNull(Layouts.keypad.keyAt(step / 10f + 0.05f, row + 0.5f), "row $row col ${step / 10f}")
-        for (action in listOf(KeyAction.Delete, KeyAction.Enter, KeyAction.Switch(LayoutId.SYMBOLS)))
+        for (action in listOf(KeyAction.Delete, KeyAction.Enter))
             assertEquals(Layouts.qwerty.keys.single { it.action == action }.row, Layouts.keypad.keys.single { it.action == action }.row)
-        assertEquals(1, Layouts.keypad.keys.count { it.action == KeyAction.Back })
+        for (action in listOf(KeyAction.Back, KeyAction.Switch(LayoutId.SYMBOLS)))
+            assertEquals(1, Layouts.keypad.keys.count { it.action == action })
     }
     @Test fun symbolPagesOfferTheKeypadOnlyInFieldsThatHaveOne() {
         for (id in listOf(LayoutId.SYMBOLS, LayoutId.SYMBOLS2)) {
