@@ -18,10 +18,9 @@ public sealed record ConversionClause(string Reading, string Text, bool Zenzai =
 }
 
 /// <summary>
-/// 変換エンジン: ひらがな → 漢字かな混じりの変換と、その逆変換・ユーザー辞書。Meltype 自身は変換の辞書を持たず、変換エンジンに頼む。
-/// 実装は Meltype.Base だけを参照するプロジェクトに置き (Meltype.MozcZenzaiEngine)、精度を上げた別の実装と差し替えられるようにする。
+/// 変換エンジン: ひらがな → 漢字かな混じりの変換と、その逆変換・ユーザー辞書。
 /// Meltype.Core では ConversionService だけが変換エンジンを持ち、答えを控える。具体的な型を使うのは作るところ (MeltypeRuntime.CreateConverter) だけ。
-/// 答えるまでの時間の上限は変換エンジンが決める (Meltype.MozcZenzaiEngine は、間に合わない Zenzai をあきらめて Mozc の答えにする)。呼ぶ側は待つか、終わったかを見るだけ。
+/// 答えるまでの時間の上限は変換エンジンが決める。呼ぶ側は待つか、終わったかを見るだけ。
 /// </summary>
 public interface IConversionEngine
 {
