@@ -8,7 +8,7 @@ using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -53,7 +53,7 @@ public static class ImeContractTests
         /// <summary>このフロントが Windows のどちらの入力方式か (null なら入力方式が 1 つしかない OS)。</summary>
         public InputMode? InputMethod { get; set; }
 
-        public IKanjiConverter Converter { get; init; } = new TypingHarness.FakeConverter();
+        public IConversionEngine Converter { get; init; } = new TypingHarness.FakeConverter();
         public CompositionServices Services { get; init; } = new();
 
         public string? ClipboardText => null;
@@ -267,9 +267,9 @@ public static class ImeContractTests
 
         front = new Front();
         front.Event("StateRequested");
-        front.Type("ai");
+        front.Type("kawa");
         Assert.True(Consumed(front.Key(0x61, '1')), "入力中のテンキーは変換ボックスに入れる\n" + front.Trace);
-        Assert.Equal("あい1", front.Composition["t1"], front.Trace);
+        Assert.Equal("かわ1", front.Composition["t1"], front.Trace);
     }
 
     [Fact]
@@ -403,7 +403,7 @@ public static class ImeContractTests
         // 別のアプリから戻ったときに最初の英数に戻っていた。逆の切り替えでも確かめる。
         using var directory = new TempDirectory();
         using var runtime = new MeltypeRuntime(directory.Path);
-        var parts = runtime.SessionParts(new ConversionService(new TypingHarness.FakeConverter()), _ => null);
+        var parts = runtime.SessionParts(new ConversionService(new TypingHarness.FakeConverter()));
         var front = new Front
         {
             InputMethod = InputMode.Tsf,
@@ -936,7 +936,7 @@ public static class ImeContractTests
             if (hiragana == "にほん") return [new ConversionClause("にほん", "日本") { Candidates = ["日本", "二本"] }];
             if (hiragana == "にほんごをかく。")
                 return [.. Answer("にほんごをかく", before, lookup)!, new ConversionClause("。", "。") { Candidates = ["。", "．"] }];
-            return ((IKanjiConverter)_inner).Convert(hiragana, before)?.Select(c => c.Reading switch
+            return ((IConversionEngine)_inner).Convert(hiragana, before)?.Select(c => c.Reading switch
             {
                 "にほんごを" => c with { Text = ZenzaiDiffers && lookup ? "にほん語を" : c.Text, Candidates = ["日本語を", "にほん語を"] },
                 "かく" => c with { Text = Kaku, Candidates = Kaku == "描く" ? ["描く", "書く"] : ["書く", "描く"] },
@@ -1635,15 +1635,14 @@ public static class ImeContractTests
     public static void CapsLock_TypesCapitalsOnlyWhenTheSettingIsOn()
     {
         // #837: 日本語入力中も CapsLock で大文字にしたい人と、CapsLock を ON のまま日本語にしたい人 (#736) がいる
-        foreach (var on in new[] { false, true })
+        foreach (var (on, shift) in new[] { (false, false), (false, true), (true, false), (true, true) })
         {
             var front = new Front();
             front.Settings.CapsLockTypesCapitals = on;
-            foreach (var c in "KA") front.Key(c, c, capsLock: true);
             // CapsLock 中の Shift は小文字
-            front.Key('N', 'n', shift: true, capsLock: true);
+            foreach (var c in "KAWA") front.Key(c, shift ? char.ToLowerInvariant(c) : c, shift: shift, capsLock: true);
             front.Key('\n');
-            Assert.Equal(on ? "KAn" : "かN", front.Document, front.Trace);
+            Assert.Equal(on == shift ? "かわ" : "KAWA", front.Document, front.Trace);
         }
     }
 

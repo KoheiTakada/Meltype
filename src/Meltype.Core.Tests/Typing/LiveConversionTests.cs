@@ -8,7 +8,7 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -36,10 +36,10 @@ public static class LiveConversionTests
         k.Type("u");
         Assert.Equal("今日", k.Showing);
 
-        k = new Keyboard(live: true);
+        k = new Keyboard(live: true, converter: ConverterCalls.Engine());
         k.Type("pushshita");
         Assert.Equal("pushした", k.Showing, "英単語 + する の活用は、Space の変換と同じくかなのまま");
-        k = new Keyboard(live: true);
+        k = new Keyboard(live: true, converter: ConverterCalls.Engine());
         k.Type("pythonnara");
         Assert.Equal("pythonなら", k.Showing, "英単語 + 助詞も、Space の変換と同じくかなのまま");
 

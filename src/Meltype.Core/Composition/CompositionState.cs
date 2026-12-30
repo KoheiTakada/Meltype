@@ -5,7 +5,6 @@ using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
 using Meltype.Learning;
 using Meltype.Notation;
 using System.Collections.Immutable;
@@ -18,7 +17,7 @@ namespace Meltype.Composition;
 internal sealed record CompositionEnv(CompositionDetector Detector, ConversionService Conversion, CompositionServices Services, Config.Settings Settings)
     : ConversionEnv(Detector, Conversion, Services, Settings)
 {
-    public CompositionLearning Learning { get; } = new(Services, Settings.LogTypedText, Detector.ProperNouns);
+    public CompositionLearning Learning { get; } = new(Services, Settings.LogTypedText, Detector.ProperNouns, Detector.Engine.Converter.Dictionary.MinSurfaceCost);
 
     /// <summary>キーの働き。設定を読み直したときに作ったものを渡す。渡さなければ、使うときに Settings から作る。</summary>
     public Keymap Keymap { get => field ??= Keymap.FromSettings(Settings); init; }
@@ -49,9 +48,6 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
 
     /// <summary>このキーで始める入力の、打ち始めの / を中黒 (・) にするか (<see cref="CompositionTextState.SlashAtStart"/>)。</summary>
     public bool SlashAtStart { get; init; }
-
-    /// <summary>漢字かな交じりの文の読み (再変換)。分からなければ null。</summary>
-    public Func<string, string?> ReadingOf { get; init; } = _ => null;
 }
 
 internal enum ConversionTrigger { Other, Space, Tab }

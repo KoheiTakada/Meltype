@@ -8,7 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 
 namespace Meltype.DevTools;
 
@@ -17,7 +17,7 @@ namespace Meltype.DevTools;
 /// 段階ごとの時間・候補の数・控えの使い回し・メモリを JSON に書く。機能を足す前と後で 2 回動かし、--perf-compare で比べる。
 ///   dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf 出力ファイル [例文のファイル] [回数]
 ///   dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf-compare 前.json 後.json
-/// アプリと同じく Mozc (<see cref="Engines"/>) で変換する (--judge-only なら判定だけ)。
+/// アプリと同じく同梱の辞書 (Meltype.Engine) で変換する (--judge-only なら判定だけ)。
 /// アプリ本体には計測を組み込まない (ふだんの入力では何も測らず、何も残さない)。例文はファイルのものだけを使い、結果にもそれだけが入る。
 /// </summary>
 internal static class Performance
@@ -43,17 +43,9 @@ internal static class Performance
         var cases = Load(casesFile ?? DefaultCases);
         if (cases.Count == 0) throw new InvalidOperationException("例文がありません");
 
-        var mozc = henkan.Engine;
-        var converter = mozc is null ? null : new TimedConverter(mozc);
-        // 答えの控えは変換サービスが持つ。cold は新しい変換サービスで打ち、warm は同じ変換サービスでもう一度打つ
-        ConversionService? conversion = null;
+        var converter = henkan.Engine is { } engine ? new TimedConverter(engine) : null;
         TypingHarness.Keyboard Keyboard() => new(live: true, converter: converter,
-            userDictionary: new UserDictionary(null), translations: henkan.TranslationDictionary, conversion: conversion);
-        void Fresh()
-        {
-            conversion?.Dispose();
-            conversion = converter is null ? null : new ConversionService(converter);
-        }
+            userDictionary: new UserDictionary(null), translations: henkan.TranslationDictionary);
 
         GC.Collect();
         GC.WaitForPendingFinalizers();
@@ -85,28 +77,21 @@ internal static class Performance
                 allocated, view is { Converting: true } ? view.Candidates.Count : 0, text);
         }
 
-        // 1 回目は JIT と mozc_server の起動を済ませるためだけに打つ (数えない)
-        foreach (var c in cases)
-        {
-            Fresh();
-            Type(c);
-        }
+        // 1 回目は JIT と辞書の読み込みを済ませるためだけに打つ (数えない)
+        foreach (var c in cases) Type(c);
 
-        // 控えを捨ててから打つ (cold) と、同じ例文をもう一度打つ (warm) を交互に。warm は控えの使い回しの効果を見る
+        // 例文を打つ (cold) と、同じ例文をもう一度打つ (warm) を交互に。warm は控えの使い回しの効果を見る
         var cold = new List<(Case Case, Run Run)>();
         var warm = new List<(Case Case, Run Run)>();
-        var before = mozc?.Statistics();
         for (var sample = 0; sample < samples; sample++)
         {
             foreach (var c in cases)
             {
-                Fresh();
                 cold.Add((c, Type(c)));
                 warm.Add((c, Type(c)));
             }
             Console.Error.WriteLine($"計測 {sample + 1}/{samples}");
         }
-        var after = mozc?.Statistics();
         var peakWorkingSet = Process.GetCurrentProcess().PeakWorkingSet64;
         var heapEnd = GC.GetTotalMemory(forceFullCollection: true);
 
@@ -150,7 +135,6 @@ internal static class Performance
                 conversionWarm = Summary(warm.Select(r => r.Run.Conversion)),
             },
             stages = new { cold = Stages(cold.Select(r => r.Run)), warm = Stages(warm.Select(r => r.Run)) },
-            cache = Cache(before, after),
             candidates = Summary(cold.Select(r => (double)r.Run.CandidateCount)),
             memory = new
             {
@@ -158,7 +142,6 @@ internal static class Performance
                 managedHeapEndBytes = heapEnd,
                 workingSetStartBytes = workingSetStart,
                 peakWorkingSetBytes = peakWorkingSet,
-                helperWorkingSetBytes = after?.HelperWorkingSet ?? 0,
                 allocatedBytesPerKey = Summary(cold.Concat(warm).Select(r => (double)r.Run.Allocated / (r.Case.Typed.Length + 1))),
             },
             results,
@@ -208,11 +191,9 @@ internal static class Performance
         ("1 文 cold: 判定・組み立て (ms)", "stages.cold.OtherMs"),
         ("1 文 cold: 変換エンジン (ms)", "stages.cold.ConverterMs"),
         ("1 文 cold: 変換エンジンの呼び出し", "stages.cold.ConverterCalls"),
-        ("Mozc 1 回の時間 (ms)", "cache.HelperMsPerCall"),
         ("候補の数 (平均)", "candidates.Mean"),
         ("常駐のヒープ (MB)", "memory.managedHeapEndBytes"),
         ("ワーキングセットの最大 (MB)", "memory.peakWorkingSetBytes"),
-        ("mozc_server のメモリ (MB)", "memory.helperWorkingSetBytes"),
         ("1 キーの一時メモリ p50 (KB)", "memory.allocatedBytesPerKey.P50"),
     ];
 
@@ -252,16 +233,6 @@ internal static class Performance
         return new(total, converter, total - converter, list.Average(r => r.ConverterCalls));
     }
 
-    public sealed record CacheRates(long ConversionRequests, long HelperCalls, double HelperMs, double HelperMsPerCall);
-
-    private static CacheRates? Cache(MozcStatistics? before, MozcStatistics? after)
-    {
-        if (before is not { } a || after is not { } b) return null;
-        var calls = b.HelperCalls - a.HelperCalls;
-        var helper = (b.HelperTime - a.HelperTime).TotalMilliseconds;
-        return new(b.Requests - a.Requests, calls, helper, calls == 0 ? 0 : helper / calls);
-    }
-
     // 前の版の perf-cases.tsv (打ったもの<Tab>期待) を渡すと、期待までキーとして打って別の条件で測るのでエラーにする
     private static List<Case> Load(string file) =>
         File.ReadAllLines(file)
@@ -290,23 +261,23 @@ internal static class Performance
     }
 
     /// <summary>変換エンジンを呼んだ回数と時間を数える (覚えさせない: Learn は何もしない)。</summary>
-    private sealed class TimedConverter(IKanjiConverter inner) : IKanjiConverter
+    private sealed class TimedConverter(IConversionEngine inner) : IConversionEngine
     {
         private long _ticks;
-        private int _calls;
-        public int Calls => _calls;
+        public int Calls { get; private set; }
         public double Milliseconds => Stopwatch.GetElapsedTime(0, _ticks).TotalMilliseconds;
 
         public void Reset()
         {
             _ticks = 0;
-            _calls = 0;
+            Calls = 0;
         }
 
-        // 変換は並んで動く (文の変換と辞書を引く変換) ので、数えるのは Interlocked で
-        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => Time(inner.ConvertAsync(hiragana, before, cancel));
+        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) =>
+            Time(inner.ConvertAsync(hiragana, before, cancel));
 
-        public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) => Time(inner.LookupAsync(hiragana, before, cancel));
+        public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>
+            Time(inner.LookupAsync(hiragana, before, cancel));
 
         public int Generation => inner.Generation;
 
@@ -315,6 +286,10 @@ internal static class Performance
             add => inner.Changed += value;
             remove => inner.Changed -= value;
         }
+
+        public string? Reading(string text) => inner.Reading(text);
+
+        public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => inner.SetUserDictionary(words);
 
         private async Task<T> Time<T>(Task<T> call)
         {
@@ -325,8 +300,8 @@ internal static class Performance
             }
             finally
             {
-                Interlocked.Add(ref _ticks, Stopwatch.GetTimestamp() - started);
-                Interlocked.Increment(ref _calls);
+                _ticks += Stopwatch.GetTimestamp() - started;
+                Calls++;
             }
         }
     }

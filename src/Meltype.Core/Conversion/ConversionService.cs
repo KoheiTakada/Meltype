@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 
 namespace Meltype.Conversion;
 
@@ -19,17 +19,17 @@ internal enum ConversionUse
 }
 
 /// <summary>
-/// Composition と変換エンジンの間に置く変換サービス。変換エンジンに頼んだ答え (Task) を読みごとに控える。
-/// 本命の文は <see cref="IKanjiConverter.ConvertAsync"/>、ほかの用途は <see cref="IKanjiConverter.LookupAsync"/> に頼む。
-/// 控えは変換エンジンの <see cref="IKanjiConverter.Generation"/> が同じ間だけ使う。
+/// Composition と変換エンジンの間に置く変換サービス。Meltype.Core で変換エンジンを持つのはこれだけ。変換エンジンに頼んだ答え (Task) を読みごとに控える。
+/// 本命の文は <see cref="IConversionEngine.ConvertAsync"/>、ほかの用途は <see cref="IConversionEngine.LookupAsync"/> に頼む。
+/// 控えは変換エンジンの <see cref="IConversionEngine.Generation"/> が同じ間だけ使う。
 /// </summary>
 internal sealed class ConversionService : IDisposable
 {
-    private readonly IKanjiConverter _converter;
+    private readonly IConversionEngine _converter;
     private readonly Answers _sentences;
     private readonly Answers _lookups;
 
-    public ConversionService(IKanjiConverter converter)
+    public ConversionService(IConversionEngine converter)
     {
         _converter = converter;
         _sentences = new Answers(this, converter.ConvertAsync, cancelsStale: true);
@@ -50,16 +50,39 @@ internal sealed class ConversionService : IDisposable
     public IReadOnlyList<ConversionClause>? Convert(string kana, string? before, ConversionUse use, bool wait) =>
         For(use).Get(Request(kana, before), wait);
 
+    /// <summary>読み kana が今の世代の本命の変換の控えにすでに届いているか (ライブ変換の AnsweredHead で未到着の読みの組み立てを省く)。</summary>
+    public bool HasCachedSentence(string kana, string? before) => _sentences.Peek(Request(kana, before)) is not null;
+
+    /// <summary>
+    /// 1 回の表示更新の区間を開く。複数の日本語区間 (英単語を挟む文) や予測・確定表示の参照を 1 つのラウンドにまとめ、
+    /// 区間どうしが互いの進行中 Zenzai 推論を取り消し合うのを防ぐ。閉じるときに、このラウンドで頼まれなかった古い進行中要求だけを取り消す。
+    /// </summary>
+    public LivePassScope BeginLivePass() => _sentences.BeginPass();
+
     /// <summary>
     /// 答えを後から受け取れるフロントで、打っている間に見せる答えの問い合わせ。待たない。
     /// cachedOnly なら変換エンジンには頼まず、控えにある答えだけを見る。reading の問い合わせに答えがあったかは <see cref="LiveQuery.Outcome"/>。
-    /// 問い合わせを作るたびに、前の問い合わせまでに頼んで、この問い合わせで頼まなかった文の変換を取り消す (打ち進めた読みの推論を続けない)。
+    /// <see cref="BeginLivePass"/> の外で呼んだときは、この問い合わせだけでラウンドを進める。
     /// </summary>
     public LiveQuery Live(string reading, bool cachedOnly)
     {
-        if (!cachedOnly) _sentences.NextRound();
+        if (!cachedOnly) _sentences.NextRoundIfOutsidePass();
         return new(this, reading, cachedOnly);
     }
+
+    internal readonly struct LivePassScope(Action end) : IDisposable
+    {
+        public void Dispose() => end();
+    }
+
+    /// <summary>漢字かな交じりの文の読み (再変換)。控えない。変換エンジンの応答を待つ。</summary>
+    public string? Reading(string text) => _converter.Reading(text);
+
+    /// <summary>
+    /// 変換エンジンのユーザー辞書を入れ替える。入れ替えると変換エンジンの <see cref="IConversionEngine.Generation"/> が変わり、前の答えの控えは使わない。
+    /// 変換エンジンの応答を待つので、入力スレッドでは呼ばない。
+    /// </summary>
+    public void SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => _converter.SetUserDictionary(words);
 
     public void Dispose()
     {
@@ -94,6 +117,7 @@ internal sealed class ConversionService : IDisposable
         private readonly HashSet<Entry> _pending = [];
         // 問い合わせ (Live) の回数。要求を最後に頼んだ回を Entry に覚え、前の回の要求を取り消す
         private long _round;
+        private int _passDepth;
 
         // Round は _gate の中で書き換える
         private sealed class Entry(int generation, Task<IReadOnlyList<ConversionClause>?> answer, CancellationTokenSource cancel, long round)
@@ -104,9 +128,36 @@ internal sealed class ConversionService : IDisposable
             public long Round { get; set; } = round;
         }
 
-        public void NextRound()
+        public LivePassScope BeginPass()
         {
-            lock (_gate) _round++;
+            lock (_gate)
+            {
+                if (_passDepth++ == 0) _round++;
+            }
+            return new LivePassScope(EndPass);
+        }
+
+        private void EndPass()
+        {
+            lock (_gate)
+            {
+                if (--_passDepth != 0) return;
+                if (cancelsStale) CancelStaleLocked();
+            }
+        }
+
+        public void NextRoundIfOutsidePass()
+        {
+            lock (_gate)
+            {
+                if (_passDepth == 0) _round++;
+            }
+        }
+
+        private void CancelStaleLocked()
+        {
+            foreach (var stale in _pending)
+                if (stale.Round < _round) stale.Cancel.Cancel();
         }
 
         public IReadOnlyList<ConversionClause>? Get(Key request, bool wait)
@@ -162,9 +213,7 @@ internal sealed class ConversionService : IDisposable
                     if (!entry.Answer.IsCompleted) _pending.Add(entry);
                     _ = entry.Answer.ContinueWith(answered => Answered(request, entry, answered), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
                 }
-                if (cancelsStale)
-                    foreach (var stale in _pending)
-                        if (stale.Round < _round) stale.Cancel.Cancel();
+                if (cancelsStale && _passDepth == 0) CancelStaleLocked();
             }
             return entry;
         }
