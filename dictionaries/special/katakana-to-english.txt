@@ -1219,7 +1219,7 @@
 バンジェイエス	Bun
 ウェブパック	webpack
 バベル	Babel	babel
-ヴィート	beat	Vite
+ヴィート	Vite
 テイルウィンド	Tailwind
 ジャンゴ	Django
 フラスク	flask	Flask
@@ -2389,7 +2389,7 @@
 ノンカフェイン	caffeine-free
 ハーブティー	herbal tea
 ハイキック	high kick
-ハイスクール	high school	highschool
+ハイスクール	high school
 ハイタッチ	high five
 ハイテク	high-tech
 ハイテンション	hyper
@@ -2537,7 +2537,7 @@
 フルーツジュース	fruit juice
 フルコース	full-course meal
 フルネーム	full name
-フルタイム	full-time	fulltime
+フルタイム	full-time
 フルマラソン	full marathon
 フレックスタイム	flextime
 フレンチトースト	French toast
@@ -2657,7 +2657,7 @@
 ボロネーゼ	Bolognese
 ボンネット	hood
 ボンバー	bomber
-ポーカーフェイス	poker face	pokerface
+ポーカーフェイス	poker face
 ポーズ	pose	pause
 ポーチ	pouch	porch
 ポーランド	Poland
@@ -2829,7 +2829,7 @@
 ローヒール	low heels
 ローマ	Rome
 ローラーコースター	roller coaster
-ローラースケート	roller skates	rollerskate
+ローラースケート	roller skates
 ローリスク	low risk
 ロールキャベツ	cabbage roll
 ロールケーキ	Swiss roll
@@ -3321,7 +3321,7 @@
 ダース	dozen
 ダズン	dozen
 # 乗り物・スポーツ
-アイススケート	ice skating	iceskate
+アイススケート	ice skating
 アーティスティックスイミング	artistic swimming
 アディショナルタイム	additional time
 アメフト	American football
@@ -3474,7 +3474,7 @@
 エアロダイナミック	aerodynamic
 アフターケア	aftercare
 アフターマーケット	aftermarket
-アフタースクール	afterschool
+アフタースクール	after-school
 エイジレス	ageless
 エージレス	ageless
 アグリゲーション	aggregation
@@ -3514,7 +3514,7 @@
 アナウンス	announce
 アンサーバック	answerback
 アンスラックス	anthrax
-アンチエイジング	antiaging
+アンチエイジング	anti-aging
 アンチエイリアシング	antialiasing
 アンチグレア	antiglare
 アペックス	apex
@@ -3708,7 +3708,7 @@
 キャリーオーバー	carryover
 ケースワーカー	caseworker
 キャッシュバック	cashback
-キャッシュカード	cashcard
+キャッシュカード	cash card
 キャッシュレス	cashless
 カスタネット	castanet
 キャストオフ	castoff
@@ -3797,7 +3797,7 @@
 コンバート	convert
 クック	cook
 クックブック	cookbook
-コープ	cope
+コープ	co-op	cope
 コピア	copier
 コピーキャット	copycat
 コーディアル	cordial
@@ -3853,18 +3853,18 @@
 ディーコン	deacon
 デッドストック	deadstock
 デビット	debit
-ディセント	decent
+ディセント	descent	decent
 デクリメント	decrement
 ディフレクト	deflect
 デフロスター	defroster
-ディフューズ	defuse
+ディフューズ	diffuse	defuse
 デファイ	defy
 デグレード	degrade
 ディライト	delight
 デミゴッド	demigod
 デンドライト	dendrite
 デンドロビウム	dendrobium
-デニール	denial
+デニール	denier
 デプロイ	deploy
 ディセンダー	descender
 デストロイ	destroy
@@ -3893,10 +3893,10 @@
 ドールハウス	dollhouse
 ドミネーション	domination
 ドミネーター	dominator
-ドアハンドル	doorhandle
+ドアハンドル	door handle
 ドープ	dope
 ドーピング	doping
-ダブルチェック	doublecheck
+ダブルチェック	double-check
 ダブルヘッダー	doubleheader
 ダブレット	doublet
 ダウンバースト	downburst
@@ -3929,7 +3929,7 @@
 アースバウンド	earthbound
 イージング	easing
 イーター	eater
-エコフレンドリー	ecofriendly
+エコフレンドリー	eco-friendly
 エデュケーション	education
 エデュケーター	educator
 エフェクター	effector
@@ -4007,7 +4007,7 @@
 フラットベッド	flatbed
 フラットヘッド	flathead
 フォーカル	focal
-フォグランプ	foglamp
+フォグランプ	fog lamp
 フォールド	fold
 フォロワーシップ	followership
 フールプルーフ	foolproof
@@ -4027,9 +4027,9 @@
 フランキンセンス	frankincense
 フリーハンド	freehand
 フリーランサー	freelancer
-フリースペース	freespace
+フリースペース	free space
 フリースタイル	freestyle
-フレンチ	french
+フレンチ	French
 フレネミー	frenemy
 フレッシュネス	freshness
 フリスビー	frisbee
@@ -4041,7 +4041,7 @@
 フルクトース	fructose
 フルクラム	fulcrum
 フルバック	fullback
-フルフェイス	fullface
+フルフェイス	full-face
 フルスタック	fullstack
 ファンディング	funding
 ファンドレイジング	fundraising
@@ -4052,7 +4052,7 @@
 ガングリオン	ganglion
 ガーランド	garland
 ガス	gas
-ガスマスク	gasmask
+ガスマスク	gas mask
 ガストロノミー	gastronomy
 ゲートキーピング	gatekeeping
 ギャザラー	gatherer
@@ -4115,7 +4115,7 @@
 ハードカバー	hardcover
 ハーデン	harden
 ハードナー	hardener
-ハードロック	hardrock
+ハードロック	hard rock
 ハードシェル	hardshell
 ハードトップ	hardtop
 ハーレクイン	harlequin
@@ -4148,7 +4148,7 @@
 ヘキサグラム	hexagram
 ハイボール	highball
 ハイチェア	highchair
-ハイハット	highhat
+ハイハット	hi-hat
 ハイランダー	highlander
 ハイライター	highlighter
 ヒストン	histone
@@ -4219,9 +4219,9 @@
 インヴィンシブル	invincible
 アイランダー	islander
 アイソメトリック	isometric
-イタリアン	italian
+イタリアン	Italian
 イタリック	italic
-ジャパン	japan
+ジャパン	Japan
 ジョーズ	jaws
 ジェリーフィッシュ	jellyfish
 ジェスター	jester
@@ -4232,7 +4232,7 @@
 ジャーナリスティック	journalistic
 ジョイスティック	joystick
 ジュークボックス	jukebox
-ジャングルジム	junglegym
+ジャングルジム	jungle gym
 ジャンクヤード	junkyard
 キープ	keep
 ケストレル	kestrel
@@ -4260,7 +4260,7 @@
 レイジー	lazy
 リープフロッグ	leapfrog
 リースバック	leaseback
-レザージャケット	leatherjacket
+レザージャケット	leather jacket
 レジェンダリー	legendary
 レジェンズ	legends
 レモングラス	lemongrass
@@ -4422,7 +4422,7 @@
 オクタゴン	octagon
 オフ	off
 オフビート	offbeat
-オフピーク	offpeak
+オフピーク	off-peak
 オフシーズン	offseason
 オフサイト	offsite
 オメガ	omega
@@ -4548,7 +4548,7 @@
 プレリリース	prerelease
 プレセール	presale
 プリセールス	presales
-プレゼンティーズム	presentism
+プレゼンティーズム	presenteeism
 プリテンダー	pretender
 プレテスト	pretest
 プレトリートメント	pretreatment
@@ -4642,7 +4642,7 @@
 リゾネーター	resonator
 レゾネーター	resonator
 レスパイト	respite
-レストハウス	resthouse
+レストハウス	rest house
 レストルーム	restroom
 レティクル	reticle
 リタイア	retire
@@ -4680,7 +4680,6 @@
 ローズウォーター	rosewater
 ローズウッド	rosewood
 ルーブリック	rubric
-ルネ	rune
 ランタイム	runtime
 ラプチャー	rupture
 サドルバッグ	saddlebag
@@ -4726,7 +4725,7 @@
 シャックル	shackle
 シェイクダウン	shakedown
 シェイクアウト	shakeout
-シャーキー	shaky
+シェイキー	shaky
 シャーマニズム	shamanism
 シェイプアップ	shapeup
 シャークス	sharks
@@ -4788,7 +4787,7 @@
 サウスバウンド	southbound
 サウスウエスト	southwest
 スパンデックス	spandex
-スパニッシュ	spanish
+スパニッシュ	Spanish
 スピアヘッド	spearhead
 スペシャライズド	specialized
 スペシャルティ	specialty
@@ -4869,10 +4868,10 @@
 シンクロニシティ	synchronicity
 シンコペーション	syncopation
 シナジー	synergy
-テイラーメイド	tailormade
+テイラーメイド	tailor-made
 テイクダウン	takedown
 テイクオフ	takeoff
-タップダンス	tapdance
+タップダンス	tap dance
 タスクバー	taskbar
 タクシードライバー	taxidriver
 ティアドロップ	teardrop
