@@ -82,9 +82,7 @@ const dictionaries: Record<string, Config> = {
   // カタカナ<Tab>英語<Tab>英語 …。C# の # があるので、コメントは行頭の # だけ
   "katakana-to-english.txt": {
     format: tabbed(2, 9, ([katakana, ...words]) => [
-      /^[ァ-ヺー]+$/.test(katakana)
-        ? null
-        : `「${katakana}」がカタカナでない`,
+      /^[ァ-ヺー]+$/.test(katakana) ? null : `「${katakana}」がカタカナでない`,
       ...words.map((w) =>
         /^[A-Za-z0-9À-ÿ][A-Za-z0-9À-ÿ .'+#&/-]*$/.test(w)
           ? null
