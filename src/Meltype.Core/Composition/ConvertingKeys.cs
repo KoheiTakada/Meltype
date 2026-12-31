@@ -47,9 +47,9 @@ internal static class ConvertingKeys
                 CompositionCommit.Commit(state, scene, env);
                 return true;
             },
-            CommitThroughClause = _ =>
+            CommitThroughClause = commit =>
             {
-                CompositionCommit.ThroughSelectedClause(state, scene, env);
+                CompositionCommit.ThroughSelectedClause(state, scene, env, commit.KeepConverting);
                 return true;
             },
             ClauseForm = form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) && FunctionKey(state, scene, form.Mode),
