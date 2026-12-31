@@ -31,17 +31,7 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// <summary>打っている間に見せる答えの問い合わせ (<see cref="ConversionService.Live"/>)。null なら <see cref="WaitsForAnswers"/> に従う。</summary>
     public ConversionService.LiveQuery? LiveQuery { get; init; }
 
-    /// <summary>
-    /// クリップボードの文字 (設定 Settings.ClipboardCandidates が ON のときだけ、変換した瞬間に 1 回読む)。
-    /// 読めない・文字ではない・履歴に残さない印がある (パスワード管理ソフトなど) ときは null。
-    /// </summary>
-    public Func<string?> Clipboard { get; init; } = () => null;
-
-    /// <summary>今再生している曲 (曲名・アーティスト。「なう」の候補に出す。issue #1400)。読めない・再生していなければ null。</summary>
-    public Func<(string Title, string Artist)?> NowPlaying { get; init; } = () => null;
-
-    /// <summary>Windows に登録されている、別のビルドの Meltype IME の版 (Ime の IImeEnvironment.OtherTipVersion。「ばーじょん」の候補に出す)。</summary>
-    public Func<string?> OtherTipVersion { get; init; } = () => null;
+    public UtilitySources Utility { get; init; } = new();
 
     /// <summary>
     /// ユーザーが選び直して覚えた、読み reading の変換 (次から最初の候補にする)。無ければ null。
@@ -94,8 +84,6 @@ internal record ConversionSources
 
     /// <summary>ユーザー辞書 (変換で最優先に使う)。</summary>
     public UserDictionary? UserDictionary { get; init; }
-
-    internal Func<GitHubIssueTitles?> GitHubTitles { get; init; } = () => null;
 
     /// <summary>ユーザーが英字 / かなに直した語の学習。</summary>
     public LanguageMemory? Languages { get; init; }
