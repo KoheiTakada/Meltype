@@ -86,7 +86,7 @@ int main() {
             auto *ic = instance.inputContextManager().findByUUID(uuid);
             FCITX_ASSERT(ic);
             ic->setCapabilityFlags(CapabilityFlags{flag, CapabilityFlag::SurroundingText});
-            ic->surroundingText().setText("secret123", 9, 9);
+            ic->surroundingText().setText("secret123", 6, 3);
             ic->updateSurroundingText();
             ic->focusIn();
             instance.setCurrentInputMethod(ic, "meltype", true);
@@ -105,50 +105,65 @@ int main() {
             FCITX_ASSERT(sawKey) << program;
         }
 
-        // 同一フォーカス内で Password フラグが外れてカーソル移動等だけ起きても、focusOut までキャッシュ済み文字列を送らない
-        {
+        // フォーカス移動とパスワード指定の解除はどちらが先でもよい
+        for (bool leaveFirst : {false, true}) {
             clearLog();
             auto uuid = frontend->call<ITestFrontend::createInputContext>("toggleapp");
             auto *ic = instance.inputContextManager().findByUUID(uuid);
             FCITX_ASSERT(ic);
             ic->setCapabilityFlags(CapabilityFlags{CapabilityFlag::Password, CapabilityFlag::SurroundingText});
-            ic->surroundingText().setText("secret123", 9, 9);
+            ic->surroundingText().setText("secret123", 6, 3);
             ic->updateSurroundingText();
             ic->focusIn();
             instance.setCurrentInputMethod(ic, "meltype", true);
             frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key("x"), false);
 
+            if (leaveFirst) ic->focusOut();
             // パスワードフラグ解除＋カーソル位置だけの更新でも古いパスワード文字列を送らない
             ic->setCapabilityFlags(CapabilityFlags{CapabilityFlag::SurroundingText});
             ic->surroundingText().setCursor(4, 4);
             ic->updateSurroundingText();
+            if (leaveFirst) ic->focusIn();
             frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key("y"), false);
             for (const auto &event : eventsMatching("\"app\":\"toggleapp\"")) {
                 FCITX_ASSERT(contains(event, "\"before\":null,\"after\":null,\"selection\":null")) << event;
                 FCITX_ASSERT(!contains(event, "secret123")) << event;
             }
 
-            // focusOut 後に通常欄へ入り直したときは通常どおり周辺文字列を送る
+            // 同じ入力コンテキストに戻っても、文字列が更新されるまでは送らない
             ic->focusOut();
             clearLog();
-            ic->surroundingText().setText("fresh text", 10, 10);
-            ic->updateSurroundingText();
+            if (leaveFirst) {
+                ic->surroundingText().setText("fresh text", 10, 10);
+                ic->updateSurroundingText();
+            }
             ic->focusIn();
             instance.setCurrentInputMethod(ic, "meltype", true);
             frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key("z"), false);
+            if (!leaveFirst) {
+                for (const auto &event : eventsMatching("\"app\":\"toggleapp\"")) {
+                    FCITX_ASSERT(contains(event, "\"before\":null,\"after\":null,\"selection\":null")) << event;
+                }
+                clearLog();
+                ic->surroundingText().setText("fresh text", 10, 10);
+                ic->updateSurroundingText();
+                frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key("z"), false);
+            }
             const auto afterFocus = eventsMatching("\"type\":\"KeyPressed\"");
             FCITX_ASSERT(contains(afterFocus.back(), "\"before\":\"fresh text\",\"after\":\"\",\"selection\":null")) << afterFocus.back();
             ic->focusOut();
             frontend->call<ITestFrontend::destroyInputContext>(uuid);
         }
 
-        // 通常欄は周辺文字列をそのまま送る
-        {
+        // ロック画面以外では Sensitive だけでパスワード欄とみなさない
+        for (bool sensitive : {false, true}) {
             clearLog();
             auto uuid = frontend->call<ITestFrontend::createInputContext>("gedit");
             auto *ic = instance.inputContextManager().findByUUID(uuid);
             FCITX_ASSERT(ic);
-            ic->setCapabilityFlags(CapabilityFlags{CapabilityFlag::SurroundingText});
+            CapabilityFlags flags{CapabilityFlag::SurroundingText};
+            if (sensitive) flags |= CapabilityFlag::Sensitive;
+            ic->setCapabilityFlags(flags);
             ic->surroundingText().setText("mae no moji", 11, 11);
             ic->updateSurroundingText();
             ic->focusIn();
