@@ -603,6 +603,8 @@ private:
     void refreshConversion() {
         auto *ic = instance_->mostRecentInputContext();
         if (!ic || !ic->hasFocus() || instance_->inputMethodEngine(ic) != this) return;
+        // 確定したあとに遅れて届いた結果では、作り直す表示が無い。送ると、出したばかりの入力モードの表示 (あ / A) まで消える
+        if (!ic->propertyFor(&factory_)->preeditVisible) return;
         Json output;
         send(ic, "ConversionFinished", "", output);
     }
