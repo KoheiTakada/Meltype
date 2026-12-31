@@ -276,12 +276,11 @@ impl Ime {
             self.candidates.hide();
             return;
         }
-        // 出すものが無ければ隠すだけ (打鍵のたびに候補を組み立てない)
-        if shows_nothing(view) {
+        let data = candidate_view(view);
+        if data.is_empty() {
             self.candidates.hide();
             return;
         }
-        let data = candidate_view(view);
         // 選んでいる文節の画面上の位置
         let extent = self.composing().and_then(|c| unsafe { c.composition.GetRange() }.ok()).map(|range| {
             let clause = view.selected_clause.filter(|&s| view.converting && s < view.clauses.len());
@@ -315,11 +314,8 @@ impl Ime {
 
 /// 確定の応答から、旧欄に入れる文字を取り出す。入れるものが無ければ None。旧欄への反映ではキャレットを動かさない
 pub(super) fn commit_text(result: &Outcome) -> Option<Wide> {
-    match result.commits.as_slice() {
-        [] => None,
-        [single] => Some(single.text.clone()),
-        commits => Some(Wide::concat(commits.iter().map(|commit| &commit.text))),
-    }
+    let commits = &result.commits;
+    (!commits.is_empty()).then(|| Wide::concat(commits.iter().map(|commit| &commit.text)))
 }
 
 /// 変換中の文字の下線を消す (その変換中の文字がある入力欄で)
@@ -351,14 +347,6 @@ fn finish_abandoned(cookie: u32, item: &Abandoned) {
     }
     clear_attribute_of(cookie, &item.composition);
     let _ = unsafe { item.composition.EndComposition(cookie) };
-}
-
-/// 一覧に出すものが無い。組み立てる前に、応答のままの View で判定する (candidate_view と対)
-fn shows_nothing(view: &View) -> bool {
-    view.candidates.as_ref().is_none_or(|list| list.items.is_empty())
-        && view.spelling_suggestion.as_ref().is_none_or(|suggestion| suggestion.is_empty())
-        && view.typed_keys.as_ref().is_none_or(|typed| typed.is_empty())
-        && view.hint.is_empty()
 }
 
 fn candidate_view(view: &View) -> CandidateView {

@@ -93,19 +93,14 @@ pub fn char_of(vk: u8, param: KeyParam) -> Option<u16> {
     (count == 1).then_some(buffer[0])
 }
 
-/// クラス名 (UTF-16) が name と同じか。String を作らない (タスクバーの判定で打鍵のたびに調べる)
-fn class_matches(class: &[u16], name: &str) -> bool {
-    class.iter().copied().eq(name.encode_utf16())
-}
-
 fn class_is(window: HWND, name: &str) -> bool {
     if window.is_invalid() {
         return false;
     }
     let mut buffer = [0u16; 32];
     let length = unsafe { GetClassNameW(window, &mut buffer) } as usize;
-    // 32 文字を超えるクラス名は途中までしか入らないので、そのまま比べて一致しない
-    length > 0 && class_matches(&buffer[..length.min(buffer.len())], name)
+    // String を作らずに比べる (タスクバーの判定で打鍵のたびに調べる)
+    length > 0 && buffer[..length].iter().copied().eq(name.encode_utf16())
 }
 
 /// このスレッドで Win32 のメニューを開いている (右クリックのメニュー・メニューバーなど: #862)。
@@ -322,17 +317,5 @@ mod tests {
         both[usize::from(VK_SHIFT.0)] = 0x80;
         both[usize::from(VK_CAPITAL.0)] = 0x01;
         assert_eq!(char_with_thread_state(b'A', both), Some(u16::from(b'a')));
-    }
-
-    #[test]
-    fn class_matches_compares_the_class_name_by_content() {
-        let tray: Vec<u16> = "Shell_TrayWnd".encode_utf16().collect();
-        assert!(class_matches(&tray, "Shell_TrayWnd"));
-        assert!(!class_matches(&tray, "Shell_SecondaryTrayWnd"));
-        assert!(!class_matches(&tray, "Shell_TrayWn"));
-        // GetClassNameW が 32 文字で切ったクラス名は、長い名前と一致しない
-        assert!(!class_matches(&tray[..6], "Shell_TrayWnd"));
-        let japanese: Vec<u16> = "日本語".encode_utf16().collect();
-        assert!(class_matches(&japanese, "日本語"));
     }
 }

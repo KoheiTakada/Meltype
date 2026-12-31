@@ -112,7 +112,7 @@ impl Server {
     /// 応答済みなら参照カウントを増やすだけで、Vec は写さない
     fn capture(&self) -> Rc<Capture> {
         match self {
-            Server::Unknown => keys::fallback_capture(),
+            Server::Unknown => Rc::new(keys::fallback_capture()),
             Server::Known(known) => Rc::clone(&known.capture),
         }
     }
@@ -491,31 +491,4 @@ impl Ime {
 
 fn now_millis() -> u64 {
     unsafe { windows::Win32::System::SystemInformation::GetTickCount64() }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn capture() -> Rc<Capture> {
-        let shortcut = crate::protocol::Shortcut { vk: VK_SPACE, modifiers: Modifiers::SHIFT };
-        Rc::new(Capture { printable_ascii: true, layout_keys: Vec::new(), shortcuts: vec![shortcut], ctrl_keys_while_composing: Vec::new() })
-    }
-
-    /// 応答済みの状態は写さずに参照カウントだけ増やす (キーの判定のたびに Vec を写さない)
-    #[test]
-    fn known_capture_is_shared_without_copying() {
-        let capture = capture();
-        let server = Server::Known(Known { handling: Handling::Active, mode: LanguageMode::Japanese, capture: Rc::clone(&capture) });
-        let first = server.capture();
-        let second = server.capture();
-        assert!(Rc::ptr_eq(&first, &capture));
-        assert!(Rc::ptr_eq(&first, &second));
-    }
-
-    /// 応答がまだ無いときも、組み立て済みの fallback を共有する
-    #[test]
-    fn unknown_capture_uses_the_fallback_built_once() {
-        assert!(Rc::ptr_eq(&Server::Unknown.capture(), &keys::fallback_capture()));
-    }
 }

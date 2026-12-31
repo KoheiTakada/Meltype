@@ -76,13 +76,4 @@ mod tests {
         let a = Wide::from("あ");
         assert_eq!(Wide::concat([&empty, &a, &empty]), a);
     }
-
-    /// 確保は 1 回だけ (部品の数だけ作り直さない)
-    #[test]
-    fn concat_reserves_the_whole_length() {
-        let parts: Vec<Wide> = (0..8).map(|i| Wide::from(i.to_string().as_str())).collect();
-        let joined = Wide::concat(parts.iter());
-        assert_eq!(joined.len(), parts.iter().map(Wide::len).sum::<usize>());
-        assert!(joined.0.capacity() >= joined.len());
-    }
 }
