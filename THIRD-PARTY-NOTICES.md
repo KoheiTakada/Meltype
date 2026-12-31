@@ -105,6 +105,8 @@ NATO(北大西洋条約機構) のように、英字の略語と日本語の正�
 
 export → エクスポート のように、英語として打った語の変換の候補にカタカナ表記を出すのに使います。JMdict のカタカナ語の英訳から括弧の説明を外し、よく使う英単語 1 語になるものを `tools/make-katakana-spellings.ts` で取り出して作りました。英訳が一致しただけの別語を減らすため、[CMUdict](https://github.com/cmusphinx/cmudict) の発音とカタカナの子音の並びが一致する組だけを残しています。CMUdict は生成時の照合にだけ使い、実行時には使いません。著作権・ライセンスは英訳の候補と同じ (EDRDG、CC BY-SA 4.0) で、この派生データも CC BY-SA 4.0 です。
 
+この表を逆に引いて、カタカナで打った語の候補に英語の綴り (えくすぽーと → export) を出すのにも使います。この表に無い語は `dictionaries/special/katakana-to-english.txt` に書いています。このファイルの「そのほかの語」は、[Mozc](https://github.com/google/mozc) の辞書のカタカナの名詞と英単語を結び付けた `dictionaries/engine/loanwords.txt` から、綴りの正しい組を選んだものです (Mozc の辞書のライセンスは上の表のとおり)。
+
 CMUdict の LICENSE の全文:
 
 ```

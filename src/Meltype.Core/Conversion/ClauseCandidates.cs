@@ -109,7 +109,9 @@ internal static class ClauseCandidates
     {
         var katakana = KanaChars.ToKatakana(reading);
         return DistinctShown(env, reading, english: false, [inContext, .. env.Sources.UserDictionary?.Lookup(reading) ?? [], standalone, .. env.Sources.Candidates?.LookupWords(reading) ?? [],
-            reading, katakana, KanaChars.ToHalfWidthKatakana(katakana), .. EmojiBlock(env, reading)]);
+            reading, katakana, KanaChars.ToHalfWidthKatakana(katakana),
+            // 英語の綴り (でぷろい → deploy) は、日本語の候補の順を変えないように後ろに出す
+            .. env.Sources.Candidates?.EnglishSpellings(katakana) ?? [], .. EmojiBlock(env, reading)]);
     }
 
     /// <summary>「，．」の設定では、打った 、 の候補と、変換エンジンが返す ， の候補が、入力欄で同じ ， になる。</summary>
