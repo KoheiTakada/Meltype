@@ -92,7 +92,9 @@ internal readonly unsafe struct EnglishWords
         get
         {
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)Words.Count, nameof(index));
-            return ref new ReadOnlySpan<RawEnglish>(_rows, _rowCount)[_rowOf[index]];
+            int row = _rowOf[index];
+            if ((uint)row >= (uint)_rowCount) throw new InvalidDataException("corrupt English row");
+            return ref _rows[row];
         }
     }
 
@@ -112,6 +114,8 @@ internal readonly unsafe struct EnglishWords
     {
         if ((content & IsEnglish) == 0) return new ReadOnlySpan<uint>(in content);
         ref readonly var row = ref this[(int)(content & ~IsEnglish)];
+        if (row.FirstMeaning < 0 || row.FirstMeaning > _meaningCount - row.MeaningCount)
+            throw new InvalidDataException("corrupt English meanings");
         return new ReadOnlySpan<uint>(_meanings, _meaningCount).Slice(row.FirstMeaning, row.MeaningCount);
     }
 

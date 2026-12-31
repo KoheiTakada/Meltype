@@ -863,7 +863,8 @@ internal sealed class KeyLattice
             while (it.MoveNext(out int i, out int len))
             {
                 if (len < shortest) continue;
-                int e = dict.EntryRange(i).Start;
+                var (e, end) = dict.EntryRange(i);
+                if (e == end) throw new InvalidDataException("missing dictionary entry");
                 int c = dict.Cost(e);
                 if (c < bestCost) (best, bestCost) = (e, c);
             }

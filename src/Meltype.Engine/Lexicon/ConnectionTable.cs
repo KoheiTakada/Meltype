@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Meltype.Engine.Lexicon;
@@ -20,20 +21,41 @@ internal readonly unsafe struct ConnectionTable
     /// <param name="count">How many parts of speech there are.</param>
     public ConnectionTable(ReadOnlySpan<byte> bytes, int count)
     {
-        (_count, _words) = (count, (count + 63) >> 6);
-        long fixedSize = (long)count * (_words * (sizeof(ulong) + sizeof(ushort)) + sizeof(int) + sizeof(short)) + sizeof(int);
+        if (count <= 0) throw new InvalidDataException("corrupt connection table");
+        (_count, _words) = (count, ((count - 1) >> 6) + 1);
+        long totalWords = (long)count * _words;
+        long fixedSize = totalWords * (sizeof(ulong) + sizeof(ushort)) + (long)count * (sizeof(int) + sizeof(short)) + sizeof(int);
         if (bytes.Length < fixedSize) throw new InvalidDataException("corrupt connection table");
         fixed (byte* b = bytes)
         {
             _isOther = (ulong*)b;
-            _first = (int*)(_isOther + count * _words);
+            _first = (int*)(_isOther + totalWords);
             _usual = (short*)(_first + count + 1);
             _before = (ushort*)(_usual + count);
-            _others = (short*)(_before + count * _words);
+            _others = (short*)(_before + totalWords);
         }
-        if (bytes.Length != fixedSize + (long)_first[count] * sizeof(short)) throw new InvalidDataException("corrupt connection table");
-        for (int i = 0; i < count; i++) if (_first[i] < 0 || _first[i] > _first[i + 1]) throw new InvalidDataException("corrupt connection table");
+        if (_first[0] != 0 || bytes.Length != fixedSize + (long)_first[count] * sizeof(short))
+            throw new InvalidDataException("corrupt connection table");
+
+        // A set bit indexes the row's costs by its rank, without a bounds check at lookup.
+        ulong lastMask = ulong.MaxValue >> (-count & 63);
+        for (int right = 0; right < count; right++)
+        {
+            int rank = 0;
+            for (int w = 0; w < _words; w++)
+            {
+                int word = right * _words + w;
+                ulong bits = Bits(word);
+                if (_before[word] != rank || w == _words - 1 && (bits & ~lastMask) != 0)
+                    throw new InvalidDataException("corrupt connection table");
+                rank += BitOperations.PopCount(bits);
+            }
+            if ((long)_first[right + 1] - _first[right] != rank) throw new InvalidDataException("corrupt connection table");
+        }
     }
+
+    // Section offsets need only be four-byte aligned.
+    private ulong Bits(int word) => Unsafe.ReadUnaligned<ulong>(_isOther + word);
 
     public int this[int right, int left]
     {
@@ -41,7 +63,7 @@ internal readonly unsafe struct ConnectionTable
         {
             if ((uint)right >= (uint)_count || (uint)left >= (uint)_count) throw new ArgumentOutOfRangeException(nameof(right), $"no parts of speech {right}, {left}");
             int word = right * _words + (left >> 6);
-            ulong bits = _isOther[word], bit = 1UL << left;
+            ulong bits = Bits(word), bit = 1UL << left;
             return (bits & bit) == 0 ? _usual[right] : _others[_first[right] + _before[word] + BitOperations.PopCount(bits & (bit - 1))];
         }
     }
@@ -63,7 +85,7 @@ internal readonly unsafe struct ConnectionTable
             for (int left = 0; left < count; left++)
             {
                 int word = right * words + (left >> 6);
-                if ((left & 63) == 0) before[word] = (ushort)(others.Count - first[right]);
+                if ((left & 63) == 0) before[word] = checked((ushort)(others.Count - first[right]));
                 if (row[left] == usual[right]) continue;
                 isOther[word] |= 1UL << left;
                 others.Add(row[left]);

@@ -28,6 +28,7 @@ public sealed unsafe class WordWeights
     /// <summary>An empty table for up to <paramref name="capacity"/> weights.</summary>
     public WordWeights(int capacity)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(capacity);
         // 80% full: most pairs are not in the table, and are looked for up to the next empty slot
         _count = checked(capacity * 5 / 4 + 2);
         _own = GC.AllocateArray<Slot>(_count, pinned: true);
@@ -41,6 +42,9 @@ public sealed unsafe class WordWeights
         _count = length / sizeof(Slot);
         if (_count < 2 || length % sizeof(Slot) != 0) throw new InvalidDataException("corrupt weight table");
         _slots = (Slot*)slots;
+        // A miss in Find stops only at an empty slot.
+        for (int i = 0; i < _count; i++) if (IsEmpty(_slots[i])) return;
+        throw new InvalidDataException("corrupt weight table");
     }
 
     internal ReadOnlySpan<byte> Bytes => new(_slots, sizeof(Slot) * _count);
@@ -99,7 +103,11 @@ public sealed unsafe class WordWeights
             if (_own is null) throw new InvalidOperationException("the weights in a dictionary file cannot be changed");
             ulong mixed = Mixed(key);
             int i = Find(mixed);
-            if (IsEmpty(_slots[i]) && --_free < 0) throw new InvalidOperationException("the weight table is full");
+            if (IsEmpty(_slots[i]))
+            {
+                if (_free <= 0) throw new InvalidOperationException("the weight table is full");
+                _free--;
+            }
             _slots[i] = new Slot { Key = (uint)mixed, Weight = (short)Math.Clamp(value, short.MinValue, short.MaxValue) };
         }
     }

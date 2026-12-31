@@ -60,7 +60,11 @@ internal readonly unsafe struct SortedWords
             Span<char> text = stackalloc char[FrontCoded.Longest];
             int length = _words.Read(index, word);
             var alphabet = new ReadOnlySpan<char>(_alphabet, _letters);
-            for (int i = 0; i < length; i++) text[i] = alphabet[word[i]];
+            for (int i = 0; i < length; i++)
+            {
+                if (word[i] >= alphabet.Length) throw new InvalidDataException("corrupt letter");
+                text[i] = alphabet[word[i]];
+            }
             return text[..length].ToString();
         }
     }
