@@ -47,7 +47,7 @@ internal sealed class TypedText
         return new(before, env, typedOnly ? typed : read, keys.Segments);
     }
 
-    /// <summary>仕上げている途中の読み reading (<see cref="KeyReader.Finish"/>)。</summary>
+    /// <summary>仕上げている途中の読み reading (<see cref="KeyReader.FinishOrShare"/>)。</summary>
     public static TypedText Of(TextReading reading, TextEnv env) => new(reading.State, env, reading, null);
 
     /// <summary>打った英字の一部 raw を、断片の env (<see cref="TextEnv.ForFragment"/>) で読んだだけのもの。</summary>

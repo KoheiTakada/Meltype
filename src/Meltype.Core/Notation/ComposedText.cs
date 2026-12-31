@@ -3,7 +3,6 @@
 
 using System.Collections;
 using System.Collections.Immutable;
-using System.Text;
 
 namespace Meltype.Notation;
 
@@ -79,19 +78,38 @@ internal sealed class ComposedText : IReadOnlyList<TextSpan>
 
     private string BuildText()
     {
-        if (_many is null) return _single.Text;
-        if (_many.Count == 0) return "";
-        if (_many.Count == 1) return _many[0].Text;
-        var text = new StringBuilder();
         // 区間の数は 1 桁なので、列挙子を箱に入れずに番号で回す
-        for (var i = 0; i < _many.Count; i++) text.Append(_many[i].Text);
-        return text.ToString();
+        if (_many is null) return _single.Text;
+        return _many.Count switch
+        {
+            0 => "",
+            1 => _many[0].Text,
+            2 => string.Concat(_many[0].Text, _many[1].Text),
+            3 => string.Concat(_many[0].Text, _many[1].Text, _many[2].Text),
+            // 4 つ以上は StringBuilder を作らずに、長さを数えて 1 回で書く
+            _ => BuildManyText(_many),
+        };
+    }
+
+    private static string BuildManyText(IReadOnlyList<TextSpan> many)
+    {
+        var length = 0;
+        for (var i = 0; i < many.Count; i++) length += many[i].Text.Length;
+        return string.Create(length, many, static (chars, spans) =>
+        {
+            var at = 0;
+            for (var i = 0; i < spans.Count; i++)
+            {
+                spans[i].Text.CopyTo(chars[at..]);
+                at += spans[i].Text.Length;
+            }
+        });
     }
 
     public static ComposedText Of(SpanKind kind, string text) => text.Length == 0 ? Nothing : new(new TextSpan(kind, text));
 
     /// <summary>区間の並びのまま作る。隣り合う同じ種類の区間は、作る側でまとめておく (<see cref="TypedSymbols"/>)。</summary>
-    public static ComposedText OfSpans(List<TextSpan> spans) => spans.Count == 0 ? Nothing : spans.Count == 1 ? new(spans[0]) : new(spans);
+    public static ComposedText OfSpans(IReadOnlyList<TextSpan> spans) => spans.Count == 0 ? Nothing : spans.Count == 1 ? new(spans[0]) : new(spans);
 
     public static ComposedText English(string text) => Of(SpanKind.English, text);
 
@@ -170,16 +188,21 @@ internal sealed class ComposedText : IReadOnlyList<TextSpan>
             var total = 0;
             for (var i = 0; i < list.Count; i++) total += list[i].Count;
             if (total == 0) return Nothing;
+            // 区間が 1 つだけなら、その区間の値を作り直さずにそのまま使う
             if (total == 1)
             {
                 for (var i = 0; i < list.Count; i++)
-                    if (list[i].Count == 1) return new(list[i][0]);
+                {
+                    var item = list[i];
+                    if (item.Count == 1) return item._many is null ? item : new(item[0]);
+                }
             }
-            var spans = new List<TextSpan>(total);
+            var spans = new TextSpan[total];
+            var at = 0;
             for (var i = 0; i < list.Count; i++)
             {
                 var item = list[i];
-                for (var j = 0; j < item.Count; j++) spans.Add(item[j]);
+                for (var j = 0; j < item.Count; j++) spans[at++] = item[j];
             }
             return new(spans);
         }

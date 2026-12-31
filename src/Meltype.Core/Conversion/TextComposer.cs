@@ -284,11 +284,12 @@ internal static class TextComposer
         }
         var totalSpans = 0;
         for (var i = 0; i < clauses.Count; i++) totalSpans += clauses[i].Shown.Spans.Count;
-        var spans = new List<TextSpan>(totalSpans);
+        var spans = new TextSpan[totalSpans];
+        var at = 0;
         for (var i = 0; i < clauses.Count; i++)
         {
             var part = clauses[i].Shown.Spans;
-            for (var j = 0; j < part.Count; j++) spans.Add(part[j]);
+            for (var j = 0; j < part.Count; j++) spans[at++] = part[j];
         }
         return NotationRules.Show(ComposedText.OfSpans(spans), text.Raw, text.Symbols, text.OpenQuotes);
     }
@@ -371,6 +372,9 @@ internal static class TextComposer
         return string.Join(" ", TypedSpans(suggested, text.Env).Where(s => s.Kind != SpanKind.Japanese).Select(s => s.Text));
     }
 
+    /// <summary>単位ごとの英語判定をスタックに置く上限。これを超える入力だけヒープに取る。</summary>
+    private const int StackEnglishUnits = 128;
+
     /// <summary>
     /// 日本語の部分の読みに書き間違い (ブレスレッド) があれば、その位置 (単位の範囲) と正しい読みを返す。
     /// 英語として見せている部分や、入力途中の子音は見ない。読みの区切りが単位の区切りと合わないときも null。
@@ -379,7 +383,9 @@ internal static class TextComposer
     {
         var count = text.Units.Count;
         if (text.Mode != DisplayMode.Auto || count == 0) return null;
-        var english = UnitIsEnglish(text);
+        // 1 打鍵ごとに通るので、短い入力の英語判定はヒープに取らない
+        Span<bool> english = count <= StackEnglishUnits ? stackalloc bool[count] : new bool[count];
+        UnitIsEnglish(text, english);
         // 保護区間の ASCII 原文を、日本語の誤字候補としてかなへ書き換えない。
         // 英語と同じく検索対象から外す。保護区間の外の日本語は従来どおり検査する。
         var spans = text.ProtectedSpans();
@@ -392,8 +398,10 @@ internal static class TextComposer
             if (spanIndex < spans.Count && spans[spanIndex].Start < end) english[i] = true;
             rawOffset = end;
         }
-        // 日本語の単位が続く範囲ごとに探す。
+        // 語末の入力途中の子音も、確定したときの読みにする (しゅみれーしょn の n は ん)。
+        var tail = PendingTail(text);
         var units = TypedMarks.Read(text);
+        // 日本語の単位が続く範囲ごとに探す。書き間違いが見つかったときだけ、単位の位置を数える。
         var start = 0;
         while (start < count)
         {
@@ -404,46 +412,71 @@ internal static class TextComposer
             }
             var end = start;
             while (end < count && !english[end]) end++;
-            var offsets = new List<int>();
-            var reading = new StringBuilder();
-            for (var i = start; i < end; i++)
+            var withTail = end == count && tail is not null;
+            if (dictionary.Find(ReadingOf(units, start, end, withTail ? tail : null)) is not { } found)
             {
-                offsets.Add(reading.Length);
-                reading.Append(units[i].Kana);
+                start = end;
+                continue;
             }
-            offsets.Add(reading.Length);
-            // 語末の入力途中の子音も、確定したときの読みにする (しゅみれーしょn の n は ん)。
-            if (end == count && text.Env.Detector.Romaji.TryConvertFragment(text.Pending, final: true, out var tail) && tail.Length > 0)
-            {
-                reading.Append(tail);
-                offsets.Add(reading.Length);
-            }
-            if (dictionary.Find(reading.ToString()) is { } found)
-            {
-                var first = offsets.IndexOf(found.Start);
-                var last = offsets.IndexOf(found.Start + found.Length);
-                if (first >= 0 && last > first) return (start + first, start + last, found);
-            }
+            var (first, last) = UnitRange(units, start, end, withTail ? tail : null, found);
+            if (first >= 0 && last > first) return (start + first, start + last, found);
             start = end;
         }
         return null;
     }
 
-    /// <summary>単位ごとに、英語として見せている区間に入っているか。</summary>
-    private static bool[] UnitIsEnglish(TypedText text)
+    /// <summary>語末の入力途中の子音を、確定したときの読みにしたもの。無ければ null。</summary>
+    private static string? PendingTail(TypedText text) =>
+        text.Pending.Length > 0 && text.Env.Detector.Romaji.TryConvertFragment(text.Pending, final: true, out var tail) && tail.Length > 0 ? tail : null;
+
+    /// <summary>単位 [start, end) の読み (tail は語末の入力途中の子音の読み)。</summary>
+    private static string ReadingOf(IReadOnlyList<CompositionUnit> units, int start, int end, string? tail)
     {
-        var result = new bool[text.Units.Count];
+        // 単位が 1 つの読み (入力中のほとんど) は、単位の読みをそのまま使う
+        if (end - start == 1 && tail is null) return units[start].Kana;
+        var length = tail?.Length ?? 0;
+        for (var i = start; i < end; i++) length += units[i].Kana.Length;
+        return string.Create(length, (units, start, end, tail), static (chars, state) =>
+        {
+            var at = 0;
+            for (var i = state.start; i < state.end; i++)
+            {
+                state.units[i].Kana.CopyTo(chars[at..]);
+                at += state.units[i].Kana.Length;
+            }
+            state.tail?.CopyTo(chars[at..]);
+        });
+    }
+
+    /// <summary>読みの中の書き間違いの範囲が、単位 [start, end) のどの境目に当たるか (単位の番号のずれ)。</summary>
+    private static (int First, int Last) UnitRange(IReadOnlyList<CompositionUnit> units, int start, int end, string? tail, Misspelling found)
+    {
+        var first = found.Start == 0 ? 0 : -1;
+        var last = -1;
+        var offset = 0;
+        for (var i = start; i < end; i++)
+        {
+            offset += units[i].Kana.Length;
+            if (first < 0 && offset == found.Start) first = i - start + 1;
+            if (last < 0 && offset == found.Start + found.Length) last = i - start + 1;
+        }
+        if (tail is not null && offset + tail.Length == found.Start + found.Length) last = end - start + 1;
+        return (first, last);
+    }
+
+    /// <summary>単位ごとに、英語として見せている区間に入っているか。</summary>
+    private static void UnitIsEnglish(TypedText text, Span<bool> result)
+    {
         var unit = 0;
         foreach (var segment in text.Segments())
         {
             var remaining = segment.Raw.Length;
-            while (unit < text.Units.Count && remaining > 0)
+            while (unit < result.Length && remaining > 0)
             {
                 result[unit] = segment.IsEnglish;
                 remaining -= text.Units[unit].Raw.Length;
                 unit++;
             }
         }
-        return result;
     }
 }

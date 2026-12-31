@@ -135,8 +135,12 @@ internal static class LiveConversion
     }
 
     /// <summary>今の表示 (確定するときと同じ読み。ライブ変換が有効なら日本語区間は漢字に変換済み)。</summary>
-    internal static ComposedText CurrentComposed(CompositionTextState text, ConversionEnv env, bool final) =>
-        ComposedBeforeCaret(text, env, final) + ComposedText.Kana(text.TailText);
+    internal static ComposedText CurrentComposed(CompositionTextState text, ConversionEnv env, bool final)
+    {
+        // カーソルの後ろに読みが無ければ (打鍵のほとんど)、かなを足さずに前だけを作る
+        var tail = text.TailText;
+        return tail.Length == 0 ? ComposedBeforeCaret(text, env, final) : ComposedBeforeCaret(text, env, final) + ComposedText.Kana(tail);
+    }
 
     // 読みの途中を直している間の、カーソルより前 (後ろはひらがなのまま足す)
     private static ComposedText ComposedBeforeCaret(CompositionTextState text, ConversionEnv env, bool final) =>
