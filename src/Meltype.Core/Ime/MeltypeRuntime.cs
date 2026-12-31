@@ -198,11 +198,11 @@ public sealed class MeltypeRuntime : IDisposable
         // 強制終了された Meltype の llama-server は、Zenzai が OFF でも起動したときに終わらせる
         var records = ZenzaiConverter.ServerRecords(DataDirectory);
         ZenzaiConverter.EndStaleServers(records);
-        var zenzai = new ZenzaiHolder((server, model) => ZenzaiHolder.CreateAndWarmUp(server, model, records, _time), _time);
+        var zenzai = new ZenzaiHolder((server, model, device) => ZenzaiHolder.CreateAndWarmUp(server, model, device, records, _time), _time);
         _converters.Add(zenzai);
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
         return new EngineConverter(Detector.Engine, () => Settings.Current is { UseZenzai: true } settings
-            ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory))
+            ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory), settings.ZenzaiDevice)
             : zenzai.Get("", ""), _time);
     }
 
