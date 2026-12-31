@@ -82,7 +82,7 @@ public static unsafe class NativeBoundaryTests
                  {
                      ("e", "\u0301\u0300", false, "e"), ("ka", "\u3099\uFE0F", false, "か"), ("ka", "\U000E0100\U000E0101", false, "か"),
                      ("e", "\u0301\u0300", true, "え"), ("ka", "👩‍👩‍👧‍👦", false, "か "), ("ka", "e\u0301", false, "か "),
-                     ("@kuraido", "\u0301\u0300", false, "@kuraido"), ("", "\u0301\u0300", false, null),
+                     ("taro@example.com", "\u0301\u0300", false, "taro@example.com"), ("", "\u0301\u0300", false, null),
                  })
         {
             using var native = new NativeSession();
