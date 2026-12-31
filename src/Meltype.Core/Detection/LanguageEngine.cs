@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Engine.Conversion;
-using Meltype.Engine.Detection;
-using Meltype.Engine.Lexicon;
-using Meltype.Engine.Romaji;
+using MeltCore.Conversion;
+using MeltCore.Detection;
+using MeltCore.Lexicon;
+using MeltCore.Romaji;
 
 namespace Meltype.Detection;
 
 /// <summary>
-/// 日英の区切りとかな漢字変換のエンジン (Meltype.Engine)。どちらも同じ辞書 (meltype.dic) の語と重みで決めるので、判定と変換で 1 つを共有する。
+/// 日英の区切りとかな漢字変換のエンジン (MeltCore)。どちらも同じ辞書 (meltype.dic) の語と重みで決めるので、判定と変換で 1 つを共有する。
 /// </summary>
 internal sealed class LanguageEngine
 {
@@ -39,7 +39,7 @@ internal sealed class LanguageEngine
 
     /// <summary>設定「ローマ字の表」と romaji.txt を重ねたローマ字の表。</summary>
     public static RomajiConverter LoadRomaji(string? userDictionaryDirectory, Config.RomajiTable table) =>
-        new(Engine.Romaji.RomajiTable.CreateStandard(RomajiDetector.CustomSpellings(userDictionaryDirectory, table).Select(row => (row.Key, row.Value))));
+        new(MeltCore.Romaji.RomajiTable.CreateStandard(RomajiDetector.CustomSpellings(userDictionaryDirectory, table).Select(row => (row.Key, row.Value))));
 
     /// <summary>辞書の英単語と、ユーザー辞書のフォルダーの一覧 (english.txt・propernouns.txt・japanese.txt)。</summary>
     public static LanguageLexicon LoadLexicon(string? userDictionaryDirectory, RomajiConverter romaji) =>
