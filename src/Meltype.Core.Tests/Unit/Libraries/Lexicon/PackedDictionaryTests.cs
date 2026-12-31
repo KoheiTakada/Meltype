@@ -174,6 +174,27 @@ public static class PackedDictionaryTests
         foreach (var word in (string[])["たべり", "かくる", "きょ", "v1", "# 読み"]) Assert.True(!lexicon.IsWord(word), word);
     }
 
+    [Theory]
+    [InlineData("デプロイ", "deploy")] // 手で書いた語
+    [InlineData("エクスポート", "export")] // katakana-spellings.generated.txt を逆に引く語
+    [InlineData("サーバー", "server")]
+    [InlineData("サーバ", "server")]
+    [InlineData("ライト", "light", "right", "write")]
+    [InlineData("プルリクエスト", "pull request")]
+    [InlineData("バグ", "bug")]
+    [InlineData("シーシャープ", "C#")]
+    public static void EnglishSpellings_StartWithTheCommonWords(string katakana, params string[] expected) =>
+        Assert.Equal(expected, CandidateDictionary.Load(null).EnglishSpellings(katakana).Take(expected.Length));
+
+    [Theory]
+    [InlineData("アイ")] // 短い読みは手で書いた語だけ
+    [InlineData("デス")] // です
+    [InlineData("カレ")] // カレー (curry) の ー を省いた形とは見ない
+    [InlineData("ー")]
+    [InlineData("")]
+    public static void EnglishSpellings_AreNotOfferedForShortJapaneseReadings(string katakana) =>
+        Assert.Empty(CandidateDictionary.Load(null).EnglishSpellings(katakana));
+
     [Fact]
     public static void CandidateDictionary_BuiltInPackedTablesAndIsolation()
     {

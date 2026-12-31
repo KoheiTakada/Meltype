@@ -672,6 +672,27 @@ public static class ClauseCandidatesTests
         Assert.True(candidates.IndexOf("がめ") >= 0 && candidates.IndexOf("がめ") < candidates.IndexOf("ゲーム"), string.Join(" ", candidates));
     }
     [Fact]
+    public static void KatakanaWord_EnglishSpellingIsBehindTheJapaneseCandidates()
+    {
+        var k = new Keyboard { SeparateKeyRoles = true };
+        k.Type("depuroi ");
+        var candidates = k.Host.View!.Candidates.ToList();
+        Assert.NotEqual("deploy", candidates[0]);
+        Assert.True(candidates.IndexOf("デプロイ") >= 0 && candidates.IndexOf("ﾃﾞﾌﾟﾛｲ") < candidates.IndexOf("deploy"), string.Join(" ", candidates));
+    }
+    [Fact]
+    public static void KatakanaWord_ChoosingEnglishSpellingDoesNotMakeTheRomajiEnglish()
+    {
+        // deploy を選んでも、打ったローマ字 (depuroi) を英単語として覚えない (覚えると次から でぷろい と打てない)
+        var languages = new LanguageMemory(null);
+        var k = new Keyboard(languages: languages);
+        k.Type("depuroi ");
+        for (var i = k.Host.View!.Candidates.ToList().IndexOf("deploy"); i > 0; i--) k.Press(VirtualKeys.Space);
+        k.Type("\n");
+        Assert.Equal("deploy", k.Host.Output.Single());
+        Assert.DoesNotContain(languages.Entries(), e => e.ToString()!.Contains("depuroi", StringComparison.Ordinal));
+    }
+    [Fact]
     public static void EnglishWord_ChoosingKatakanaSpellingDoesNotMakeItJapanese()
     {
         // カタカナ表記を選んで確定しても、その英単語を日本語として覚えない (覚えると次から export が えxぽrt になる)
