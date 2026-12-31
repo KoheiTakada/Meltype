@@ -152,7 +152,7 @@ public static class FeedbackTests
     [Fact]
     public static void Hint_SpaceMatchesWhatSpaceDoes()
     {
-        foreach (var typed in new[] { "MP3", "Web2.0", "kyouhagoogle", "kyouhaMP3", "kyouha", "kyouha3", "sample3ko", "MP3." })
+        foreach (var typed in new[] { "MP3", "Web2.0", "kyouhagoogle", "kyouhaMP3", "kyouha", "kyouha3", "sample3ko", "MP3.", "#", "##", "-", "3", "12", "uuid()" })
             foreach (var separateKeyRoles in new[] { false, true })
             {
                 var k = new TypingHarness.Keyboard { SeparateKeyRoles = separateKeyRoles };
