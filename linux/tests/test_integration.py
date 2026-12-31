@@ -456,6 +456,9 @@ class IntegrationTests(unittest.TestCase):
         self.assertIsNone(self.engine.aux)
         self.engine.do_set_cursor_location(100, 100, 1, 20)
         self.assertEqual("あ", self.engine.aux)
+        # 前の入力の変換の結果が遅れて届いても、変換中でなければ表示を消さない
+        self.product._refresh_focused()
+        self.assertEqual("あ", self.engine.aux)
         self.special(IBus.KEY_Eisu_toggle)
         self.assertEqual(("A", "A"), (self.engine.panel_mode, self.engine.aux))
         self.special(IBus.KEY_Hiragana_Katakana)
