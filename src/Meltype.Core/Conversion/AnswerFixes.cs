@@ -10,7 +10,7 @@ namespace Meltype.Conversion;
 
 /// <summary>
 /// 変換エンジンの答えの直し。変換エンジンの文節の並びと文脈を受け取り、文節ごとの候補 (先頭が最初に見せる文字) を返す。
-/// 辞書・学習・変換エンジンへの依頼は、<see cref="AnswerContext"/> の関数で受け取る。
+/// 辞書・学習は <see cref="IAnswerContext"/> から読む。
 /// </summary>
 internal static class AnswerFixes
 {
@@ -20,10 +20,11 @@ internal static class AnswerFixes
     ///   2. ユーザーが前に選び直した変換 (学習)
     ///   3. 変換エンジンの結果 (入力欄のキャレットの前の文字を文脈として渡している)
     /// </summary>
-    public static IReadOnlyList<FixedAnswer> Fix(IReadOnlyList<ConversionClause> parts, string kana, AnswerContext context)
+    public static IReadOnlyList<FixedAnswer> Fix<TContext>(IReadOnlyList<ConversionClause> parts, string kana, TContext context)
+        where TContext : IAnswerContext
     {
         // 読み全体が補助辞書・絵文字の辞書の語 (かんがえるかお → 🤔) なら、文節に分けずに 1 つの文節にして候補を出す。
-        if (parts.Count > 1 && context.IsListedReading(kana))
+        if (parts.Count > 1 && context.HasListedReading(kana))
         {
             // 注記は候補全体の出典を示すので、すべての文節が Zenzai の答えのときに引き継ぐ。
             parts = [new ConversionClause(kana, JoinedTextOf(parts), Zenzai: AllZenzai(parts))];
@@ -55,9 +56,8 @@ internal static class AnswerFixes
         for (var i = 0; i < clauses.Count; i++)
         {
             var reading = clauses[i].Reading;
-            var needsRule = context.HasContextRule is null || context.HasContextRule(reading);
-            var needsContextual = (context.ContextualRanked is not null || context.ContextualLearned is not null)
-                && (context.HasContextualLearning is null || context.HasContextualLearning(reading));
+            var needsRule = context.HasContextRuleFor(reading);
+            var needsContextual = context.HasContextualLearningOf(reading);
             var beforeClauses = "";
             var afterClauses = "";
             var others = "";
@@ -67,12 +67,12 @@ internal static class AnswerFixes
                 if (needsContextual)
                 {
                     beforeClauses = single ? "" : allText![..offsets![i]];
-                    afterClauses = single ? context.Following : string.Concat(allText.AsSpan(offsets![i + 1]), context.Following);
+                    afterClauses = single ? context.FollowingText : string.Concat(allText.AsSpan(offsets![i + 1]), context.FollowingText);
                 }
                 if (needsRule)
                 {
                     others = single ? "" : string.Concat(allText.AsSpan(0, offsets![i]), allText.AsSpan(offsets[i + 1]));
-                    surrounding ??= context.LazySurrounding?.Invoke() ?? context.Surrounding;
+                    surrounding ??= context.SurroundingText();
                 }
             }
             clauses[i] = FixClause(clauses, i, beforeClauses, afterClauses, others, surrounding ?? "", needsRule, needsContextual, context);
@@ -84,16 +84,17 @@ internal static class AnswerFixes
     /// 文節 clauses[i] の最初の候補を決める。beforeClauses・afterClauses はほかの文節とキャレットの後ろの文字、
     /// others は自分以外の文節の文字 (文脈の手がかりに渡す)。
     /// </summary>
-    private static FixedAnswer FixClause(List<FixedAnswer> clauses, int i, string beforeClauses, string afterClauses, string others,
-        string surrounding, bool needsRule, bool needsContextual, AnswerContext context)
+    private static FixedAnswer FixClause<TContext>(List<FixedAnswer> clauses, int i, string beforeClauses, string afterClauses, string others,
+        string surrounding, bool needsRule, bool needsContextual, TContext context)
+        where TContext : IAnswerContext
     {
         var clause = clauses[i];
-        var ranked = needsContextual ? context.ContextualRanked?.Invoke(clause.Reading, beforeClauses, clause.Text, afterClauses) ?? [] : [];
+        var ranked = needsContextual ? context.ContextualRankedFor(clause.Reading, beforeClauses, clause.Text, afterClauses) ?? [] : [];
         var contextualTop = Learning.ContextualLearning.ShouldPromoteFirst(ranked) ? ranked[0].Text : null;
-        var preferred = (needsRule ? context.ContextRule(clause.Reading, surrounding + others + context.Following, clause.Text) : null)
+        var preferred = (needsRule ? context.RuleFor(clause.Reading, surrounding + others + context.FollowingText, clause.Text) : null)
             ?? contextualTop
-            ?? (needsContextual ? context.ContextualLearned?.Invoke(clause.Reading, beforeClauses, clause.Text) : null)
-            ?? context.Learned(clause.Reading);
+            ?? (needsContextual ? context.ContextualLearnedFor(clause.Reading, beforeClauses, clause.Text) : null)
+            ?? context.LearnedFor(clause.Reading);
         // 変換エンジンは、文節が「から」だけだと記号 (～) にしてしまう。記号だけの変換結果は、ひらがなの後ろに回す。
         // 変換エンジンがユーザー辞書の語にした記号 (なかてん → ・) はそのまま
         preferred ??= IsSymbolOnly(clause.Text) && IsHiraganaOnly(clause.Reading) && !clause.UserWord ? clause.Reading : null;
@@ -283,7 +284,8 @@ internal static class AnswerFixes
     /// 文節が「え」だけ (後ろに記号が付いていてもよい) で、文の頭か記号の後ろにあり、後ろが記号か文の終わりか。
     /// こういう「え」は聞き返し・驚き (え、しらん) で、絵 や 得 ではない。
     /// </summary>
-    private static bool IsInterjection(AnswerContext context, List<FixedAnswer> clauses, int i)
+    private static bool IsInterjection<TContext>(TContext context, List<FixedAnswer> clauses, int i)
+        where TContext : IAnswerContext
     {
         var reading = clauses[i].Reading;
         if (reading.Length == 0 || reading[0] != 'え' || !AllPunctuation(reading) || clauses[i].Text == reading) return false;
@@ -369,19 +371,42 @@ internal sealed record FixedAnswer(string Reading, string Engine, IReadOnlyList<
 }
 
 /// <summary>
-/// <see cref="AnswerFixes.Fix"/> が読む文脈。Surrounding は文脈の手がかりに渡す前の文字 (キャレットの前と変換ボックスの英語)、Following はキャレットの後ろ、
-/// PrecedingText はキャレットの前の文字、TypedLetterOrDigit は打ったものに英数字があるか。
-/// 変換エンジンに頼む関数は渡さない。答えの直しが読み全体でない読みを Zenzai に頼むと、1 打鍵に 1 件しか処理されない Zenzai の依頼
-/// (<see cref="Engines.LatestRequestWorker{TRequest}"/>) を、読み全体の依頼から奪う。
+/// <see cref="AnswerFixes.Fix{TContext}"/> が読む文脈。変換エンジンに頼む関数は渡さない。答えの直しが読み全体でない読みを Zenzai に頼むと、
+/// 1 打鍵に 1 件しか処理されない Zenzai の依頼 (<see cref="Engines.LatestRequestWorker{TRequest}"/>) を、読み全体の依頼から奪う。
+/// 変換のたびに作るので、実装は構造体にして、関数 (デリゲート) を持たせない。
 /// </summary>
-/// <param name="ContextRule">文脈の手がかり辞書 (読み, 前後の文字, 今の文字) → 選ぶ文字。無ければ null。</param>
-/// <param name="Learned">前に選び直した変換 (読み → 文字)。</param>
-/// <param name="IsListedReading">補助辞書・絵文字の辞書に読み全体がある語か。</param>
-internal sealed record AnswerContext(
-    string Surrounding, string Following, string PrecedingText, bool TypedLetterOrDigit,
-    Func<string, string, string, string?> ContextRule, Func<string, string?> Learned,
-    Func<string, bool> IsListedReading, Func<string, string, string?, string?>? ContextualLearned = null,
-    Func<string, string, string?, string?, IReadOnlyList<(string Text, double Score)>>? ContextualRanked = null,
-    Func<string, bool>? HasContextRule = null,
-    Func<string, bool>? HasContextualLearning = null,
-    Func<string>? LazySurrounding = null);
+internal interface IAnswerContext
+{
+    /// <summary>キャレットの前の文字。</summary>
+    string PrecedingText { get; }
+
+    /// <summary>キャレットの後ろの文字。</summary>
+    string FollowingText { get; }
+
+    /// <summary>打ったものに英数字があるか。</summary>
+    bool TypedLetterOrDigit { get; }
+
+    /// <summary>文脈の手がかりに渡す前の文字 (キャレットの前と変換ボックスの英語)。</summary>
+    string SurroundingText();
+
+    /// <summary>補助辞書・絵文字の辞書に読み全体がある語か。</summary>
+    bool HasListedReading(string reading);
+
+    /// <summary>読み reading に当たる文脈の手がかりの規則があるか。</summary>
+    bool HasContextRuleFor(string reading);
+
+    /// <summary>読み reading に当たる文脈学習があるか。</summary>
+    bool HasContextualLearningOf(string reading);
+
+    /// <summary>文脈の手がかり辞書 (読み, 前後の文字, 今の文字) → 選ぶ文字。無ければ null。</summary>
+    string? RuleFor(string reading, string surrounding, string candidate);
+
+    /// <summary>前に選び直した変換 (読み → 文字)。</summary>
+    string? LearnedFor(string reading);
+
+    /// <summary>直前の文脈に合う文脈学習の変換。無ければ null。</summary>
+    string? ContextualLearnedFor(string reading, string beforeClauses, string? engineText);
+
+    /// <summary>直前と直後の文脈に合う文脈学習の候補とスコア (スコア降順)。</summary>
+    IReadOnlyList<(string Text, double Score)>? ContextualRankedFor(string reading, string beforeClauses, string? engineText, string? afterClauses);
+}

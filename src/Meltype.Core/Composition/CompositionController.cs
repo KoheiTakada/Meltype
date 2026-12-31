@@ -38,15 +38,6 @@ internal static class CompositionController
         return CompositionOutput.Result(env, consumed: true);
     }
 
-    /// <summary>キーをアプリに通す。変換ボックスの状態は変えない。</summary>
-    public static SessionResult Pass(CompositionEnv env) => CompositionOutput.Result(env, consumed: false);
-
-    /// <summary>入力の内容を変えない出来事 (フォーカス・キャレットの知らせなど) の結果。表示は今のまま。</summary>
-    public static SessionResult Current(CompositionState state, CompositionEnv env)
-    {
-        return CompositionOutput.Result(env, consumed: true) with { Consumed = false };
-    }
-
     /// <summary>
     /// 背景の変換の結果が届いた。入力スレッドで呼ぶ。変換エンジンが使えなかった間の結果を捨てて、入力中の表示を作り直す。
     /// 表示を作り直したときだけ応答を返す。

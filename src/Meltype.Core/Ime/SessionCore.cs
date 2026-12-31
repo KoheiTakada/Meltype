@@ -172,8 +172,8 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     public SessionResult ComposeKey(PressedKey key, bool slashAtStart = false)
     {
         var settings = Settings;
+        if (Direct || !settings.Enabled) return Unchanged();
         var now = Env.NowMs;
-        if (Direct || !settings.Enabled) return Call(CompositionEnvFor(), CompositionController.Pass);
         RefreshUserDictionary(now);
         var press = new KeyPress(key.Vk, key.Char, key.Shift, key.Ctrl, key.Alt, key.Command, now);
         var result = Call(CompositionEnvFor(slashAtStart), (State.Composition, press), static (c, arg) => CompositionController.Press(arg.Composition, c, arg.press));
@@ -241,7 +241,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     /// 文字を伴わない・扱えないキーを、変換ボックスの状態を変えずにアプリへそのまま渡す (Consumed = false)。
     /// 不正な C ABI の引数で不正な文字列を作らないための経路。
     /// </summary>
-    public SessionResult PassThrough() => Call(CompositionEnvFor(), CompositionController.Pass);
+    public SessionResult PassThrough() => Unchanged();
 
     /// <summary>
     /// 未確定の内容を、変換ボックスに入れない文字 next の前で確定したうえで、元の OS イベントを 1 回だけアプリへ通す (Consumed = false)。
@@ -255,7 +255,11 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     }
 
     /// <summary>入力の内容を変えない出来事 (フォーカス・キャレットの知らせなど) の結果。表示は今のまま (変換中ならその表示)。</summary>
-    public SessionResult Unchanged() => Call(CompositionEnvFor(), c => CompositionController.Current(State.Composition, c));
+    public SessionResult Unchanged()
+    {
+        var view = State.ShownView is { } shown ? SessionResult.ForFront(shown, Settings.ShowsGuide, Settings.NumberKeysSelectCandidates) : null;
+        return new SessionResult(false, [], view);
+    }
 
     /// <summary>キーをアプリに通さず、何もしない。入力中の表示は今のまま返す (view が null だと、クライアントは変換中の表示を消す)。</summary>
     public SessionResult ConsumeKey() => Unchanged() with { Consumed = true };

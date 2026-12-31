@@ -112,4 +112,48 @@ public static class ComposedTextTests
         Assert.Same(single, single.MapChars(s => s));
         Assert.Equal("きょう!", single.MapChars(s => s + "!").Text);
     }
+
+    /// <summary>区間の数をいくつにしても、つないだ文字が区間の文字の並びになる (2・3・4 つ以上は、それぞれの速い道を通る)。</summary>
+    [Fact]
+    public static void BuildText_JoinsEverySpanCount()
+    {
+        TextSpan[] spans =
+        [
+            new(SpanKind.Japanese, "きょう"), new(SpanKind.Punctuation, "、"), new(SpanKind.English, "abc"),
+            new(SpanKind.Symbol, "/"), new(SpanKind.Japanese, "い"), new(SpanKind.Protected, "https://example.com"),
+        ];
+        for (var count = 0; count <= spans.Length; count++)
+        {
+            var text = ComposedText.OfSpans([.. spans.Take(count)]);
+            Assert.Equal(string.Concat(spans.Take(count).Select(span => span.Text)), text.Text);
+            Assert.Equal(count, text.Count);
+            Assert.Equal(spans.Take(count).ToArray(), text.Spans.ToArray());
+        }
+        // 文字の無い区間が混じっても、区間の数はそのまま
+        var withEmpty = ComposedText.OfSpans([new(SpanKind.Japanese, "あ"), new(SpanKind.Punctuation, ""), new(SpanKind.Japanese, "い")]);
+        Assert.Equal("あい", withEmpty.Text);
+        Assert.Equal(3, withEmpty.Count);
+    }
+
+    /// <summary>区間が 1 つだけの並びは、その区間の値をそのまま使う (作った値を組み直さない)。</summary>
+    [Fact]
+    public static void Concat_KeepsTheSingleSpanValue()
+    {
+        var single = ComposedText.Of(SpanKind.Japanese, "きょう");
+        Assert.Same(single, ComposedText.Concat([single]));
+        Assert.Same(single, ComposedText.Concat([ComposedText.Empty, single, ComposedText.Empty]));
+        Assert.Same(ComposedText.Empty, ComposedText.Concat([]));
+        Assert.Same(ComposedText.Empty, ComposedText.Concat([ComposedText.Empty, ComposedText.Empty]));
+    }
+
+    /// <summary>2 つ以上の区間は、区間の種類のまま順に並べる。</summary>
+    [Fact]
+    public static void Concat_JoinsTheSpansInOrder()
+    {
+        var joined = ComposedText.Concat([ComposedText.Of(SpanKind.Japanese, "きょう"), ComposedText.Kana("は、い"), ComposedText.English("ab")]);
+        Assert.Equal("きょうは、いab", joined.Text);
+        Assert.Equal(
+            [(SpanKind.Japanese, "きょう"), (SpanKind.Japanese, "は"), (SpanKind.Punctuation, "、"), (SpanKind.Japanese, "い"), (SpanKind.English, "ab")],
+            joined.Spans.Select(span => (span.Kind, span.Text)));
+    }
 }

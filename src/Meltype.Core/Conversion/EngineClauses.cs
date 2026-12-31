@@ -195,29 +195,13 @@ internal static class EngineClauses
         return !TypedLetterOrDigit(text) && env.LearnedConversion(run, text) is { } learned ? ClauseCandidates.Prefer(kept, learned) : kept;
     }
 
-    /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix"/>)。</summary>
+    /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix{TContext}"/>)。</summary>
     private static List<Clause> ConvertWithEngine(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use, char? following = null)
     {
         var result = Engine(env, kana, before, use, following);
         IReadOnlyList<ConversionClause> parts = result ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
-        var contextRules = env.Sources.ContextRules;
-        var history = env.Sources.History;
-        var textContext = env.Context();
-        string? cachedSurrounding = null;
-        var context = new AnswerContext(
-            Surrounding: "",
-            Following: textContext.FollowingText ?? "",
-            PrecedingText: textContext.PrecedingText ?? "",
-            TypedLetterOrDigit: TypedLetterOrDigit(text),
-            ContextRule: contextRules is not null ? (reading, surrounding, candidateText) => contextRules.Choose(reading, surrounding, candidateText) : static (_, _, _) => null,
-            Learned: reading => env.LearnedConversion(reading, text),
-            IsListedReading: reading => env.Sources.Candidates?.Contains(reading) == true,
-            ContextualLearned: history is not null ? (reading, beforeClauses, engineText) => env.ContextualLearnedConversion(reading, before + beforeClauses, engineText) : null,
-            ContextualRanked: history is not null ? (reading, beforeClauses, engineText, afterClauses) => env.ContextualRankedConversions(reading, before + beforeClauses, engineText, afterClauses) : null,
-            HasContextRule: contextRules is not null ? contextRules.HasRulesFor : static _ => false,
-            HasContextualLearning: history is not null ? history.HasContextualReading : static _ => false,
-            LazySurrounding: contextRules is not null ? () => cachedSurrounding ??= CueBefore(env) + EnglishInComposition(text, env) : static () => "");
-        var fixedAnswers = AnswerFixes.Fix(parts, kana, context);
+        // 1 打鍵ごとに通るので、文脈は関数を渡さずに直に読む (デリゲートと表示クラスを作らない)
+        var fixedAnswers = AnswerFixes.Fix(parts, kana, new EngineAnswerContext(text, env, env.Context(), before));
         var clauses = new List<Clause>(fixedAnswers.Count);
         for (var i = 0; i < fixedAnswers.Count; i++)
         {
@@ -231,6 +215,55 @@ internal static class EngineClauses
             });
         }
         return clauses;
+    }
+
+    /// <summary>
+    /// <see cref="ConvertWithEngine"/> が <see cref="AnswerFixes.Fix{TContext}"/> に渡す文脈。変換のたびに作るので、関数 (デリゲート) を持たず、
+    /// 辞書・学習データは読むときに直に引く。
+    /// </summary>
+    internal readonly struct EngineAnswerContext : IAnswerContext
+    {
+        private readonly CompositionTextState _state;
+        private readonly ConversionEnv _env;
+        private readonly string _before;
+        private readonly string _following;
+        private readonly string _preceding;
+        private readonly bool _typedLetterOrDigit;
+
+        public EngineAnswerContext(CompositionTextState state, ConversionEnv env, TextContext context, string before)
+        {
+            _state = state;
+            _env = env;
+            _before = before;
+            _following = context.FollowingText ?? "";
+            _preceding = context.PrecedingText ?? "";
+            _typedLetterOrDigit = TypedLetterOrDigit(state);
+        }
+
+        public string PrecedingText => _preceding;
+
+        public string FollowingText => _following;
+
+        public bool TypedLetterOrDigit => _typedLetterOrDigit;
+
+        public string SurroundingText() => CueBefore(_env) + EnglishInComposition(_state, _env);
+
+        public bool HasListedReading(string reading) => _env.Sources.Candidates?.Contains(reading) == true;
+
+        // 規則・文脈学習が無ければ、どの読みにも当たらない (周辺の文字列を作らない)
+        public bool HasContextRuleFor(string reading) => _env.Sources.ContextRules?.HasRulesFor(reading) == true;
+
+        public bool HasContextualLearningOf(string reading) => _env.Sources.History?.HasContextualReading(reading) == true;
+
+        public string? RuleFor(string reading, string surrounding, string candidate) => _env.Sources.ContextRules?.Choose(reading, surrounding, candidate);
+
+        public string? LearnedFor(string reading) => _env.LearnedConversion(reading, _state);
+
+        public string? ContextualLearnedFor(string reading, string beforeClauses, string? engineText) =>
+            _env.ContextualLearnedConversion(reading, _before + beforeClauses, engineText);
+
+        public IReadOnlyList<(string Text, double Score)>? ContextualRankedFor(string reading, string beforeClauses, string? engineText, string? afterClauses) =>
+            _env.ContextualRankedConversions(reading, _before + beforeClauses, engineText, afterClauses);
     }
 
     /// <summary>打ったものに英数字があるか (打った記号を戻すか決める <see cref="AnswerFixes"/>・<see cref="KeepTypedSymbols"/> が見る。ライブ変換の控えの key にも入れる)。</summary>
