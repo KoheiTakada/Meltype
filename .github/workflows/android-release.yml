@@ -3,28 +3,17 @@
 name: Publish signed Meltype Android APK
 
 on:
-  # A deliberately tagged workflow change can initiate one release from Chat.
-  # Ordinary edits to the workflow do not publish.
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/android-release.yml'
-  # 毎日 1 回、本家 main に前回の自動公開から新しいコミットがあればビルドして公開する。
-  schedule:
-    - cron: '17 19 * * *'
   workflow_dispatch:
     inputs:
       source_ref:
-        description: 'Source branch or commit to build (upstream-main = 本家 main の自動公開と同じ処理)'
         required: true
-        default: 3c8a22a581eeb531b58150f37e20690feda308fe
+        default: '87b9fb4e1da4bf1061201a962a0b177365d5f1d2'
         type: string
       qa_gate:
-        description: 'device = 同じコミットの端末 QA の成功が要る / unit = このワークフローの単体テストだけで公開する（端末テストを持たない本家ベースの版）'
-        required: false
-        default: device
+        required: true
+        default: unit
         type: choice
-        options: [device, unit]
+        options: [unit]
 
 permissions: {}
 
@@ -33,92 +22,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # 公開するソースと版番号を決める。ソースのコードは実行しない。
-  # 強制停止などで残った本家 main の版の下書きを、毎回の最初に消す。
-  drafts:
-    if: github.repository == 'KoheiTakada/Meltype' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.source_ref == 'upstream-main'))
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - name: 残っている本家 main の版の下書きを消す
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
-            jq -r '.[][] | select(.draft and (.name // "" | endswith(" (upstream main)"))) | .id' |
-            while read -r id; do
-              echo "下書き $id を消します。"
-              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
-            done
-
   prepare:
-    needs: drafts
-    if: >-
-      !cancelled() && needs.drafts.result != 'failure' &&
-      github.repository == 'KoheiTakada/Meltype' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-meltype]'))
+    if: github.repository == 'KoheiTakada/Meltype' && inputs.source_ref == '87b9fb4e1da4bf1061201a962a0b177365d5f1d2' && inputs.qa_gate == 'unit'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read
     outputs:
-      go: ${{ steps.upstream.outputs.publish != 'false' }}
-      upstream_sha: ${{ steps.upstream.outputs.sha }}
-      repository: ${{ steps.upstream.outputs.sha && 'meltype/Meltype' || github.repository }}
+      repository: meltype/Meltype
       sha: ${{ steps.source.outputs.sha }}
       name: ${{ steps.version.outputs.name }}
-      base: ${{ steps.version.outputs.base }}
     steps:
-      - name: 本家 main が公開済みか調べる
-        id: upstream
-        if: github.event_name == 'schedule' || inputs.source_ref == 'upstream-main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          sha=$(gh api repos/meltype/Meltype/commits/main --jq .sha)
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
-          # 直近に公開した本家 main の版と同じコミットなら公開しない。本家 main が過去のコミットに戻ったときは公開する。
-          last=$(jq -r '[.[][] | select((.draft | not) and (.name // "" | endswith(" (upstream main)")))] | sort_by(.published_at) | last // {} |
-            ([.assets[]?.name | capture("^upstream-(?<sha>[0-9a-f]{40})\\.txt$").sha] + [(.body // "") | capture("<!-- meltype-upstream-sha: (?<sha>[0-9a-f]{40}) -->").sha])[0] // ""' "$RUNNER_TEMP/releases.json")
-          if [[ "$sha" == "$last" ]]; then
-            echo "本家 main $sha は公開済みです。"
-            publish=false
-          else
-            publish=true
-          fi
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "publish=$publish" >> "$GITHUB_OUTPUT"
-      - name: ソースの履歴だけを取得する
+      - name: Verify the upstream v2.0.0 tag
         id: source
-        if: steps.upstream.outputs.publish != 'false'
         env:
-          REPOSITORY: ${{ steps.upstream.outputs.sha && 'meltype/Meltype' || github.repository }}
-          # A tagged personal release uses the exact QA-approved pre-merge SHA.
-          # Its source tree matches the merged personal/android-development commit b4ab3fc.
-          # An explicit one-time publish marker builds the already-QA-approved upstream PR.
-          # The normal personal release path remains unchanged.
-          REF: ${{ steps.upstream.outputs.sha || (contains(github.event.head_commit.message, '[publish-personal-merged]') && '8a4f613238c5f89594ee5563c90ed89ab042530b' || (contains(github.event.head_commit.message, '[publish-pr1149]') && '76c6d1f95f025b7393bbd3a0d8d32a1bbcc58f28' || (inputs.source_ref || '3c8a22a581eeb531b58150f37e20690feda308fe'))) }}
+          REPOSITORY: meltype/Meltype
+          REF: refs/tags/v2.0.0
+          EXPECTED_SHA: ${{ inputs.source_ref }}
         run: |
           set -euo pipefail
           # 作業ツリーを作らず、ファイルの中身も取得しない。
           git init --quiet --bare .
           git fetch --quiet --no-tags --filter=blob:none "https://github.com/$REPOSITORY.git" "$REF"
-          sha=$(git rev-parse FETCH_HEAD)
+          sha=$(git rev-parse FETCH_HEAD^{commit})
+          test "$sha" = "$EXPECTED_SHA"
           git update-ref --no-deref HEAD "$sha"
           git fetch --quiet --no-tags --filter=blob:none "https://github.com/$GITHUB_REPOSITORY.git" 'refs/tags/android-*:refs/tags/android-*'
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - name: Android の配布版番号を決める
         id: version
-        if: steps.upstream.outputs.publish != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           PR1149: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-pr1149]') }}
         run: |
           set -euo pipefail
           # フォークにも v* タグがあり得るので、本家のタグだけを別の参照名に取得する。
-          git fetch --quiet --no-tags --filter=blob:none https://github.com/yksr-melt/Meltype.git 'refs/tags/v*:refs/upstream-tags/v*'
+          git fetch --quiet --no-tags --filter=blob:none https://github.com/meltype/Meltype.git 'refs/tags/v*:refs/upstream-tags/v*'
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
           python3 - <<'PYTHON'
           import json, os, pathlib, re, subprocess
@@ -160,21 +99,10 @@ jobs:
               if os.environ["PR1149"] != "true":
                   print(f"base=v{base}", file=output)
           PYTHON
-      - name: Require passing full Android QA on this exact source commit
-        if: steps.upstream.outputs.sha == '' && inputs.qa_gate != 'unit'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ steps.source.outputs.sha }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-qa.yml/runs?head_sha=$SOURCE_SHA&per_page=100" |
-            jq -e --arg sha "$SOURCE_SHA" 'any(.workflow_runs[]?; .head_sha == $sha and .conclusion == "success")' >/dev/null ||
-            { echo "::error::Full Android QA for this commit has not succeeded"; exit 1; }
-
   # ソースのコードを実行するジョブ。署名鍵と書き込み権限を持たせない。
   build:
     needs: prepare
-    if: "!cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.go == 'true'"
+    if: "!cancelled() && needs.prepare.result == 'success'"
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -195,7 +123,7 @@ jobs:
           java-version: '17'
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.x'
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
@@ -212,12 +140,12 @@ jobs:
           if ! test -d "$ANDROID_HOME/ndk/28.2.13676358"; then
             sdkmanager 'ndk;28.2.13676358'
           fi
-      - name: Rebuild Mozc and NativeAOT from the selected source
+      - uses: ./.github/actions/build-dictionary
+      - name: Rebuild NativeAOT from the selected source
         env:
           ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
         run: |
           set -euo pipefail
-          bash android/tools/build-mozc.sh
           bash android/tools/build-meltype-native.sh
       - name: Run unit tests and build unsigned APK
         working-directory: android
@@ -226,6 +154,8 @@ jobs:
           MELTYPE_VERSION_CODE: ${{ github.run_number }}
           MELTYPE_VERSION_NAME: ${{ needs.prepare.outputs.name }}
         run: |
+          test "$MELTYPE_VERSION_NAME" = "2.0.0.1"
+          test -s "$MELTYPE_DIC"
           chmod +x ./gradlew
           # The upstream PR removed the obsolete Kotlin :engine module.
           # Preserve its tests for personal releases that still include it.
@@ -238,6 +168,7 @@ jobs:
         run: |
           set -euo pipefail
           apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          unzip -t "$apk" assets/meltype.dic
           if test -f android/tools/check-apk-16k.ts; then
             node android/tools/check-apk-16k.ts "$apk"
           else
@@ -251,14 +182,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # 署名して公開するジョブ。ソースを取得も実行もしない。
+  # Sign an artifact for separate verification before publication.
   release:
     needs: [prepare, build]
     if: "!cancelled() && needs.prepare.result == 'success' && needs.build.result == 'success'"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
-      contents: write
+      contents: read
       actions: read
     steps:
       - name: Require the permanent signing key
@@ -337,7 +268,7 @@ jobs:
           if any(n.upper().startswith("META-INF/") and n.upper().rsplit(".", 1)[-1] in ("SF", "RSA", "DSA", "EC") for n in names):
               sys.exit("::error::APK already has a JAR signature")
           PY
-          "$bt/aapt" dump badging "$apk" | grep -F "package: name='app.meltype.keyboard' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
+          "$bt/aapt2" dump badging "$apk" | grep -F "package: name='app.meltype.keyboard' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
       - name: 公開済みのすべての APK より versionCode が大きいか確かめる
         env:
           GH_TOKEN: ${{ github.token }}
@@ -479,7 +410,7 @@ jobs:
               sys.exit(1)
           print("APK signer matches permanent key and prior releases: VERIFIED")
           PY
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/build/distribution/Meltype.apk | grep -F "package: name='app.meltype.keyboard' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging android/build/distribution/Meltype.apk | grep -F "package: name='app.meltype.keyboard' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
           sha256sum android/build/distribution/Meltype.apk > android/build/distribution/Meltype.sha256
           echo "$SOURCE_SHA" > android/build/distribution/source-commit.txt
       - name: Upload signed APK as build artifact
@@ -488,61 +419,3 @@ jobs:
           name: Meltype-Android-signed
           path: android/build/distribution/
           retention-days: 30
-      - name: Publish APK to GitHub Releases
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SOURCE_SHA: ${{ needs.prepare.outputs.sha }}
-          VERSION_NAME: ${{ needs.prepare.outputs.name }}
-          VERSION_NUMBER: ${{ github.run_number }}
-          PUBLISH_PR1149: ${{ contains(github.event.head_commit.message, '[publish-pr1149]') }}
-          QA_GATE: ${{ inputs.qa_gate || 'device' }}
-          UPSTREAM_SHA: ${{ needs.prepare.outputs.upstream_sha }}
-          BASE_TAG: ${{ needs.prepare.outputs.base }}
-        run: |
-          set -euo pipefail
-          # A distinct prerelease and filename keep the upstream PR build separate
-          # from personal-edition releases, which must retain their old tags/assets.
-          if [[ "${GITHUB_EVENT_NAME}" == "push" && "${PUBLISH_PR1149}" == "true" ]]; then
-            tag="android-pr1149-v0.1.$VERSION_NUMBER"
-            title="Meltype Android upstream PR #1149 0.1.$VERSION_NUMBER"
-            cp android/build/distribution/Meltype.apk android/build/distribution/Meltype-upstream-PR1149.apk
-            printf 'Meltype upstream PR #1149 build from %s\nExact SHA passed Android 15 and Android 17 QA on the fork.\nSigned with the permanent Meltype key; installs with package app.meltype.keyboard (replaces the personal edition, not alongside it).\nThis is not an official release from yksr-melt/Meltype.\n' "$SOURCE_SHA" > android/build/distribution/RELEASE-NOTES.md
-            gh release create "$tag" android/build/distribution/Meltype-upstream-PR1149.apk#Meltype-upstream-PR1149.apk android/build/distribution/Meltype.sha256#Meltype.sha256 --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "$title" --notes-file android/build/distribution/RELEASE-NOTES.md --prerelease
-          else
-            tag="android-v$VERSION_NAME"
-            if [[ "$QA_GATE" == "unit" ]]; then
-              verified='Source passed the JVM unit tests in this workflow; no device QA was run.'
-            else
-              verified='Source verified in exact-SHA Android 15/17 QA before release.'
-            fi
-            title="Meltype Android $VERSION_NAME"
-            target="$SOURCE_SHA"
-            extra=()
-            if [[ -n "$UPSTREAM_SHA" ]]; then
-              # 本家のコミットにタグを付けるには workflows 権限が要るので、タグは fork の main に付ける。
-              target="$GITHUB_SHA"
-              echo "$UPSTREAM_SHA" > "android/build/distribution/upstream-$UPSTREAM_SHA.txt"
-              extra=("android/build/distribution/upstream-$UPSTREAM_SHA.txt")
-              # 本家 main の自動公開。本文は機械的な情報だけにする。
-              title="$title (upstream main)"
-              printf 'upstream: meltype/Meltype@%s\nbase: %s\n\n<!-- meltype-upstream-sha: %s -->\n' "$UPSTREAM_SHA" "$BASE_TAG" "$UPSTREAM_SHA" > android/build/distribution/RELEASE-NOTES.md
-            elif [[ "$SOURCE_SHA" == '617a1fd7c91e9a8143ad3ec347cd75d909ef6467' ]]; then
-              printf 'Meltype Android 個人用 #2466\n\n- 本家の最新 (d324fd72) に追従しました。\n- 入力中の文節の候補を、表示しているライブ変換から作るようにしました。候補をタップすると、前の文節は表示のまま確定します。\n- n で終わる読み (nihon など) でも、入力中の文節の候補が出るようにしました。\n- 入力中は最後の日本語文節の変換候補を予測候補と一緒に表示します。候補を選ぶとその文節まで確定し、後ろは未確定のまま残ります。\n- クリップボード履歴を使えます。プライベート入力欄は履歴の記録対象から除外します。\n- アプリ ID は `app.meltype.keyboard` です。従来の個人用 APK と同じ鍵で署名しています。\n- JVM テストと、同じソースの Android 15 デバッグ APK での動作確認を行いました。\n\nソースは `%s` です。\n' "$SOURCE_SHA" > android/build/distribution/RELEASE-NOTES.md
-            else
-              printf 'Meltype Android personal edition from %s\nSigned with the permanent Meltype key (matches v0.1.10/v0.1.11).\nPackage ID: app.meltype.keyboard\n%s\n' "$SOURCE_SHA" "$verified" > android/build/distribution/RELEASE-NOTES.md
-            fi
-            printf '\n<!-- meltype-version-code: %s -->\n' "$VERSION_NUMBER" >> android/build/distribution/RELEASE-NOTES.md
-            gh release create "$tag" android/build/distribution/Meltype.apk#Meltype.apk android/build/distribution/Meltype.sha256#Meltype.sha256 "${extra[@]}" --repo "$GITHUB_REPOSITORY" --target "$target" --title "$title" --notes-file android/build/distribution/RELEASE-NOTES.md --prerelease
-          fi
-      - name: 公開に失敗したときに本家 main の版の下書きを消す
-        if: (failure() || cancelled()) && needs.prepare.outputs.upstream_sha != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
-            jq -r '.[][] | select(.draft and (.name // "" | endswith(" (upstream main)"))) | .id' |
-            while read -r id; do
-              echo "下書き $id を消します。"
-              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
-            done
