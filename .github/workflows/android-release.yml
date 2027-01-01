@@ -7,7 +7,7 @@ on:
     inputs:
       source_ref:
         required: true
-        default: '87b9fb4e1da4bf1061201a962a0b177365d5f1d2'
+        default: '102cff7b23160cf59dddaac3e5742fe44c3e51a1'
         type: string
       qa_gate:
         required: true
@@ -23,21 +23,21 @@ concurrency:
 
 jobs:
   prepare:
-    if: github.repository == 'KoheiTakada/Meltype' && inputs.source_ref == '87b9fb4e1da4bf1061201a962a0b177365d5f1d2' && inputs.qa_gate == 'unit'
+    if: github.repository == 'KoheiTakada/Meltype' && inputs.source_ref == '102cff7b23160cf59dddaac3e5742fe44c3e51a1' && inputs.qa_gate == 'unit'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read
     outputs:
-      repository: meltype/Meltype
+      repository: KoheiTakada/Meltype
       sha: ${{ steps.source.outputs.sha }}
       name: ${{ steps.version.outputs.name }}
     steps:
-      - name: Verify the upstream v2.0.0 tag
+      - name: Verify the v2.0.0 source with the File import
         id: source
         env:
-          REPOSITORY: meltype/Meltype
-          REF: refs/tags/v2.0.0
+          REPOSITORY: KoheiTakada/Meltype
+          REF: refs/heads/personal/android-v2.0.0.1-source
           EXPECTED_SHA: ${{ inputs.source_ref }}
         run: |
           set -euo pipefail
@@ -46,6 +46,7 @@ jobs:
           git fetch --quiet --no-tags --filter=blob:none "https://github.com/$REPOSITORY.git" "$REF"
           sha=$(git rev-parse FETCH_HEAD^{commit})
           test "$sha" = "$EXPECTED_SHA"
+          test "$(git rev-parse "$sha^")" = "87b9fb4e1da4bf1061201a962a0b177365d5f1d2"
           git update-ref --no-deref HEAD "$sha"
           git fetch --quiet --no-tags --filter=blob:none "https://github.com/$GITHUB_REPOSITORY.git" 'refs/tags/android-*:refs/tags/android-*'
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
